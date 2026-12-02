@@ -37,6 +37,10 @@
   `skipping`을 보고했다. 다른 PR에서는 skipped가 09:32:36, 실패한 job이 09:32:39라 `fail`이 보고됐다. 순서는
   timing에 달렸다. workflow run id는 뒤의 event일수록 크다 — workflow마다 run id가 가장 큰 run의 job만
   보면 실제 결과다.
+- ✅ **`opened`의 run은 몇 초 뒤에 만들어지고, 그때 PR이 이미 ready면 gate가 열린다.** draft로 연 직후 곧바로
+  ready로 바꾼 PR 아홉 중 하나에서 두 run이 모두 gate된 job을 실행했다: timeline의 `ready_for_review`가
+  09:43:09, 두 run의 생성이 09:43:12와 09:43:15였다. 나머지 여덟은 `opened` run이 skipped였다. draft를 끝내기
+  전에 `opened`의 run이 check로 보일 때까지 기다리면 그 run은 draft를 본다.
 - ✅ **push 직후의 PR 조회는 이전 head의 check를 돌려준다.** fix commit을 push하고 곧바로 조회하자 이전
   head의 실패가 그대로 보고됐다. `headRefOid`가 push한 commit이 될 때까지는 판정할 수 없다.
 - ✅ **`merge-async` 한 번이 stack 전체를 병합한다.** `PUT pulls/{top}/merge-async {"merge_method":"squash"}` →
