@@ -14,6 +14,9 @@ narration.md, the two file channels.
 
 import io
 import json
+import os
+import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -25,7 +28,10 @@ from src.main import (
     HEARTBEAT_NOTICE,
     HEARTBEAT_SECONDS,
     PLAN_MODE_DENIAL,
+    PREPARE_MARGIN_TOKENS,
     QUESTION_DENIAL,
+    compact_brief,
+    compact_note,
     guard,
     heartbeat_arm,
     heartbeat_fire,
@@ -33,6 +39,7 @@ from src.main import (
     off_command,
     on_command,
     pre_tool_use,
+    prepare_command,
     reanchor,
     stop,
     subagent_stop,
@@ -951,6 +958,270 @@ class TestStop:
         assert err.startswith("deadline: expired")
         assert "Work remains -> keep working now." in err
         assert "Agent(" not in err
+
+
+# ── compaction preparation ──
+
+WINDOW = 967_000  # where the session's model compacts
+
+
+def run_hook(entry, monkeypatch, capsys, **event):
+    """Drive one hook entry with an event; (exit code, stdout, stderr)."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(event)))
+    try:
+        entry()
+        code = 0
+    except SystemExit as exit_:
+        code = exit_.code or 0
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def append_rows(path, *rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as transcript:
+        for row in rows:
+            transcript.write((row if isinstance(row, str) else json.dumps(row)) + "\n")
+
+
+def answered(path, tokens, model="claude-opus-5-5"):
+    """Append to `path` an answered request that held `tokens` of context — the
+    usage block the API returns with an assistant message — and a row that
+    carries none."""
+    usage = {
+        "input_tokens": 12,
+        "cache_creation_input_tokens": 1_000,
+        "cache_read_input_tokens": tokens - 1_512,
+        "output_tokens": 500,
+    }
+    append_rows(
+        path,
+        {"type": "assistant", "message": {"model": model, "usage": usage}},
+        {"type": "api-request", "message": {"role": "user", "content": "x" * 50}},
+    )
+
+
+def compact(monkeypatch, capsys, transcript, event, *, trigger="auto"):
+    """One compaction as the harness runs it: PreCompact, the boundary it leaves
+    in the transcript, the SessionStart that follows.  Returns the two hooks'
+    answers."""
+    note = run_hook(compact_note, monkeypatch, capsys, **event, trigger=trigger)
+    append_rows(transcript, {"type": "system", "subtype": "compact_boundary"})
+    return note, run_hook(reanchor, monkeypatch, capsys, **event)
+
+
+def brief_of(out):
+    delivered = json.loads(out)["hookSpecificOutput"]
+    assert delivered["hookEventName"] == "PostToolBatch"
+    return delivered["additionalContext"]
+
+
+class TestCompactionPreparation:
+    """Decision 28: an agent of an armed loop is told to bring the loop memory
+    up to date while it still holds the context a compaction is about to take.
+    Nothing holds a compaction back."""
+
+    def arm(self, tmp_path, monkeypatch):
+        arrange_anchor(tmp_path, monkeypatch, [])
+        transcript = tmp_path / "s1.jsonl"
+        main = {"session_id": "s1", "transcript_path": str(transcript)}
+        return Workspace.from_env("s1"), transcript, main
+
+    def test_the_windows_compaction_sets_the_mark_and_the_next_is_briefed_ahead(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Where the window last compacted a model is what its next cycle is
+        measured against.  The brief goes out once, a margin ahead — never on
+        the answer the compaction took, which is still the last one on disk
+        right after — and the compaction that follows owes the agent a new one.
+        The summarizer is told of the memory, the main agent gets its anchor
+        back."""
+        ws, transcript, main = self.arm(tmp_path, monkeypatch)
+
+        def briefed():
+            _, out, _ = run_hook(compact_brief, monkeypatch, capsys, **main)
+            return bool(out) and str(ws.memory_path) in brief_of(out)
+
+        answered(transcript, WINDOW)
+        note, anchored = compact(monkeypatch, capsys, transcript, main)
+        assert note[0] == 0 and str(ws.memory_path) in note[1]
+        assert "build the thing" in anchored[1]
+        assert not briefed()
+
+        answered(transcript, WINDOW - PREPARE_MARGIN_TOKENS - 1)
+        assert not briefed()
+        answered(transcript, WINDOW - PREPARE_MARGIN_TOKENS)
+        assert briefed()
+        assert not briefed()
+
+        answered(transcript, WINDOW + 500)
+        compact(monkeypatch, capsys, transcript, main)
+        answered(transcript, WINDOW - PREPARE_MARGIN_TOKENS)
+        assert not briefed()
+        answered(transcript, WINDOW - PREPARE_MARGIN_TOKENS + 500)
+        assert briefed()
+
+    def test_a_compaction_under_way_briefs_an_agent_not_yet_briefed(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A model's first compaction in a session has no mark to be measured
+        against: the harness starting on its summary is the notice, and the
+        agent's next tool batch carries the brief."""
+        ws, transcript, main = self.arm(tmp_path, monkeypatch)
+        answered(transcript, 920_000)
+        assert run_hook(compact_brief, monkeypatch, capsys, **main) == (0, "", "")
+        run_hook(compact_note, monkeypatch, capsys, **main, trigger="auto")
+        _, out, _ = run_hook(compact_brief, monkeypatch, capsys, **main)
+        assert str(ws.memory_path) in brief_of(out)
+        assert run_hook(compact_brief, monkeypatch, capsys, **main) == (0, "", "")
+
+    def test_only_the_windows_compaction_moves_the_mark(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """An idle conversation is compacted far below the window, a person's
+        /compact anywhere: both get the note, neither says where the window is
+        or that it is compacting — and a person's /compact withdraws the mark
+        the window left."""
+        ws, transcript, main = self.arm(tmp_path, monkeypatch)
+        answered(transcript, 210_000)
+        an_hour_ago = time.time() - 3_600
+        os.utime(transcript, (an_hour_ago, an_hour_ago))
+        idle, _ = compact(monkeypatch, capsys, transcript, main)
+        assert idle[0] == 0 and str(ws.memory_path) in idle[1]
+
+        answered(transcript, 120_000)
+        run_hook(compact_note, monkeypatch, capsys, **main, trigger="auto")
+        manual, _ = compact(monkeypatch, capsys, transcript, main, trigger="manual")
+        assert manual[0] == 0 and str(ws.memory_path) in manual[1]
+
+        assert not ws.thresholds_path.exists()
+        assert run_hook(compact_brief, monkeypatch, capsys, **main) == (0, "", "")
+
+    def test_a_subagent_is_measured_on_its_own_transcript(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A subagent's events name the main transcript; its own sits under the
+        session's subagents directory.  It is briefed by its own size, gets no
+        anchor after its compaction — it would take itself for the loop's main
+        — and a turn's end is not its end: resumed, it is not briefed again."""
+        ws, transcript, main = self.arm(tmp_path, monkeypatch)
+        worker = {**main, "agent_id": "a1", "agent_type": "general-purpose"}
+        own = tmp_path / "s1" / "subagents" / "agent-a1.jsonl"
+        answered(transcript, 50_000)
+        answered(own, WINDOW)
+        note, after = compact(monkeypatch, capsys, own, worker)
+        assert str(ws.memory_path) in note[1] and after == (0, "", "")
+
+        answered(own, WINDOW - PREPARE_MARGIN_TOKENS)
+        assert run_hook(compact_brief, monkeypatch, capsys, **main) == (0, "", "")
+        _, out, _ = run_hook(compact_brief, monkeypatch, capsys, **worker)
+        assert str(ws.memory_path) in brief_of(out)
+        run_hook(subagent_stop, monkeypatch, capsys, **worker)
+        assert run_hook(compact_brief, monkeypatch, capsys, **worker) == (0, "", "")
+
+    def test_only_a_working_agent_of_an_armed_loop_is_noted_or_briefed(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The loop's own agents are left alone — an audit or a narration keeps
+        no memory — and a paused loop is silent even at the mark."""
+        ws, transcript, main = self.arm(tmp_path, monkeypatch)
+        answered(transcript, WINDOW)
+        compact(monkeypatch, capsys, transcript, main)
+        answered(transcript, WINDOW)
+        answered(tmp_path / "s1" / "subagents" / "agent-x.jsonl", WINDOW)
+        silenced = [
+            {**main, "agent_id": "x", "agent_type": agent_type}
+            for agent_type in ("ploop:advisor", "ploop:narrator", "advisor", "narrator")
+        ]
+        for event in silenced:
+            for entry in (compact_note, compact_brief):
+                silent = run_hook(entry, monkeypatch, capsys, **event, trigger="auto")
+                assert silent == (0, "", "")
+        ws.active_path.unlink()
+        for entry in (compact_note, compact_brief):
+            silent = run_hook(entry, monkeypatch, capsys, **main, trigger="auto")
+            assert silent == (0, "", "")
+
+    def test_only_an_answered_request_is_a_reading(self, tmp_path, monkeypatch, capsys):
+        """Whatever does not read as an answered request of a model seen
+        compacting sends nothing — never a brief on a guess — and hides no
+        answer behind it."""
+        ws, transcript, main = self.arm(tmp_path, monkeypatch)
+        answered(transcript, WINDOW)
+        compact(monkeypatch, capsys, transcript, main)
+
+        def silent(event):
+            return run_hook(compact_brief, monkeypatch, capsys, **event) == (0, "", "")
+
+        answered(transcript, WINDOW, model="claude-haiku-5-5")
+        assert silent(main)
+        answered(transcript, 100_000)
+        usage = {"input_tokens": WINDOW}
+        append_rows(
+            transcript,
+            '"usage"',
+            '["usage"]',
+            'not json: "usage"',
+            {"type": "assistant", "message": {"usage": "n/a"}},
+            {
+                "type": "api-request",
+                "message": {"model": "claude-opus-5-5", "usage": usage},
+            },
+        )
+        assert silent(main)
+        assert silent({**main, "agent_id": "gone"})
+        assert silent({"session_id": "s1", "agent_id": "pathless"})
+
+        answered(transcript, WINDOW)
+        refusal = {"model": "<synthetic>", "usage": {"input_tokens": 0}}
+        append_rows(transcript, {"type": "assistant", "message": refusal})
+        assert not silent(main)
+
+    def test_the_skill_briefs_any_session_that_launched_a_loop(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A person compacts by hand: the same brief, on request.  It answers a
+        paused loop too, and blocks a session that never launched one."""
+        monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+        event = {"session_id": "s1", "command_name": "ploop:prepare-compact"}
+        _, out, _ = run_hook(prepare_command, monkeypatch, capsys, **event)
+        assert json.loads(out)["decision"] == "block"
+        ws, _, _ = self.arm(tmp_path, monkeypatch)
+        ws.active_path.unlink()
+        _, out, _ = run_hook(prepare_command, monkeypatch, capsys, **event)
+        brief = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        assert str(ws.memory_path) in brief and ws.memory_path.is_dir()
+
+    def test_no_compaction_is_ever_held(self, tmp_path):
+        """Registration and the runner are part of the contract: the PreCompact
+        entry answers every compaction, and whatever the interpreter exits with
+        the harness reads 0 — an exit 2 there blocks the compaction, and a held
+        compaction fails the request that could not go out without it."""
+        root = Path(__file__).resolve().parent.parent
+        hooks = json.loads((root / "hooks/hooks.json").read_text())["hooks"]
+        (group,) = hooks["PreCompact"]
+        assert "matcher" not in group
+        assert [hook["args"] for hook in group["hooks"]] == [["compact-note"]]
+        (batch,) = hooks["PostToolBatch"]
+        assert [hook["args"] for hook in batch["hooks"]] == [["compact-brief"]]
+
+        reached = tmp_path / "reached"
+        uv = tmp_path / "bin" / "uv"
+        uv.parent.mkdir()
+        uv.write_text(
+            f'#!/bin/sh\n[ "$1" = python ] && exit 0\necho run >> "{reached}"\nexit 2\n'
+        )
+        uv.chmod(0o755)
+        env = {
+            "PATH": f"{uv.parent}{os.pathsep}{os.environ['PATH']}",
+            "CLAUDE_PLUGIN_DATA": str(tmp_path),
+        }
+        for entry in ("compact-note", "compact-brief"):
+            done = subprocess.run(
+                [str(root / "bin/ploop-hook"), entry], input="{}", env=env, text=True
+            )
+            assert done.returncode == 0
+        assert reached.read_text().splitlines() == ["run", "run"]
 
 
 # ── pre_tool_use gating ──

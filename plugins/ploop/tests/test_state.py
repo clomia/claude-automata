@@ -104,6 +104,9 @@ class TestWorkspace:
         ws = Workspace(data_dir=tmp_path, session_id="s1")
         ws.adopt_memory()
         kept = ws.memory_path / "plan.md"
+        learned = ws.thresholds_path
+        cycle_marks = (ws.briefed_path("main"), ws.compacting_path("a1"))
+        other = Workspace(data_dir=tmp_path, session_id="s2").briefed_path("main")
         round_state = (
             ws.ledger_path,
             ws.round_path,
@@ -114,11 +117,20 @@ class TestWorkspace:
             ws.narration_path,
             ws.candidates_path,
         )
-        for path in (*round_state, ws.anchor_path, ws.active_path, ws.log_path, kept):
+        for path in (
+            *round_state,
+            *cycle_marks,
+            ws.anchor_path,
+            ws.active_path,
+            ws.log_path,
+            kept,
+            learned,
+            other,
+        ):
             path.touch()
         ws.clear_round_state()
-        assert not any(path.exists() for path in round_state)
-        assert kept.exists()
+        assert not any(path.exists() for path in (*round_state, *cycle_marks))
+        assert kept.exists() and learned.exists() and other.exists()
         assert ws.anchor_path.exists()
         assert ws.active_path.exists()
         assert ws.log_path.exists()

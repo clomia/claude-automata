@@ -33,6 +33,17 @@
             "statusMessage": "ploop: resuming loop"
           }
         ]
+      },
+      {
+        "matcher": "^ploop:prepare-compact$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
+            "args": ["prepare-command"],
+            "statusMessage": "ploop: preparing for compaction"
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -44,6 +55,18 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
             "args": ["reanchor"],
             "statusMessage": "ploop: re-anchoring"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
+            "args": ["compact-note"],
+            "timeout": 30
           }
         ]
       }
@@ -68,6 +91,18 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
             "args": ["guard"],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
+            "args": ["compact-brief"],
             "timeout": 30
           }
         ]

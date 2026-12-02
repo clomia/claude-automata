@@ -129,6 +129,34 @@ def format_memory_notice(memory_path: Path, candidates_path: Path) -> str:
     return f"Your loop memory: {memory_path}\nYour candidates queue: {candidates_path}"
 
 
+def format_prepare_notice(memory_path: Path) -> str:
+    """What an agent is told ahead of a compaction (decision 28) — by the skill a
+    person runs before /compact, and by the hook that sees an automatic
+    compaction coming.  One wording for both.  Worded as facts of the session: a
+    hook's context that reads as an out-of-band command is taken for an
+    injection (hooks reference)."""
+    return (
+        "Compaction is near: a summary will soon replace this context, and what"
+        " lives only here will be lost.\n"
+        "Bring the loop memory up to date with what you now know — correct what"
+        " went stale, record what is missing, delete what no longer holds:"
+        f" {memory_path}\n"
+    )
+
+
+def format_summary_note(memory_path: Path) -> str:
+    """What the compaction's summarizer is told (decision 28): the harness takes
+    a PreCompact hook's stdout as instructions for the summary.  Whatever the
+    brief did not reach, the summary is asked to carry across — with the
+    memory's address, which nothing else restores to a subagent."""
+    return (
+        f"This agent keeps a loop memory at {memory_path} — documents it relies on"
+        " after this compaction. In the summary, name that path and list what this"
+        " conversation established that the documents may not hold yet: decisions,"
+        " findings, state, open threads.\n"
+    )
+
+
 def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) -> str:
     """What the launch delivers in the turn that arms the loop: the loop's kind,
     then its addresses (decisions 21, 26, 27).  The kind is the anchor's fact, so
