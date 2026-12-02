@@ -34,18 +34,48 @@ class GitHub:
             and members[-1] == number
         )
 
-    def checks(self, slug, number):
+    def rollup(self, number):
+        """Every check run on the head: the run from the opening — the gated job
+        skipped, as for any draft — and, once ready, the run that event starts."""
         pull = self.pulls[number]
-        gated = pull.get("gated", "skipping")
-        return [
-            {"name": "memory", "bucket": pull.get("memory", "pass")},
-            {"name": "gated", "bucket": gated},
+
+        def check(name, verdict, run):
+            conclusions = {"pass": "SUCCESS", "skipping": "SKIPPED", "fail": "FAILURE"}
+            return {
+                "__typename": "CheckRun",
+                "name": name,
+                "workflowName": "ci",
+                "status": "IN_PROGRESS" if verdict == "pending" else "COMPLETED",
+                "conclusion": conclusions.get(verdict, "CANCELLED"),
+                "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/7",
+            }
+
+        opening = 10 * number
+        rows = [
+            check("memory", pull.get("opening", "pass"), opening),
+            check("gated", "skipping", opening),
         ]
+        if not pull["draft"]:
+            rows.append(check("memory", pull.get("memory", "pass"), opening + 1))
+            rows.append(check("gated", pull.get("gated", "skipping"), opening + 1))
+        if "app" in pull:
+            rows.append(
+                {"__typename": "StatusContext", "context": "app", "state": pull["app"]}
+            )
+        return rows
 
     def run_gh(self, args, payload=None):
         self.calls.append(" ".join(args[:3]))
         if args[:2] == ["repo", "view"]:
             return "o/r\n", ""
+        if args[:2] == ["pr", "view"]:
+            number = int(args[2])
+            ref = f"refs/heads/{self.pulls[number]['head']}"
+            shown = self.pulls[number].get("shown_head") or run(
+                self.origin, "rev-parse", ref
+            )
+            view = {"headRefOid": shown, "statusCheckRollup": self.rollup(number)}
+            return json.dumps(view), ""
         if args[:2] == ["pr", "list"]:
             head = args[args.index("--head") + 1]
             found = [
@@ -155,8 +185,8 @@ def world(gitrepo, tmp_path, monkeypatch):
     run(gitrepo, "fetch", "-q", "origin")
     github = GitHub(origin)
     monkeypatch.setattr(stack, "run_gh", github.run_gh)
-    monkeypatch.setattr(stack, "checks", github.checks)
     monkeypatch.setattr(stack, "CHECKS_SETTLE_SECONDS", 0)
+    monkeypatch.setattr(stack, "CHECKS_WAIT_SECONDS", 0)
     monkeypatch.setattr(stack.time, "sleep", lambda seconds: None)
     return gitrepo, github
 
@@ -305,8 +335,36 @@ def test_landing_waits_for_the_checks_and_refuses_a_failure(world, monkeypatch, 
     assert code == 1 and "gated" in err and github.merged() == []
 
     github.pulls[1]["gated"] = "pass"
+    github.pulls[1]["app"] = "PENDING"
+    assert entry(monkeypatch, capsys, stack.land)[0] == 3
+    github.pulls[1]["app"] = "SUCCESS"
     assert entry(monkeypatch, capsys, stack.land)[1] == "landed #1\n"
     assert len(github.pulls) == 1 and github.gated_runs == [1]
+
+
+def test_the_newest_run_of_a_workflow_is_the_one_that_counts(
+    world, monkeypatch, capsys
+):
+    """A head holds the run from its opening and the run from being marked
+    ready.  The job skipped in the first does not stand for the one that failed
+    in the second, and a first run that was cancelled does not fail a second
+    that passed.  After a fix is pushed, what GitHub still reports for the head
+    before it is no verdict."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    github.gated_outcome = "fail"
+    code, _, err = close(monkeypatch, capsys, stack.land, "a")
+    assert code == 1 and "gated" in err and github.merged() == []
+
+    (repo / "a.txt").write_text("fixed")
+    run(repo, "commit", "-q", "-am", "fix(x): a")
+    github.pulls[1]["shown_head"] = "the head before the push"
+    assert entry(monkeypatch, capsys, stack.land)[0] == 3
+
+    github.pulls[1]["shown_head"] = None
+    github.pulls[1]["gated"] = "pass"
+    github.pulls[1]["opening"] = "cancel"
+    assert entry(monkeypatch, capsys, stack.land)[1] == "landed #1\n"
 
 
 def test_every_member_of_a_stack_is_judged(world, monkeypatch, capsys):

@@ -31,6 +31,10 @@ jobs:
 - **stack** — a pull request under the top is skipped; one that is alone runs.
 - A job skipped by its `if:` reports success, so a required check stays satisfiable. A workflow
   skipped by an `on:` filter reports nothing, and a required check on it would wait forever.
+- A head ends up with two runs of the workflow — the one from the opening, where the gated jobs were
+  skipped, and the one from being marked ready. The newest run is the verdict; `gh pr checks` picks per
+  check name by start time and can show the skipped job in place of the one that ran. `tx-hook land`
+  reads the newest run of each workflow.
 - Gate what costs. An ungated job runs on every pull request, drafts included.
 - A `push` trigger on the base runs the gated jobs again for every landed commit. Where the base
   requires branches to be up to date before merging, the base only ever holds a tree the top's checks

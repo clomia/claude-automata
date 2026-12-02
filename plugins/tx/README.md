@@ -114,7 +114,9 @@ commit per transaction, in order.
   own judgment that the gated checks add nothing to that change's correctness,
   recorded as the `tx-light` label.
 - Every pull request is opened as a draft and marked ready at landing, so the
-  gate judges it with its stack and labels in place.
+  gate judges it with its stack and labels in place. Landing waits for the
+  checks of every pull request in the stack — the newest run of each workflow
+  on the head it pushed — and merges only when none failed.
 - Each squash commit carries its transaction's title. GitHub's default names
   a one-commit pull request by that commit instead, so landing a stack sets
   the repository's squash title to the pull request title (admin rights; a

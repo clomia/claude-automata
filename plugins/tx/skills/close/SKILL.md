@@ -41,7 +41,8 @@ conventional commit `<prefix>(<scope>): <summary>`이고, 그대로 squash commi
   "${CLAUDE_PLUGIN_ROOT}/bin/tx-hook" land <prefix>/<scope>/<slug> --title "<title>" [--body-file <file>] [--light]
   ```
 
-  Exit 3: the checks are still running — wait for them, then run `land` again.
+  It waits for the checks itself — up to ten minutes, so give the command
+  that long. Exit 3 means they are still running: run `land` again.
   A failed check is fixed inside the transaction. Landed, everything born in
   the transaction is in base or has ceased to exist, local is on the merged
   base, and no transaction branch remains. What is not the transaction's,

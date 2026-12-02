@@ -14,8 +14,8 @@ docs/research in the plugin's home repository).  Landing therefore marks the
 stack ready only after the stack and the labels are in place.
 
 Both entries converge and can be run again: each step looks at what GitHub and
-the clone already hold.  `land` exits 3 while the stack's checks have not all
-reported — wait for them, then run it again.
+the clone already hold.  `land` waits for the stack's checks itself and exits 3
+when they are still running after that — run it again.
 """
 
 import argparse
@@ -42,10 +42,18 @@ from src.seed import run_gh
 LIGHT_LABEL = "tx-light"
 LIGHT_DESCRIPTION = "tx: the gated checks add nothing to this change"
 # A run GitHub starts for a pull request shows up among its checks a few
-# seconds after the event (observed 2-5 s, 2026-12); marking a draft ready is
-# followed by this wait so the checks that event starts are counted.
+# seconds after the event (observed 2-5 s, 2026-12).  Marking a draft ready
+# leaves the checks of its opening in place — all finished — so that event is
+# followed by this wait for the run it starts.  A push needs none: a new head
+# has no checks until its run is there.
 CHECKS_SETTLE_SECONDS = 30
-MERGE_WAIT_SECONDS = 180
+# One `land` waits this long on running checks, the wait above included, before
+# it hands the wait back (exit 3); with the merge's own wait it stays inside
+# the ten minutes a foreground command gets.
+CHECKS_WAIT_SECONDS = 420
+MERGE_WAIT_SECONDS = 120
+PASSING = ("SUCCESS", "SKIPPED", "NEUTRAL")
+RUN_RE = re.compile(r"/actions/runs/(\d+)")
 PENDING = 3
 
 
@@ -201,32 +209,73 @@ def ensure_stack(slug: str, numbers: list[int]) -> None:
         )
 
 
-def checks(slug: str, number: int) -> list[dict]:
-    """The pull request's checks as GitHub buckets them (pass, fail, pending,
-    skipping, cancel); none reported reads as an empty list."""
-    try:
-        result = subprocess.run(
-            [
-                "gh",
-                "pr",
-                "checks",
-                str(number),
-                "--repo",
-                slug,
-                "--json",
-                "name,bucket",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        refuse("gh not found")
-    try:
-        rows = json.loads(result.stdout or "[]")
-    except json.JSONDecodeError:
-        rows = []
-    return rows if isinstance(rows, list) else []
+def checks(slug: str, pr: dict) -> list[tuple[str, str]]:
+    """What stands for the pull request's head: (check, pass | fail | pending).
+
+    One head can hold several runs of a workflow — a pull request born a draft
+    has the run from its opening, where a gated job was skipped, and the run
+    from being marked ready, where it ran.  The newest run of each workflow is
+    the one that counts.  `gh pr checks` instead keeps, per check name, the one
+    that started last, and a skipped job is stamped when its run ends: it
+    outlasts the job that really ran and hides its result (measured 2026-12,
+    gh 2.96 — docs/research/github-stacked-pr-2026.md).  So the rollup is read
+    whole and ordered by run id.  Nothing reported reads as an empty list —
+    and so do a head GitHub does not show yet (what it reports then belongs to
+    the head before the push) and a query that failed: the caller waits.
+    """
+    fields = "headRefOid,statusCheckRollup"
+    out, _ = run_gh(["pr", "view", str(pr["number"]), "--repo", slug, "--json", fields])
+    view = json.loads(out) if out else {}
+    if view.get("headRefOid") != pr["head"]:
+        return []
+    rows = view.get("statusCheckRollup") or []
+    newest: dict[str, int] = {}
+    for row in rows:
+        if (run := run_id(row)) is not None:
+            workflow = row.get("workflowName") or ""
+            newest[workflow] = max(newest.get(workflow, 0), run)
+    out = []
+    for row in rows:
+        run = run_id(row)
+        if run is not None and run != newest[row.get("workflowName") or ""]:
+            continue
+        if row.get("__typename") == "StatusContext":
+            state = row.get("state")
+            verdict = (
+                "pass"
+                if state == "SUCCESS"
+                else "fail"
+                if state in ("FAILURE", "ERROR")
+                else "pending"
+            )
+        elif row.get("status") != "COMPLETED":
+            verdict = "pending"
+        else:
+            verdict = "pass" if row.get("conclusion") in PASSING else "fail"
+        out.append((str(row.get("name") or row.get("context") or "?"), verdict))
+    return out
+
+
+def run_id(row: dict) -> int | None:
+    """The workflow run a check belongs to — None for a check no workflow made."""
+    match = RUN_RE.search(str(row.get("detailsUrl") or ""))
+    return int(match.group(1)) if match else None
+
+
+def stack_verdict(slug: str, pulls: list[dict]) -> int | None:
+    """Judge every member, not the top alone — what a transaction's own pull
+    request reports (the seeded form checks on what it brings in) is no part of
+    the top's checks.  Refuses on a failed check; returns the first pull
+    request still waiting, or None when all are green."""
+    waiting = None
+    for pr in pulls:
+        reported = checks(slug, pr)
+        failed = sorted({name for name, verdict in reported if verdict == "fail"})
+        if failed:
+            refuse(f"#{pr['number']} has failing checks: {', '.join(failed)}")
+        if not reported or any(verdict == "pending" for _, verdict in reported):
+            waiting = waiting or pr["number"]
+    return waiting
 
 
 def name_by_pull_request(slug: str) -> None:
@@ -332,8 +381,8 @@ def prepare(
     remotes = [branch_note(member, "remote") or "" for member in branches]
     if not all(remotes):
         refuse(f"A transaction under '{branch}' has no remote branch on record.")
-    for member, member_remote in zip(branches, remotes):
-        publish(member, member_remote)
+    for member, its_remote in zip(branches, remotes):
+        publish(member, its_remote)
     pulls = []
     for index, member_remote in enumerate(remotes):
         below = remotes[index - 1] if index else base
@@ -343,6 +392,8 @@ def prepare(
             pulls.append(found)
         else:
             refuse(f"The parked transaction {member_remote} has no open pull request.")
+    for pr, member in zip(pulls, branches):
+        pr["head"] = git("rev-parse", member)
     ensure_stack(slug, [pr["number"] for pr in pulls])
     return base, slug, branches, remotes, pulls
 
@@ -382,31 +433,19 @@ def land() -> None:
     drafts = [pr for pr in pulls if pr["isDraft"]]
     for pr in drafts:
         gh("pr", "ready", str(pr["number"]), "--repo", slug)
+    deadline = time.monotonic() + CHECKS_WAIT_SECONDS
     if drafts:
-        deadline = time.monotonic() + CHECKS_SETTLE_SECONDS
-        while time.monotonic() < deadline:
-            if any(
-                row.get("bucket") == "pending" for row in checks(slug, top["number"])
-            ):
+        settled = time.monotonic() + CHECKS_SETTLE_SECONDS
+        while time.monotonic() < settled:
+            if any(verdict == "pending" for _, verdict in checks(slug, top)):
                 break
             time.sleep(3)
-    # Every member is judged, not the top alone: what a transaction's own
-    # pull request reports (the seeded form checks on what it brings in) is no
-    # part of the top's checks.
-    for pr in pulls:
-        number = pr["number"]
-        reported = checks(slug, number)
-        failed = [
-            row["name"] for row in reported if row.get("bucket") in ("fail", "cancel")
-        ]
-        if failed:
-            refuse(f"#{number} has failing checks: {', '.join(failed)}")
-        if not reported or any(row.get("bucket") == "pending" for row in reported):
+    while (waiting := stack_verdict(slug, pulls)) is not None:
+        if time.monotonic() >= deadline:
             refuse(
-                f"#{number} is waiting on its checks — when they finish"
-                f" (gh pr checks {number} --watch), run land again.",
-                PENDING,
+                f"#{waiting} is still waiting on its checks — run land again.", PENDING
             )
+        time.sleep(10)
     merge(slug, pulls)
     settle(base, branches, remotes)
     print("landed " + " ".join(f"#{pr['number']}" for pr in pulls))
