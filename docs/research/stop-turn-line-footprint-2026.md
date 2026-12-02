@@ -1,5 +1,8 @@
 # Stop turn line footprint — bare 정지 판정 threshold의 실측 근거
 
+> [ARCHIVE 2026-12] 2.1.300 이후 이 대역은 겹친다 — 판정은 line 수를 떠났다. 계승:
+> [bare-stop-signal-2026.md](bare-stop-signal-2026.md), 정본: ploop 결정 24.
+
 - Date: 2026-08-16
 - Question: main transcript에서 tool 활동이 없는 turn(bare stop)과 tool을 쓴 turn이
   line 반입량으로 분리되는가 — ploop bare-stop 판정(결정 24)의 threshold T 근거.

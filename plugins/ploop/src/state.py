@@ -119,6 +119,12 @@ class Workspace:
         return self.path("advisor_stopped")
 
     @property
+    def tool_batch_path(self) -> Path:
+        """Stamped at every tool batch of the main agent: a stop reads it to
+        tell a working round from a bare one (decision 24)."""
+        return self.path("tool_batch")
+
+    @property
     def heartbeat_nonce_path(self) -> Path:
         return self.path("heartbeat_nonce")
 
@@ -221,6 +227,7 @@ class Workspace:
             self.advisor_running_path,
             self.advisor_stopped_path,
             self.heartbeat_nonce_path,
+            self.tool_batch_path,
             self.advice_path,
             self.narration_path,
             self.candidates_path,

@@ -17,11 +17,11 @@ entry="$1"
 
 [ -n "$entry" ] || exit 0
 
-# compact-brief fires on every tool batch of every agent of every session: a
+# post-tool-batch fires on every tool batch of every agent of every session: a
 # session with no armed loop ends here, before uv. The event opens with
 # `{"session_id":"…"` (measured 2026-12, 2.1.334); an opening that reads
 # otherwise goes on to python, which decides for itself.
-if [ "$entry" = "compact-brief" ]; then
+if [ "$entry" = "post-tool-batch" ]; then
     input=$(cat)
     session=$(printf '%s' "$input" | head -c 200 |
         sed -n 's/^{"session_id":"\([A-Za-z0-9_-]*\)".*/\1/p')
@@ -70,7 +70,7 @@ fi
 # The compaction entries hold nothing back, whatever uv or python exits with:
 # a PreCompact hook's exit 2 blocks the compaction (decision 28).
 case "$entry" in
-    compact-brief)
+    post-tool-batch)
         printf '%s' "$input" | run_src "$@" || true
         exit 0
         ;;

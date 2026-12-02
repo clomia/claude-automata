@@ -9,6 +9,7 @@ require an install step — no dependencies, no `uv sync`, no `uv run --project`
 anywhere in the tree.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -95,3 +96,15 @@ def test_plugins_carry_no_install_step():
     for pyproject in sorted(REPO.glob("plugins/*/pyproject.toml")):
         project = tomllib.loads(pyproject.read_text())["project"]
         assert project["dependencies"] == [], pyproject
+
+
+def test_plugins_state_one_claude_code_range():
+    """The marketplace follows the latest Claude Code and nothing older: every
+    manifest states the same range, so a client either loads a release whole or
+    stays on the one before it."""
+    manifests = sorted(REPO.glob("plugins/*/.claude-plugin/plugin.json"))
+    ranges = {
+        json.loads(path.read_text()).get("engines", {}).get("claude-code")
+        for path in manifests
+    }
+    assert len(manifests) == 4 and len(ranges) == 1 and None not in ranges
