@@ -14,7 +14,7 @@ NOT), 숨긴 개수를 내용 없는 1행으로 고지해야 한다(SHALL — �
 ledger의 phase·round ordinal(`round` field)·감사 수(advice_history 길이)·round_start_line,
 최근 활동 시각(기록과 transcript 통산 최신 mtime — loop 상태 파일은 정지에만 움직이므로
 transcript가 생존 신호다), anchor의 첫 산문 줄(최상단 frontmatter block은 건너뛴다), 기록 파일
-경로(anchor·loop.log·audit history·round slice·ledger·candidates)를 출력해야 한다(SHALL). 정렬은 active 우선, 그 안에서 최근 활동
+경로(anchor·loop.log·audit history·round slice·ledger·memory·candidates)를 출력해야 한다(SHALL). 정렬은 active 우선, 그 안에서 최근 활동
 순이어야 하며(MUST), 출력은 English여야 한다(MUST).
 
 #### Scenario: active와 converged loop 병렬 열거
@@ -41,6 +41,11 @@ transcript가 생존 신호다), anchor의 첫 산문 줄(최상단 frontmatter 
 
 - **WHEN** anchor가 최상단 `---` frontmatter block(`deadline:`·`end:`)으로 열린 session을 열거하면
 - **THEN** anchor head는 `---`가 아니라 그 block 뒤의 첫 줄이다
+
+#### Scenario: memory가 기록 표면에 있다
+
+- **WHEN** 이 directory에서 launch된 loop이 있을 때 resolver를 실행하면
+- **THEN** 그 session의 memory directory 경로가 그 안의 파일 수(또는 부재·비어있음)와 함께 출력된다
 
 ### Requirement: Data dir 해석 체인
 

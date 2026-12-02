@@ -66,12 +66,20 @@ class TestRender:
             mtime=1000.0,
             project="/w/repo",
         )
+        kept = Workspace(tmp_path, "old-conv").memory_path
+        kept.mkdir()
+        (kept / "strategy.md").write_text("x")
         out = render(tmp_path, "/w/repo")
         assert out.index("session live") < out.index("session old-conv")
         assert "[ACTIVE]  phase=advising  round=2  audits=2  round_start_line=1" in out
         assert "[inactive]  phase=converged  round=5  audits=5" in out
         assert "# Mission of live" in out
         assert f"{Workspace(tmp_path, 'live').log_path} (" in out
+        assert (
+            f"memory:          {Workspace(tmp_path, 'live').memory_path} (absent)"
+            in out
+        )
+        assert f"memory:          {kept} (1 files)" in out
 
     def test_anchor_head_skips_a_leading_frontmatter_block(self, tmp_path):
         """A frontmatter block holds the loop's settings, not what the anchor is

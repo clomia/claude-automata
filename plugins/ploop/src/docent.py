@@ -148,6 +148,18 @@ def describe(path: Path) -> str:
     return f"{path} (empty)" if size == 0 else f"{path} ({human_size(size)})"
 
 
+def describe_dir(path: Path) -> str:
+    """A directory's path and how much it holds, so the docent knows whether
+    there is anything to read before walking it."""
+    try:
+        count = sum(1 for entry in path.rglob("*") if entry.is_file())
+    except OSError:
+        return f"{path} (absent)"
+    if not path.is_dir():
+        return f"{path} (absent)"
+    return f"{path} (empty)" if count == 0 else f"{path} ({count} files)"
+
+
 def render_session(ws: Workspace) -> str:
     ledger = load_ledger(ws.ledger_path)
     active = ws.active_path.exists()
@@ -163,6 +175,7 @@ def render_session(ws: Workspace) -> str:
         f"  audit history:   {describe(ws.advice_history_path)}",
         f"  round slice:     {describe(ws.round_path)}",
         f"  ledger:          {describe(ws.ledger_path)}",
+        f"  memory:          {describe_dir(ws.memory_path)}",
         f"  candidates:      {describe(ws.candidates_path)}",
     ]
     transcripts = find_transcripts(ws.session_id)

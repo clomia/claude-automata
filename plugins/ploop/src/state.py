@@ -1,12 +1,14 @@
 """State — the per-session workspace layout and the round ledger.
 
 Workspace is the single authority for where a session's files live: the loop
-state under CLAUDE_PLUGIN_DATA, plus three files under the system temp dir —
-the two agent handoff channels (advice, narration) and the main agent's
-candidates queue (facts and terms staged for promotion).  A Write TOOL call
-into the protected ~/.claude routes to the auto-permission-mode classifier and
-can be silently blocked, so their writers use unprotected temp, where it is
-auto-approved.
+state and the loop's memory under CLAUDE_PLUGIN_DATA, plus the two agent
+handoff channels (advice, narration) under the system temp dir.  A Write TOOL
+call into the protected ~/.claude routes to the auto-permission-mode
+classifier and can be silently blocked, so the handoff writers use unprotected
+temp, where it is auto-approved.  The memory is the main agent's own and has to
+outlast a reboot, which temp does not: it relies on the launch prerequisite —
+a bypassPermissions session writes protected paths unasked (ARCHITECTURE.md,
+decision 27).
 
 The ledger ({advice_history, round_start_line, anomalies, phase, round}) is the
 loop's persisted state; the hook owns it as single writer — advisor and narrator
@@ -129,15 +131,50 @@ class Workspace:
         return Path(tempfile.gettempdir()) / f"ploop_{self.session_id}_narration.md"
 
     @property
+    def memory_path(self) -> Path:
+        """The loop's memory: the directory where the main agent keeps what the
+        loop must not lose to a compaction, in whatever form it chooses.  Made
+        at launch; nothing here ever deletes it."""
+        return self.path("memory")
+
+    @property
     def candidates_path(self) -> Path:
+        """The promotion queue — a file of the memory, the one the loop
+        machinery reads (emptiness) and resets (launch)."""
+        return self.memory_path / "candidates.md"
+
+    @property
+    def legacy_candidates_path(self) -> Path:
+        """Where the queue lived before the memory existed; read only to sweep a
+        running loop's queue across (adopt_memory)."""
         return Path(tempfile.gettempdir()) / f"ploop_{self.session_id}_candidates.md"
+
+    def adopt_memory(self) -> None:
+        """Make the memory, and sweep a pre-memory loop's queue into it.  Launch
+        calls it for a fresh loop; every stop of an active loop calls it, so the
+        loops launched before the memory existed converge without losing an
+        entry — a stop held back by the background gate says nothing, so the
+        agent may keep writing to the old address until a later stop names the
+        new one, and each stop sweeps again."""
+        try:
+            self.memory_path.mkdir(parents=True, exist_ok=True)
+            legacy = self.legacy_candidates_path
+            if legacy.exists():
+                entries = legacy.read_bytes()
+                with self.candidates_path.open("ab") as queue:
+                    if queue.tell() and entries:
+                        queue.write(b"\n")
+                    queue.write(entries)
+                legacy.unlink()
+        except OSError:
+            pass  # a hook never breaks the session; the next stop tries again
 
     def clear_round_state(self) -> None:
         """Remove the per-round loop state (anchor.md and active marker kept).
 
         Only launch calls this, so the candidates queue empties exactly when a
         fresh anchor starts — a pause, resume, or anomaly end leaves it for the
-        drain.
+        drain.  The rest of the memory is the main agent's and stays.
         """
         for path in (
             self.ledger_path,
@@ -150,6 +187,7 @@ class Workspace:
             self.advice_path,
             self.narration_path,
             self.candidates_path,
+            self.legacy_candidates_path,
         ):
             path.unlink(missing_ok=True)
 

@@ -438,6 +438,7 @@ def arm_round(
         advice_history_path=ws.advice_history_path,
         advice_path=ws.advice_path,
         narration_path=ws.narration_path,
+        memory_path=ws.memory_path,
         candidates_path=ws.candidates_path,
         candidates_pending=candidates_pending(ws),
         deadline=deadline_status(anchor, datetime.now().astimezone()),
@@ -481,10 +482,12 @@ def stop() -> None:
     if not ws.active_path.exists():
         sys.exit(0)
 
-    # Loops launched before provenance recording converge here: every stop of
-    # an active loop backfills the launch directory docent scopes by.
+    # Loops launched before provenance recording, or before the memory existed,
+    # converge here: every stop of an active loop backfills the launch
+    # directory docent scopes by, and the memory with the queue moved into it.
     if not ws.project_path.exists():
         ws.project_path.write_text(project_dir(event))
+    ws.adopt_memory()
 
     # The directive is presented only when foreground AND background are both
     # empty.  Foreground-empty is this very Stop; background-empty is read from
@@ -511,6 +514,7 @@ def stop() -> None:
     if own_end(anchor):
         sys.stderr.write(
             format_hold(
+                memory_path=ws.memory_path,
                 candidates_path=ws.candidates_path,
                 deadline=deadline_status(anchor, datetime.now().astimezone()),
             )
@@ -719,7 +723,7 @@ def reanchor() -> None:
     Compaction is the one event that can push the anchor out of the main
     agent's context, and the SessionStart it raises is the hook's channel back
     in: for an armed loop the launch's own delivery (the loop's kind, the
-    candidates queue address) and the anchor's full text ride additionalContext
+    memory and queue addresses) and the anchor's full text ride additionalContext
     straight into the rebuilt context, right behind the compaction summary
     (mechanism 2) — the delivery first, so it survives the harness cutting a
     long context to a preview.  No round has to arm first, so a loop sleeping
@@ -734,7 +738,10 @@ def reanchor() -> None:
         anchor = ws.anchor_path.read_text()
     except OSError:
         sys.exit(0)
-    deliver_context("SessionStart", format_anchor_notice(anchor, ws.candidates_path))
+    deliver_context(
+        "SessionStart",
+        format_anchor_notice(anchor, ws.memory_path, ws.candidates_path),
+    )
 
 
 def subagent_stop() -> None:
@@ -824,17 +831,19 @@ def launch() -> None:
     thinking, bypassPermissions mode), since a loop launched without them
     silently degrades or stalls — the notice lists each fix.
 
-    A real launch clears the prior anchor's round state, starts the round log
-    with the anchor text (an anchor owns one log, and its final summary reads
-    the anchor first; the finished log survives ordinary turns), writes the
-    anchor, records the launch directory (the provenance docent scopes its
-    listing by), arms the loop, and delivers into the launch turn the loop's
-    kind, then the candidates queue address.  The kind is the anchor's fact,
-    which the static skill body cannot state truly for both kinds (decision
-    26).  The skill body directs candidates at the queue, so the address ships
-    with the directive: an address that arrived only at the first stop would
-    leave the opening round to invent its own, and every mechanism keyed to the
-    real queue (the advisor's conditional line, the drain directive, the next
+    A real launch clears the prior anchor's round state, makes the memory
+    (whatever an earlier anchor of this session left there stays — only the
+    queue was cleared), starts the round log with the anchor text (an anchor
+    owns one log, and its final summary reads the anchor first; the finished
+    log survives ordinary turns), writes the anchor, records the launch
+    directory (the provenance docent scopes its listing by), arms the loop, and
+    delivers into the launch turn the loop's kind, then the memory and queue
+    addresses.  The kind is the anchor's fact, which the static skill body
+    cannot state truly for both kinds (decision 26).  The skill body directs
+    the agent at the memory and the queue, so the addresses ship with the
+    directive: an address that arrived only at the first stop would leave the
+    opening round to invent its own, and every mechanism keyed to the real
+    queue (the advisor's conditional line, the drain directive, the next
     launch's reset) would then be reading an empty file while the queue filled
     elsewhere — a divergence with no signal (decision 21).
     """
@@ -857,12 +866,14 @@ def launch() -> None:
     if unmet := unmet_prerequisites(event):
         block_expansion(PREREQUISITE_HEADER + "\n\n" + "\n".join(unmet))
     ws.clear_round_state()
+    ws.adopt_memory()
     ws.log_path.write_text(f"[[ ANCHOR ]]\n\n{anchor}\n\n")
     ws.anchor_path.write_text(anchor)
     ws.project_path.write_text(project_dir(event))
     ws.active_path.touch()
     deliver_context(
-        "UserPromptExpansion", format_launch_notice(anchor, ws.candidates_path)
+        "UserPromptExpansion",
+        format_launch_notice(anchor, ws.memory_path, ws.candidates_path),
     )
 
 
