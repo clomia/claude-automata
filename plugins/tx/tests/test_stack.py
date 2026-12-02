@@ -50,9 +50,12 @@ class GitHub:
                 "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/7",
             }
 
+        if pull["draft"] and not pull.get("opening"):
+            pull["opening"] = "pass"  # the run of the opening shows up a poll later
+            return []
         opening = 10 * number
         rows = [
-            check("memory", pull.get("opening", "pass"), opening),
+            check("memory", pull.get("opening") or "pass", opening),
             check("gated", "skipping", opening),
         ]
         if not pull["draft"]:
@@ -92,6 +95,8 @@ class GitHub:
         if args[:2] == ["pr", "create"]:
             option = lambda name: args[args.index(name) + 1]  # noqa: E731
             assert "--draft" in args, "every pull request is born a draft"
+            for earlier in self.pulls.values():
+                earlier.setdefault("opening", "pass")  # time has passed for them
             number = len(self.pulls) + 1
             self.pulls[number] = {
                 "head": option("--head"),
@@ -116,6 +121,8 @@ class GitHub:
         if args[:2] == ["pr", "ready"]:
             number = int(args[2])
             self.pulls[number]["draft"] = False
+            if not self.pulls[number].get("opening") and self.gate(number):
+                self.gated_runs.append(number)  # the opening's run, created too late
             if self.gate(number):
                 self.gated_runs.append(number)
                 self.pulls[number]["gated"] = self.gated_outcome
@@ -185,9 +192,11 @@ def world(gitrepo, tmp_path, monkeypatch):
     run(gitrepo, "fetch", "-q", "origin")
     github = GitHub(origin)
     monkeypatch.setattr(stack, "run_gh", github.run_gh)
-    monkeypatch.setattr(stack, "CHECKS_SETTLE_SECONDS", 0)
-    monkeypatch.setattr(stack, "CHECKS_WAIT_SECONDS", 0)
-    monkeypatch.setattr(stack.time, "sleep", lambda seconds: None)
+    clock = [0.0]
+    monkeypatch.setattr(stack.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        stack.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+    )
     return gitrepo, github
 
 

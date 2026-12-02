@@ -42,10 +42,11 @@ from src.seed import run_gh
 LIGHT_LABEL = "tx-light"
 LIGHT_DESCRIPTION = "tx: the gated checks add nothing to this change"
 # A run GitHub starts for a pull request shows up among its checks a few
-# seconds after the event (observed 2-5 s, 2026-12).  Marking a draft ready
-# leaves the checks of its opening in place — all finished — so that event is
-# followed by this wait for the run it starts.  A push needs none: a new head
-# has no checks until its run is there.
+# seconds after the event (observed 2-5 s, 2026-12).  A draft just opened is
+# given this long for the run of its opening to appear before it is marked
+# ready; marking it ready leaves that run's checks in place — all finished —
+# so that event too is followed by this wait, for the run it starts.  A push
+# needs none: a new head has no checks until its run is there.
 CHECKS_SETTLE_SECONDS = 30
 # One `land` waits this long on running checks, the wait above included, before
 # it hands the wait back (exit 3); with the merge's own wait it stays inside
@@ -151,6 +152,7 @@ def ensure_pull_request(slug: str, remote: str, base: str, args) -> dict:
     found = pull_request(slug, remote)
     if found is None:
         refuse(f"the pull request for {remote} did not appear — run it again")
+    found["born"] = True
     return found
 
 
@@ -430,10 +432,17 @@ def land() -> None:
     # light only when every transaction in it is.
     light = (args.light or is_light(top)) and all(is_light(pr) for pr in pulls[:-1])
     set_light(slug, top, light)
+    deadline = time.monotonic() + CHECKS_WAIT_SECONDS
     drafts = [pr for pr in pulls if pr["isDraft"]]
     for pr in drafts:
+        # A draft opened a moment ago must have the run of its opening before
+        # it is marked ready: GitHub may create that run seconds later, and one
+        # created after the draft ended sees a ready pull request — the gated
+        # jobs then run twice (1 landing in 9, measured 2026-12).
+        settled = time.monotonic() + CHECKS_SETTLE_SECONDS
+        while pr.get("born") and not checks(slug, pr) and time.monotonic() < settled:
+            time.sleep(3)
         gh("pr", "ready", str(pr["number"]), "--repo", slug)
-    deadline = time.monotonic() + CHECKS_WAIT_SECONDS
     if drafts:
         settled = time.monotonic() + CHECKS_SETTLE_SECONDS
         while time.monotonic() < settled:
