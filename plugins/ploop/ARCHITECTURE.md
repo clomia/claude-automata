@@ -284,7 +284,7 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | Hook | Matcher | 시점 | 동작 |
 |---|---|---|---|
 | **UserPromptExpansion** | `ploop:prepare-compact` | slash command 확장(제출 전) | 사람이 `/compact` 앞에 부른다: 정비 지시를 `additionalContext`로 배달 — loop를 launch한 적 없는 session이면 차단(결정 28) |
-| **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·`own` 아닌 `end:`·prerequisite(nested cap `<5`·`autoCompactEnabled`·`alwaysThinkingEnabled`·bypass 아닌 mode) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
+| **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·`own` 아닌 `end:`·prerequisite(결정 18) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
 | **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
 | **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop의 agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
@@ -472,11 +472,15 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     docent에는 보이되, 산출의 판정은 여전히 gate가 소유한다(신뢰 model 불변).
 18. **launch prerequisite assertion 레이어 — init provision + READ-only 검사.** ploop은 비자명한 Claude
     Code 설정에 mechanism이 걸려 있고 Claude Code 변경이 그 default를 뒤집어 환경을 silent하게 바꿀 수
-    있다(nested subagent default 표류 5→1→3 — §왜 subagent인가). arm하는 두 문(`/ploop:launch`·`/ploop:on`)이 네 요구를
+    있다(nested subagent default 표류 5→1→3 — §왜 subagent인가). arm하는 두 문(`/ploop:launch`·`/ploop:on`)이 다섯 요구를
     검사해 미충족을 모아 block하고 각 fix를 한 알람으로 안내한다: ① nested subagent depth pin
     `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH >= 5`(orchestration 환경 계약 — loop 기계는 depth 1로 닫힌다),
-    ② `autoCompactEnabled`, ③ `alwaysThinkingEnabled`, ④ permission mode `bypassPermissions`(무인 전제 —
-    owner 결정 2026-09-28; 결정 25). bypass만이다 — auto는 classifier 연속 3·누적 20 차단 뒤 prompting으로
+    ② `autoCompactEnabled`, ③ `idleCompaction: false`(owner 결정 2026-12-02 — 배경 작업을 기다리는 agent는
+    idle이고, idle compaction은 window와 무관한 자리에서 예고 없이 그 context를 가져간다: 결정 28의 지시는
+    일하는 agent에게만 닿는다. cache가 만료된 뒤 context 전체를 다시 읽는 비용이 그 값이다. project
+    설정이라 그 directory에서 뜨는 session 전부 — main과 그 worker들 — 에 미친다),
+    ④ `alwaysThinkingEnabled`, ⑤ permission mode `bypassPermissions`(무인 전제 — owner 결정 2026-09-28;
+    결정 25). bypass만이다 — auto는 classifier 연속 3·누적 20 차단 뒤 prompting으로
     돌아가 guard가 모든 행동을 deny하는 불능 session이 된다. mode는 hook 입력의 `permission_mode`(effective)로
     읽는다 — harness는 project·local settings의 `bypassPermissions`를 무시하므로 선언 read는 거짓 통과다.
     mode의 provision은 init이 아니라 운영자다(`claude --permission-mode bypassPermissions` 또는 user
@@ -729,8 +733,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
   그것을 상기시킬 뿐이다(결정 28).
 - **정비 지시는 compaction을 기다리게 하지 못한다** — 지시와 compaction 사이는 6만 token의 폭이고,
   disk의 답이 한 request 뒤지는 만큼 한 tool batch 늦을 수 있다. 한 batch가 그 폭을 건너뛰거나, 그
-  model의 첫 compaction인데 요약이 미리 계산되지 않거나, idle compaction이면 지시는 제때 닿지 않는다 —
-  닿더라도 요약 뒤에 남는다. 그 cycle은 요약 지시가 받는다(결정 28). 막아서 기다리게 하는 길은
+  model의 첫 compaction인데 요약이 미리 계산되지 않으면 지시는 제때 닿지 않는다 — 닿더라도 요약 뒤에
+  남는다. 그 cycle은 요약 지시가 받는다(결정 28). 막아서 기다리게 하는 길은
   session을 잃을 수 있어 닫았다.
 - **orchestrator 정체성의 재주입은 launch 본문 re-inject 1겹이다** — anchor의 3겹 정박과 비대칭.
   compaction 후 정체성 표류는 관측 항목이다.

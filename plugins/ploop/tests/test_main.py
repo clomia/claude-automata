@@ -1591,7 +1591,13 @@ class TestReanchor:
 
 
 def satisfy_prerequisites(
-    tmp_path, monkeypatch, *, depth="5", auto_compact=True, thinking=True
+    tmp_path,
+    monkeypatch,
+    *,
+    depth="5",
+    auto_compact=True,
+    idle_compaction=False,
+    thinking=True,
 ):
     """Satisfy the arming prerequisites the environment holds; return the project dir.
 
@@ -1607,7 +1613,11 @@ def satisfy_prerequisites(
     (proj / ".claude").mkdir(parents=True, exist_ok=True)
     (proj / ".claude" / "settings.json").write_text(
         json.dumps(
-            {"autoCompactEnabled": auto_compact, "alwaysThinkingEnabled": thinking}
+            {
+                "autoCompactEnabled": auto_compact,
+                "idleCompaction": idle_compaction,
+                "alwaysThinkingEnabled": thinking,
+            }
         )
     )
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(proj))
@@ -1857,6 +1867,7 @@ class TestLaunch:
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH",
             ),
             ({"auto_compact": False}, "bypassPermissions", "autoCompactEnabled"),
+            ({"idle_compaction": True}, "bypassPermissions", "idleCompaction"),
             ({"thinking": False}, "bypassPermissions", "alwaysThinkingEnabled"),
             ({}, "auto", "claude --permission-mode bypassPermissions"),
             ({}, None, "claude --permission-mode bypassPermissions"),

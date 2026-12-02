@@ -157,6 +157,7 @@ NESTED_FIX = (
     '.claude/settings.json: "env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5"}'
 )
 COMPACT_FIX = '.claude/settings.json: "autoCompactEnabled": true'
+IDLE_FIX = '.claude/settings.json: "idleCompaction": false'
 THINKING_FIX = '.claude/settings.json: "alwaysThinkingEnabled": true'
 MODE_FIX = (
     "bypassPermissions mode: the loop runs unattended — start Claude Code with "
@@ -458,6 +459,7 @@ def unmet_prerequisites(event: dict) -> list[str]:
         for ok, fix in (
             (depth >= SPAWN_DEPTH_MIN, NESTED_FIX),
             (settings.get("autoCompactEnabled") is True, COMPACT_FIX),
+            (settings.get("idleCompaction") is False, IDLE_FIX),
             (settings.get("alwaysThinkingEnabled") is True, THINKING_FIX),
             (event.get("permission_mode") == "bypassPermissions", MODE_FIX),
         )
@@ -1091,8 +1093,9 @@ def launch() -> None:
     announce an activation this hook never armed (a ghost loop); a frontmatter
     `end:` other than `own`, because a kind the hook cannot read must not arm
     the other kind for days (decision 26); and any unmet Claude Code
-    prerequisite (unmet_prerequisites — nested subagents, auto compaction,
-    thinking, bypassPermissions mode), since a loop launched without them
+    prerequisite (unmet_prerequisites — nested subagents, auto compaction with
+    the idle one off, thinking, bypassPermissions mode), since a loop launched
+    without them
     silently degrades or stalls — the notice lists each fix.
 
     A real launch clears the prior anchor's round state, makes the memory

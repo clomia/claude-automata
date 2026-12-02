@@ -2,6 +2,7 @@
 	"model": "opus[1m]",
 	"alwaysThinkingEnabled": true,
 	"autoCompactEnabled": true,
+	"idleCompaction": false,
 	"effortLevel": "xhigh",
 	"includeCoAuthoredBy": false,
 	"gitAttribution": false,
