@@ -11,7 +11,8 @@
   식에서만 돈다. ② `gh api`로 Stacks REST API와 `merge-async`를 직접 호출. ③ tx의 ruleset과 같은 꼴(pull
   request 필수, required check `probe`·`heavy`, strict up-to-date) 아래에서 반복. ④ 구현된 tx의 `park`·`land`
   entry로 세 경로(혼자 land · 3단 stack · 혼자 light)를 돌리고, branch별 run의 job 결과를 `gh run view`로 확인.
-  commit headline이 title과 다른 transaction으로 한 번 더(혼자 · 2단 stack).
+  commit headline이 title과 다른 transaction으로 한 번 더(혼자 · 2단 stack). gate된 job이 실제로 실패하는
+  transaction으로 한 번 더(거부 → fix commit → 같은 PR로 land).
   ⑤ 공식 REST 문서(pulls·stacks, 2026-12-02 fetch) 대조. gate 식:
   `!draft && !contains(labels, 'tx-light') && (stack == null || stack.position == stack.size)`.
 
@@ -27,8 +28,17 @@
   labels가 있고, `heavy`는 top(`position == size`)에서만 돌았다. `pull_request.base.ref`는 직계 부모 branch
   그대로다.
 - ✅ **`if:`로 건너뛴 job은 required check를 만족시킨다.** ruleset 아래에서 stack 아래쪽 PR(`heavy` skipped)과
-  `tx-light` label PR(`heavy` skipped) 모두 `mergeStateStatus` CLEAN이었다. 같은 head SHA에 대한 뒤의 run이 그
-  check의 결과를 대체한다(success 뒤 skipped).
+  `tx-light` label PR(`heavy` skipped) 모두 `mergeStateStatus` CLEAN이었다.
+- ✅ **한 head에는 run이 여럿 쌓이고, `gh pr checks`의 이름별 선택은 실제 결과를 가릴 수 있다.** draft로 열어
+  ready로 바꾼 PR의 head에는 `opened` run(gate된 job skipped)과 `ready_for_review` run(실제 결과)이 함께
+  남는다(`gh pr view --json statusCheckRollup`에 둘 다). `gh pr checks`(gh 2.96)는 이름마다 `startedAt`이
+  늦은 쪽을 고르는데, 건너뛴 job의 `startedAt`은 그 run이 끝난 무렵으로 찍힌다: 한 PR에서 skipped는
+  09:28:19(완료 09:28:09), 실제로 돈 같은 이름의 job은 09:28:14에 시작해 SUCCESS — `gh pr checks`는
+  `skipping`을 보고했다. 다른 PR에서는 skipped가 09:32:36, 실패한 job이 09:32:39라 `fail`이 보고됐다. 순서는
+  timing에 달렸다. workflow run id는 뒤의 event일수록 크다 — workflow마다 run id가 가장 큰 run의 job만
+  보면 실제 결과다.
+- ✅ **push 직후의 PR 조회는 이전 head의 check를 돌려준다.** fix commit을 push하고 곧바로 조회하자 이전
+  head의 실패가 그대로 보고됐다. `headRefOid`가 push한 commit이 될 때까지는 판정할 수 없다.
 - ✅ **`merge-async` 한 번이 stack 전체를 병합한다.** `PUT pulls/{top}/merge-async {"merge_method":"squash"}` →
   202 `pending`(uuid) → 수 초 뒤 세 PR 모두 MERGED, base에 PR마다 squash commit 하나(제목 = PR 제목 + `(#n)`),
   아래에서 위 순서. `GET …/merge-async/{uuid}` → `{"status":"merged", …}`. remote branch는 남는다. 공식

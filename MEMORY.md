@@ -283,8 +283,8 @@ backstop뿐).
   성공한 repo에서는 재rebase→재scan이 강제되어 창이 닫힌다**(checks rule은 workflow가 base에
   도달한 뒤부터 결합한다) — 단 tx는 server측을 보증하지 못한다
   (실패는 1행 고지 후 진행), 성공해도 admin token은 gate를 우회·철거할 수 있다. server측이 주는
-  것은 불변 보증이 아니라 **우회를 감사 가능하게 만드는 것**이다. `gh pr checks`는 required 지정과 무관하게
-  보고된 전 check를 감시하므로 close 경로의 gate는 server 설정 없이도 성립한다 — 기여 주체는
+  것은 불변 보증이 아니라 **우회를 감사 가능하게 만드는 것**이다. tx의 land는 required 지정과 무관하게
+  보고된 전 check를 판정하므로 close 경로의 gate는 server 설정 없이도 성립한다 — 기여 주체는
   전부 Claude Code agent라는 설계 전제(ARCHITECTURE) 아래 tx 밖 병합 경로는 고려 대상이
   아니다.
 - hook은 local git 경로만 지배한다 — agent가 원격 쓰기 도구(gh api·MCP push 류)나 push
