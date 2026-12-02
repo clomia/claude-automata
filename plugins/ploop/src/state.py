@@ -169,6 +169,31 @@ class Workspace:
         except OSError:
             pass  # a hook never breaks the session; the next stop tries again
 
+    def briefed_path(self, agent: str) -> Path:
+        """Set once `agent` ("main", or a subagent's id) was told to bring the
+        loop memory up to date — one brief between two of its compactions
+        (decision 28)."""
+        return self.path(f"briefed_{agent}")
+
+    def compacting_path(self, agent: str) -> Path:
+        """Set while the auto-compact window is compacting `agent`: from the
+        harness starting on the summary until the compaction lands (decision
+        28)."""
+        return self.path(f"compacting_{agent}")
+
+    @property
+    def thresholds_path(self) -> Path:
+        """The context size at which each model last compacted in this session
+        because of the window — where its next compaction is expected
+        (decision 28)."""
+        return self.path("thresholds.json")
+
+    def clear_cycles(self) -> None:
+        """A fresh loop owes every agent its brief again."""
+        for mark in ("briefed", "compacting"):
+            for path in self.data_dir.glob(f"{self.session_id}_{mark}_*"):
+                path.unlink(missing_ok=True)
+
     def clear_round_state(self) -> None:
         """Remove the per-round loop state (anchor.md and active marker kept).
 
@@ -190,6 +215,7 @@ class Workspace:
             self.legacy_candidates_path,
         ):
             path.unlink(missing_ok=True)
+        self.clear_cycles()
 
 
 def load_ledger(ledger_file: Path) -> dict:

@@ -6,9 +6,10 @@
 # ephemeral, shared by every project on the machine, and rebuilt on every
 # version bump. The runner locates its own root from $0 and pins module
 # resolution to it (-P), so neither the caller's env nor its cwd can reach the
-# interpreter. launch/off/on block when uv cannot run so their skill bodies
-# never announce a loop state that wasn't reached; every other entry stays
-# silent — the session-start uv notice is version-up-alert's job.
+# interpreter. launch/off/on and the skill whose brief a hook delivers block
+# when uv cannot run, so their bodies never announce what was not reached;
+# every other entry stays silent — the session-start uv notice is
+# version-up-alert's job.
 
 set -e
 
@@ -16,11 +17,28 @@ entry="$1"
 
 [ -n "$entry" ] || exit 0
 
+# compact-brief fires on every tool batch of every agent of every session: a
+# session with no armed loop ends here, before uv. The event opens with
+# `{"session_id":"…"` (measured 2026-12, 2.1.334); an opening that reads
+# otherwise goes on to python, which decides for itself.
+if [ "$entry" = "compact-brief" ]; then
+    input=$(cat)
+    session=$(printf '%s' "$input" | head -c 200 |
+        sed -n 's/^{"session_id":"\([A-Za-z0-9_-]*\)".*/\1/p')
+    if [ -n "$session" ] &&
+        [ ! -e "${CLAUDE_PLUGIN_DATA:-/nonexistent}/${session}_active" ]; then
+        exit 0
+    fi
+fi
+
 if ! command -v uv >/dev/null 2>&1 ||
     { ! uv python find ">=3.14" >/dev/null 2>&1 && ! uv python install 3.14 >/dev/null 2>&1; }; then
     case "$entry" in
         launch | off-command | on-command)
             printf '%s' '{"decision":"block","reason":"uv cannot run the plugin — the loop state did not change."}'
+            ;;
+        prepare-command)
+            printf '%s' '{"decision":"block","reason":"uv cannot run the plugin — nothing was delivered."}'
             ;;
     esac
     exit 0
@@ -48,6 +66,19 @@ if [ "$entry" = "heartbeat" ]; then
     run_src heartbeat-fire "$1" "$2"
     exit $?
 fi
+
+# The compaction entries hold nothing back, whatever uv or python exits with:
+# a PreCompact hook's exit 2 blocks the compaction (decision 28).
+case "$entry" in
+    compact-brief)
+        printf '%s' "$input" | run_src "$@" || true
+        exit 0
+        ;;
+    compact-note)
+        run_src "$@" || true
+        exit 0
+        ;;
+esac
 
 run_src "$@"
 exit $?

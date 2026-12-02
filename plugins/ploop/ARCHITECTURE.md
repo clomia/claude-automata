@@ -213,6 +213,9 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `{session}_advisor_token` | hook | round당 audit 1회 인가 token (Stop set · PreToolUse 소비) |
 | `{session}_advisor_running` | hook | advisor in-flight marker (PreToolUse set · SubagentStop clear) |
 | `{session}_advisor_stopped` | hook | verdict provenance 제2 소스 — advisor 종료 관측 (SubagentStop touch · arm/`/ploop:on` clear) |
+| `{session}_thresholds.json` | hook (SessionStart `compact`) | model별로 이 session에서 window가 일으킨 마지막 compaction이 가져간 context 크기 — 다음 compaction이 올 자리(결정 28) |
+| `{session}_compacting_{agent}` | hook (PreCompact) | window가 그 agent(`main` 또는 subagent id)를 compact하는 중이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
+| `{session}_briefed_{agent}` | hook (PostToolBatch) | 그 agent가 이번 cycle의 정비 지시를 받았다는 marker — 그 agent의 compaction과 launch가 지움(결정 28) |
 | `{session}_heartbeat_nonce` | hook (heartbeat) | 마지막 armed stop의 heartbeat nonce — fire 시점에 이 값과 다르면 timer가 자멸(더 새 stop이 감시를 소유), 같으면 3h 침묵이므로 wake (launch가 지움) |
 
 **loop 상태(advice_history·phase·anomalies·round_start_line·round)는 hook이 단독 소유한다.** advisor는
@@ -280,8 +283,11 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 
 | Hook | Matcher | 시점 | 동작 |
 |---|---|---|---|
+| **UserPromptExpansion** | `ploop:prepare-compact` | slash command 확장(제출 전) | 사람이 `/compact` 앞에 부른다: 정비 지시를 `additionalContext`로 배달 — loop를 launch한 적 없는 session이면 차단(결정 28) |
 | **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·`own` 아닌 `end:`·prerequisite(nested cap `<5`·`autoCompactEnabled`·`alwaysThinkingEnabled`·bypass 아닌 mode) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
-| **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — 비활성 session은 즉시 exit 0 |
+| **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
+| **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
+| **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop의 agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
 | **PreToolUse** | `Agent` | main이 Agent 호출 | `advisor` 호출이면 1회용 token 검사 → 허용(소비 + `advisor_running` set) 또는 `exit 2` deny(round당 audit 1회 rate limit) · 제 끝을 선언한 anchor의 armed loop면 advisor·narrator 모두 `exit 2` deny(결정 26) |
 | **PreToolUse** | `EnterPlanMode` | plan mode 진입 시도 | **guard**(결정 25): 무인 session이면 진입 전 deny — 비무인 session은 무음 |
 | **PermissionRequest** | (전체) | harness가 사람에게 물으려 할 때 | **guard**: 무인 session이면 tool별 사유로 deny(질문·plan 승인 포함) — 비무인 session은 무음 |
@@ -633,6 +639,40 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     지나지 않았고 loop와 함께 죽으며, 남길 가치는 candidates를 거쳐 repo로 간다(root MEMORY.md). memory
     이전에 launch된 loop는 정지에서 수렴한다 — directory가 생기고, 매 정지가 temp의 옛 queue를 memory의 queue로
     쓸어 넣는다(gate가 붙든 정지는 새 주소를 알리지 못하므로 한 번의 이동으로는 닫히지 않는다).
+28. **compaction 정비 — 막지 않고, 앞에서 알린다.** memory(결정 27)는 낡으면 해롭고, compaction은 그것을
+    바로잡을 원본 context를 가져간다. 그래서 context를 잃기 직전의 agent에게 정비 지시를 보낸다 —
+    `Bring the loop memory up to date with what you now know …` — 사람이 `/compact` 앞에 부르는
+    `/ploop:prepare-compact`와 자동 compaction 앞의 hook이 한 문구를 쓴다. **자동 compaction은 붙들지
+    않는다.** PreCompact hook은 compaction을 막을 수 있고 막힌 시도는 매 request마다 되돌아오지만, local
+    session에서는 request가 compaction 없이 나갈 수 없게 된 시도에서도 차단이 존중되어 그 request가
+    실패한다 — 그리고 hook은 그 경우를 알아볼 수 없다(실측·번들 분석 2026-12, 2.1.334:
+    `docs/research/compaction-gate-2026.md`). threshold와 window 사이는 약 33K token뿐이라, window를 model
+    한계에 맞춘 session에서는 붙든 동안의 Read 하나가 벽을 넘긴다. 정비를 얻자고 session을 걸지 않는다 —
+    runner도 두 compaction entry의 exit를 0으로 고정한다(`uv`의 자체 실패가 exit 2, 곧 차단이다).
+    **지점은 설정이 아니라 관측으로 안다**: window는 flag·환경변수·model별 설정·전역 설정·Anthropic이
+    조정하는 기본값 순으로 harness가 해석하므로 hook이 그 해석을 따라 하면 매 release의 부채다. 대신
+    compaction이 끝난 자리에서 읽는다: PreCompact는 window가 일으킨 compaction(자동이고 transcript가 방금
+    쓰였다 — idle compaction은 마지막 request 54분 뒤에 온다)에 표시를 남기고, 그 뒤의
+    SessionStart(`compact`)가 표시를 보고 transcript의 마지막 답을 그 model의 기준으로 적는다. PreCompact의
+    시점은 기준이 못 된다: harness가 요약을 배경에서 미리 계산하면 PreCompact는 그 계산이 시작될 때 한
+    번 오고, 그 지점은 compaction의 수만 token 앞부터 compaction 그 자리까지 움직인다. **지시는 기준의
+    6만 token 앞에서 한 번 나간다**: PostToolBatch가 매 tool batch 뒤 그 agent의 reading을 기준에 댄다.
+    폭은 owner의 운영 수치다 — 1M window에서 compaction까지 6%가 남았을 때. PreCompact의 표시가 서 있으면
+    기준 없이도 보낸다: 그 model의 첫 compaction이 주는 유일한 예고다. reading은 그 agent transcript의
+    마지막 assistant row의 `usage`다 — hook이 message row를 읽는 유일한 자리이고(결정 4의 금지선 밖:
+    slice는 여전히 line cut이다), compaction boundary를 먼저 만나면 reading은 없다(그 앞의 답은 사라진
+    context의 것이다). 읽히지 않으면 아무것도 보내지 않는다. subagent도 같다 — event는 `agent_id`를 싣고
+    transcript는 session의 `subagents/` 아래에 있다. worker가 지휘받은 일의 실제 맥락을 쥐고 있으므로
+    (결정 1) 정비가 가장 필요한 자리다. 지시의 marker는 그 agent의 compaction과 launch만 지운다 —
+    SubagentStop은 turn의 끝이고, 재개된 subagent는 context를 그대로 쥔다. advisor와 narrator는 뺀다:
+    지킬 memory가 없다. **지시가 닿지 못한 cycle은 요약이 받는다**: PreCompact의 stdout은 harness가 요약
+    지시로 쓰므로, 매 compaction의 요약에게 memory의 경로와 memory가 아직 담지 못한 것을 적으라고
+    말한다 — subagent에게는 그 요약이 memory의 주소를 되찾는 유일한 길이다. **skill 본문은 지시를 싣지
+    않는다**: 호출된 skill 본문은 compaction마다 다시 붙으므로, 지시는 hook의 context로 가서 compaction과
+    함께 요약된다. **재정박은 main의 것만**: subagent가 compact될 때도 SessionStart(`compact`)가 그
+    `agent_id`로 fire한다(2.1.323) — anchor를 받은 worker는 자신을 loop의 main으로 읽는다. 기각: mods
+    API(`$.session.usage()`가 context와 threshold를 공식 수치로 준다) — 새 구성요소와 조직 guard 아래의
+    제약이, 실패 방향이 "지시 없음"인 transcript reading보다 비싸다.
 
 ---
 
@@ -685,7 +725,13 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
   loop가 이어받고, 재개되지 않으면 loop와 함께 죽는다 — "수시로 비워라"(launch rules)가 손실 창을
   bound한다.
 - **memory의 내용은 기계가 검증하지 않는다** — 낡거나 틀린 기억은 compaction 뒤의 main을 그
-  방향으로 이끈다. 최신화는 launch rules가 세운 main의 규율이다(결정 27).
+  방향으로 이끈다. 최신화는 launch rules가 세운 main의 규율이고(결정 27), 기계는 compaction 앞에서
+  그것을 상기시킬 뿐이다(결정 28).
+- **정비 지시는 compaction을 기다리게 하지 못한다** — 지시와 compaction 사이는 6만 token의 폭이고,
+  disk의 답이 한 request 뒤지는 만큼 한 tool batch 늦을 수 있다. 한 batch가 그 폭을 건너뛰거나, 그
+  model의 첫 compaction인데 요약이 미리 계산되지 않거나, idle compaction이면 지시는 제때 닿지 않는다 —
+  닿더라도 요약 뒤에 남는다. 그 cycle은 요약 지시가 받는다(결정 28). 막아서 기다리게 하는 길은
+  session을 잃을 수 있어 닫았다.
 - **orchestrator 정체성의 재주입은 launch 본문 re-inject 1겹이다** — anchor의 3겹 정박과 비대칭.
   compaction 후 정체성 표류는 관측 항목이다.
 - **background가 상시 점유되면 advisor가 소집되지 않는다**(결정 16의 뒷면) — 위임 파도가 영원히
@@ -740,10 +786,11 @@ ploop/
 ├── skills/launch/SKILL.md            # /ploop:launch — orchestrator rules + 응고 계약 + anchor handoff (anchor 저장·활성화·loop 종류의 notice는 launch hook)
 ├── skills/off/SKILL.md               # /ploop:off — 일시정지 조용한 고지 (일시정지는 off_command hook)
 ├── skills/on/SKILL.md                # /ploop:on — 재개 확인 고지 (재개·정규화는 on_command hook)
-├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on) + SessionStart(compact) + PreToolUse(Agent·EnterPlanMode) + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop
-├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 잔다 — uv는 exec돼도 상주)
+├── skills/prepare-compact/SKILL.md   # /ploop:prepare-compact — compaction 앞 memory 정비 (지시는 prepare_command hook이 배달)
+├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop
+├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 잔다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
 ├── src/                              # hook 구현 (runtime 의존성 없음)
-│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·launch·off_command·on_command)
+│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·compact_brief·prepare_command·launch·off_command·on_command)
 │   ├── docent.py                     # docent resolver — session 열거·기록 경로 해석 (read-only, `docent` console script)
 │   ├── state.py                      # Workspace(session 파일 경로의 단일 창구) + 5field ledger(advice_history·round_start_line·anomalies·phase·round) + phase 상수 · preserve-by-default load/저장
 │   └── prompt.py                     # anchor frontmatter(deadline·end) + audit-history format + standing directive 조립(narrator·advisor verbatim 호출·deadline 양방 배달) + loop 종류의 notice·hold

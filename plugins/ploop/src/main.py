@@ -37,7 +37,9 @@ to exit 0 (allow the action).
 
 import json
 import os
+import re
 import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,6 +53,8 @@ from src.prompt import (
     format_end_notice,
     format_hold,
     format_launch_notice,
+    format_prepare_notice,
+    format_summary_note,
     own_end,
 )
 from src.state import (
@@ -181,6 +185,40 @@ END_VALUE_FIX = (
     "launch again."
 )
 
+# The loop's own agents, by the names the harness reports — scoped, and the bare
+# form SubagentStop has been observed to carry.
+ADVISOR_TYPES = ("advisor", "ploop:advisor")
+LOOP_AGENT_TYPES = (*ADVISOR_TYPES, "narrator", "ploop:narrator")
+
+# Compaction preparation (decision 28).  Nothing here ever holds a compaction
+# back: a PreCompact block is honored even when the request can no longer go
+# out uncompacted, and that request then fails (2.1.334 bundle and the hooks
+# reference — docs/research/compaction-gate-2026.md).  So the brief is sent
+# ahead instead: once an agent's context comes within the margin of the size
+# at which its model last compacted in this session.  The margin is an
+# operating figure, not a derived one: 6% of a 1M window.
+PREPARE_MARGIN_TOKENS = 60_000
+# An idle conversation is compacted about 54 minutes after its last request,
+# before its one-hour prompt cache expires (changelog 2.1.299), far below the
+# window; a compaction the window causes follows the agent's activity.  Only
+# the latter says where the window is.
+IDLE_GAP_SECONDS = 1800
+# The transcript's tail is read for the last answered request — far enough to
+# step over the request records the harness writes between two answers
+# (2.1.300; tens of kilobytes each).  A longer stretch hides the answer and
+# reads as no reading: image results, behind 1 tool batch in 86 of this
+# machine's transcripts (measured 2026-12).
+TRANSCRIPT_TAIL_BYTES = 1_000_000
+USAGE_FIELDS = (
+    "input_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+    "output_tokens",
+)
+NO_LOOP_TO_PREPARE = (
+    "No loop was launched in this session — there is no loop memory to prepare."
+)
+
 
 def permission_denial(tool: str) -> str:
     return (
@@ -199,6 +237,150 @@ def read_event() -> dict:
         return json.loads(sys.stdin.read())
     except json.JSONDecodeError, OSError:
         sys.exit(0)
+
+
+def agent_key(event: dict) -> str:
+    """The agent an event fired in, as a file-name part: a subagent's id, or
+    "main" for the main conversation (whose events carry none)."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", str(event.get("agent_id") or "")) or "main"
+
+
+def loop_agent(event: dict) -> bool:
+    """True iff the event fired in the advisor or the narrator — the loop's own
+    agents keep no memory, so no brief or summary note is theirs."""
+    return str(event.get("agent_type") or "") in LOOP_AGENT_TYPES
+
+
+def agent_transcript(event: dict) -> Path:
+    """The transcript of the agent an event fired in.  The event names the main
+    session's; a subagent's sits beside it under the session's subagents
+    directory, whatever its depth (the layout SubagentStop's
+    agent_transcript_path documents).  A layout that drifted reads as no
+    transcript: no brief, never a wrong one."""
+    main = str(event.get("transcript_path") or "")
+    agent = event.get("agent_id")
+    if not agent or not main:
+        return Path(main)
+    return Path(main).with_suffix("") / "subagents" / f"agent-{agent}.jsonl"
+
+
+def context_reading(
+    transcript: Path, *, before_compaction: bool = False
+) -> tuple[int, str] | None:
+    """(context tokens, model) at the agent's last answered request, or None.
+
+    The one place a hook reads message rows: the usage block the API returned
+    with an assistant message — its input, cached and output tokens are the
+    context the next request starts from.  The harness's own figure is in no
+    hook's input, so this is an observed dependency (audit-harness-deps);
+    whatever does not read as expected returns None, and the caller sends
+    nothing.
+
+    The transcript trails the conversation (measured 2026-12, 2.1.334): a row
+    reaches the disk up to 100 ms after it is made, so the answer whose tool
+    batch just ran is usually not there yet and the reading is one request
+    behind — and after a compaction the last answer on disk is still the one
+    the compaction took.  A compaction boundary therefore ends the search,
+    nothing having been answered since, unless `before_compaction` asks for
+    exactly that answer: the size the context had when it was compacted.
+    """
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - TRANSCRIPT_TAIL_BYTES))
+            tail = f.read()
+    except OSError:
+        return None
+    for line in reversed(tail.splitlines()):
+        if b'"usage"' not in line and b'"compact_boundary"' not in line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        if row.get("subtype") == "compact_boundary":
+            if before_compaction:
+                continue
+            return None
+        message = row.get("message")
+        usage = message.get("usage") if isinstance(message, dict) else None
+        if row.get("type") != "assistant" or not isinstance(usage, dict):
+            continue
+        tokens = sum(
+            value
+            for field in USAGE_FIELDS
+            if isinstance(value := usage.get(field), int)
+        )
+        model = message.get("model")
+        if tokens > 0 and isinstance(model, str):
+            return tokens, model
+    return None
+
+
+def load_thresholds(ws: Workspace) -> dict:
+    try:
+        loaded = json.loads(ws.thresholds_path.read_text())
+    except OSError, ValueError:
+        return {}
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def claim(marker: Path) -> bool:
+    """Create `marker` if it does not exist — True for the one caller that made
+    it, so parallel hooks of one event deliver a thing once."""
+    try:
+        marker.touch(exist_ok=False)
+    except OSError:
+        return False
+    return True
+
+
+def window_caused(event: dict) -> bool:
+    """True iff the compaction a PreCompact event announces comes from the
+    auto-compact window: automatic, and close on the agent's activity."""
+    if event.get("trigger") != "auto":
+        return False
+    try:
+        written = agent_transcript(event).stat().st_mtime
+    except OSError:
+        return False
+    return time.time() - written < IDLE_GAP_SECONDS
+
+
+def near_compaction(ws: Workspace, event: dict) -> bool:
+    """True iff the agent's context has come within the margin of the size its
+    model last compacted at in this session.  Unknown on either side is False."""
+    reading = context_reading(agent_transcript(event))
+    if reading is None:
+        return False
+    tokens, model = reading
+    threshold = load_thresholds(ws).get(model)
+    return isinstance(threshold, int) and tokens >= threshold - PREPARE_MARGIN_TOKENS
+
+
+def close_cycle(ws: Workspace, event: dict) -> None:
+    """A compaction ended this agent's cycle.  One the window caused
+    (compact_note's mark) shows where its model compacts in this session: the
+    last answer on record is the size the context had, and the next cycle's
+    brief is measured against it.  The window itself is resolved by the harness
+    from a flag, an environment variable, per-model and global settings and a
+    default Anthropic retunes — observing its effect needs none of that.
+    Whatever the compaction was, the agent is owed a new brief."""
+    agent = agent_key(event)
+    try:
+        if ws.compacting_path(agent).exists() and (
+            reading := context_reading(agent_transcript(event), before_compaction=True)
+        ):
+            tokens, model = reading
+            ws.thresholds_path.write_text(
+                json.dumps({**load_thresholds(ws), model: tokens})
+            )
+        ws.compacting_path(agent).unlink(missing_ok=True)
+        ws.briefed_path(agent).unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def project_dir(event: dict) -> str:
@@ -729,10 +911,16 @@ def reanchor() -> None:
     long context to a preview.  No round has to arm first, so a loop sleeping
     on the background gate is re-anchored the moment its context is rebuilt.
     Outside an armed loop the hook is silent.
+
+    The event fires for a subagent's compaction too, carrying its agent_id
+    (2.1.323): the anchor is the main agent's, and a worker handed it would
+    take itself for the loop's main.  Either agent's compaction closes its
+    cycle here (close_cycle, decision 28).
     """
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
-    if not ws.active_path.exists():
+    close_cycle(ws, event)
+    if event.get("agent_id") or not ws.active_path.exists():
         sys.exit(0)
     try:
         anchor = ws.anchor_path.read_text()
@@ -758,12 +946,88 @@ def subagent_stop() -> None:
     make every legitimate verdict read as forged.
     """
     event = read_event()
-    agent_type = str(event.get("agent_type") or event.get("subagent_type") or "")
-    if agent_type not in ("advisor", "ploop:advisor"):
-        sys.exit(0)
     ws = Workspace.from_env(event.get("session_id", ""))
+    agent_type = str(event.get("agent_type") or event.get("subagent_type") or "")
+    if agent_type not in ADVISOR_TYPES:
+        sys.exit(0)
     ws.advisor_running_path.unlink(missing_ok=True)
     ws.advisor_stopped_path.touch()
+
+
+def compact_note() -> None:
+    """PreCompact hook: tell the summarizer of the loop memory, and mark a
+    compaction the window is causing.  It never blocks.
+
+    The harness runs it when it starts on a compaction's summary, the main
+    conversation's and each subagent's (which carries its agent_id).  A summary
+    prepared in the background starts while the agent still works, tens of
+    thousands of tokens before it replaces the context, and no second event
+    comes when it does (measured 2026-12, 2.1.334).  The stdout is the
+    harness's channel into the summary: whatever no brief reached is asked to
+    survive there.  The mark says the window is compacting this agent:
+    compact_brief briefs it if it was not briefed yet, and close_cycle reads
+    where the window compacted it.  Outside an armed loop, and in the loop's
+    own agents, the hook is silent.
+    """
+    event = read_event()
+    ws = Workspace.from_env(event.get("session_id", ""))
+    if not ws.active_path.exists() or loop_agent(event):
+        sys.exit(0)
+    mark = ws.compacting_path(agent_key(event))
+    try:
+        if window_caused(event):
+            mark.touch()
+        else:
+            mark.unlink(missing_ok=True)
+    except OSError:
+        pass
+    sys.stdout.write(format_summary_note(ws.memory_path))
+
+
+def compact_brief() -> None:
+    """PostToolBatch hook: brief an agent of an armed loop whose compaction is
+    near — once between two of its compactions.
+
+    Every tool batch of the main agent and of each subagent ends here, ahead of
+    the agent's next request, so the brief rides additionalContext into the
+    context that is about to be summarized.  It is due when the agent's context
+    has come within the margin of the size its model last compacted at
+    (close_cycle), or when the window is already compacting the agent
+    (compact_note's mark) — the only notice a model's first compaction in the
+    session gives, and one that leaves room only when the summary is prepared
+    in the background.  The runner ends this entry before python for a session
+    with no armed loop.
+    """
+    event = read_event()
+    ws = Workspace.from_env(event.get("session_id", ""))
+    if not ws.active_path.exists() or loop_agent(event):
+        sys.exit(0)
+    agent = agent_key(event)
+    if ws.briefed_path(agent).exists():
+        sys.exit(0)
+    if not (ws.compacting_path(agent).exists() or near_compaction(ws, event)):
+        sys.exit(0)
+    if claim(ws.briefed_path(agent)):
+        deliver_context("PostToolBatch", format_prepare_notice(ws.memory_path))
+
+
+def prepare_command() -> None:
+    """UserPromptExpansion hook (matcher: ploop:prepare-compact): hand the
+    preparation brief to the agent of a session a person is about to compact.
+
+    The brief rides the turn as context, not as the skill body: an invoked
+    skill's body is re-attached after every compaction, and this instruction
+    must not outlive the compaction it prepares.  A session that never launched
+    a loop has no loop memory, and the expansion is blocked.
+    """
+    event = read_event()
+    if event.get("command_name", "") != "ploop:prepare-compact":
+        sys.exit(0)
+    ws = Workspace.from_env(event.get("session_id", ""))
+    if not ws.unattended:
+        block_expansion(NO_LOOP_TO_PREPARE)
+    ws.adopt_memory()
+    deliver_context("UserPromptExpansion", format_prepare_notice(ws.memory_path))
 
 
 def guard() -> None:

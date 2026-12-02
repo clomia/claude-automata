@@ -360,9 +360,10 @@
 /ploop:launch [anchor text]                   <span class="c-muted"># anchor를 loop에 전달</span></code></pre>
 
     <p class="step-caption">3 · 조작</p>
-    <pre class="code-block"><code>/ploop:off      <span class="c-muted"># 루프 일시정지</span>
-/ploop:on       <span class="c-muted"># 루프 재개 (복원)</span>
-/ploop:docent   <span class="c-muted"># 루프의 진행 상황 보고 - 동일한 디렉토리의 별도 session에서 실행</span></code></pre>
+    <pre class="code-block"><code>/ploop:off               <span class="c-muted"># 루프 일시정지</span>
+/ploop:on                <span class="c-muted"># 루프 재개 (복원)</span>
+/ploop:docent            <span class="c-muted"># 루프의 진행 상황 보고 - 동일한 디렉토리의 별도 session에서 실행</span>
+/ploop:prepare-compact   <span class="c-muted"># 직접 /compact 하기 전에 실행 - agent가 loop memory를 최신화</span></code></pre>
 
     <p class="step-caption">4 · REPOSITORY 정비</p>
     <pre class="code-block"><code><span class="c-muted"># mission 사이에: 수 시간 무인으로 도는 유지보수 워크플로우 (bypassPermissions session)</span>
