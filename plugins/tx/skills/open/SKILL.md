@@ -10,13 +10,14 @@ transaction(tx:open ~ tx:close)은 작업 단위가 아니라 **무결성 경계
 # Lifecycle
 
 `tx:open` → `tx:plan`(변경 기록) → `tx:apply`(구현과 판정) → `tx:archive`(동결) →
-`tx:close`(무결 선언, base로 squash merge). 모두 Skill 도구다.
+`tx:close`(무결 선언 — base로 land하거나, 이어질 transaction 아래에 park). 모두 Skill 도구다.
 close의 닫힌 상태 gate는 close 시점이 아니라 작업 내내의 규율이다.
 
 # 열린 상태: 아래가 전부 참이면 transaction은 열린 것이다
 
-- A new branch `tx-<slug>` is cut from the latest `origin/<base>` and checked
-  out. The slug is a short kebab-case name for the intent:
+- A new branch `tx-<slug>` is cut and checked out — from the latest
+  `origin/<base>`, or, on a parked transaction, on top of it (the new one lands
+  with that stack). The slug is a short kebab-case name for the intent:
 
   ```bash
   "${CLAUDE_PLUGIN_ROOT}/bin/tx-hook" open-tx <slug>

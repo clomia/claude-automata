@@ -41,6 +41,16 @@ def test_allow_on_tx_branch(gitrepo, monkeypatch):
     assert protect.main() is None
 
 
+def test_block_tracked_edit_on_parked_transaction(gitrepo, monkeypatch, capsys):
+    """A parked transaction is closed: its tracked files take no more edits."""
+    run(gitrepo, "checkout", "-q", "-b", "tx-work")
+    run(gitrepo, "config", "branch.tx-work.txparked", "true")
+    feed(monkeypatch, {"tool_input": {"file_path": str(gitrepo / "tracked.txt")}})
+    with pytest.raises(SystemExit) as exc:
+        protect.main()
+    assert exc.value.code == 2 and "parked" in capsys.readouterr().err
+
+
 def test_allow_untracked_target_on_base(gitrepo, monkeypatch):
     feed(monkeypatch, {"tool_input": {"file_path": str(gitrepo / "brand-new.py")}})
     assert protect.main() is None

@@ -1,0 +1,135 @@
+## Purpose
+
+A transaction is an integrity boundary, not a unit of CI. This capability lets a series of closed transactions
+wait and land together — each still its own pull request and its own squash commit — so the checks a
+repository gates run once per landing, and lets a transaction declare that those checks add nothing to it.
+
+## ADDED Requirements
+
+### Requirement: A closed transaction lands or parks
+
+Closing SHALL end one of two ways. Landed, the transaction is squash-merged into the base and no trace of it
+remains outside the base. Parked, its pull request stays a draft, its branch stays, and it is closed: the
+guards SHALL refuse edits to tracked files and commits on a parked branch as they do on the base, and a parked
+transaction SHALL NOT be parked again.
+
+#### Scenario: Park
+
+- **WHEN** a closed transaction is parked
+- **THEN** its remote branch and a draft pull request exist, and the local branch is recorded as parked
+
+#### Scenario: Work on a parked transaction
+
+- **WHEN** a tracked file is edited, or a commit is made, on a parked branch
+- **THEN** the guard refuses it and names opening a transaction on top
+
+### Requirement: A transaction opens on the base or on a parked transaction
+
+`open-tx` SHALL cut the new branch from the latest `origin/<base>` when run on the base, and from the head of
+the parked transaction when run on one, recording that transaction as the new one's parent. Anywhere else it
+SHALL refuse.
+
+#### Scenario: Open on a parked transaction
+
+- **WHEN** `open-tx` runs on a parked branch with a clean tree
+- **THEN** the new branch starts at that branch's head and knows it as its parent
+
+#### Scenario: Open on a transaction still open
+
+- **WHEN** `open-tx` runs on a transaction branch that is not parked
+- **THEN** it refuses
+
+### Requirement: Every pull request is born a draft
+
+tx SHALL open each transaction's pull request as a draft — based on its parent's remote branch, or on the
+base — and SHALL mark it ready only when its stack lands, after the stack is linked and the labels are in place.
+
+#### Scenario: Landing order
+
+- **WHEN** a transaction lands
+- **THEN** its pull request, opened as a draft, is marked ready after its stack and labels are set
+
+### Requirement: A stack lands together
+
+Landing SHALL publish the transaction and every transaction parked under it, link their pull requests into one
+GitHub stack, bottom first, mark them ready, and — once the top's checks are green — merge them all with one
+request, one squash commit per transaction, named by that transaction's title. Then the stack's remote and
+local branches SHALL be gone and the clone on the merged base. Landing SHALL refuse on a transaction another one
+is opened on.
+
+#### Scenario: Three transactions
+
+- **WHEN** two transactions are parked one on the other and a third lands on top
+- **THEN** one stack holds the three pull requests in order, each based on the one below, and all three merge
+
+#### Scenario: A lone transaction
+
+- **WHEN** a transaction with nothing parked under it lands
+- **THEN** its pull request merges the same way, with no stack
+
+#### Scenario: A commit headline differs from the title
+
+- **WHEN** a transaction whose only commit is headed otherwise than its title lands, alone or in a stack
+- **THEN** its squash commit on the base carries the title
+
+#### Scenario: Landing from under another transaction
+
+- **WHEN** landing runs on a parked transaction that another transaction is opened on
+- **THEN** it refuses and names closing from the top
+
+### Requirement: Landing waits for the stack's checks
+
+Landing SHALL NOT merge while a pull request of the stack has no reported check or a pending one: it SHALL
+leave everything in place, exit with a status of its own, and say to run it again. It SHALL refuse while a
+check of any of them has failed. Running it again SHALL open no second pull request.
+
+#### Scenario: Checks still running
+
+- **WHEN** landing finds a pending check on a pull request of the stack
+- **THEN** nothing is merged and the same call can be made again later
+
+#### Scenario: A check failed
+
+- **WHEN** landing finds a failed check on the top or on a pull request under it
+- **THEN** it refuses and names the pull request and the check
+
+### Requirement: A transaction may declare itself light
+
+Closing a transaction as light SHALL put the label `tx-light` on its pull request — except on the top of a
+landing stack, which SHALL carry the label only if every transaction in the stack is light.
+
+#### Scenario: One member is not light
+
+- **WHEN** a stack lands whose top is light and a transaction under it is not
+- **THEN** the top's label is removed before the stack is marked ready
+
+#### Scenario: Every member is light
+
+- **WHEN** every transaction of a landing stack is light
+- **THEN** the top keeps the label
+
+### Requirement: Only a synced, committed transaction is published
+
+Parking and landing SHALL refuse, publishing nothing, on a branch that is not a transaction's, with uncommitted
+changes, or behind `origin/<base>` — naming the sync remedy. That remedy SHALL carry the parked transactions
+under the branch along.
+
+#### Scenario: The base moved
+
+- **WHEN** `origin/<base>` is ahead of the transaction
+- **THEN** nothing is pushed and no pull request is opened, and the remedy is named
+
+#### Scenario: Syncing a stack
+
+- **WHEN** the remedy runs on the top of a stack
+- **THEN** every parked branch under it is rebased with it
+
+### Requirement: A gate that can never run is reported
+
+The seed SHALL report, in one line, each workflow that gates on `tx-light` without running on
+`ready_for_review`. A repository whose workflows do not carry the gate SHALL get no line.
+
+#### Scenario: Gated without the ready event
+
+- **WHEN** a workflow mentions `tx-light` and not `ready_for_review`
+- **THEN** the seed's report names that workflow

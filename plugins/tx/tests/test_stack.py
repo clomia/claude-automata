@@ -1,0 +1,353 @@
+"""Park and land against a real clone with a real bare origin, and GitHub
+played by a small in-memory stand-in that applies the CI gate the plugin
+documents (references/ci-gate.md): the gated check runs for a pull request that
+is not a draft, not labelled light, and alone or on top of its stack."""
+
+import json
+import re
+import sys
+
+import pytest
+from conftest import run
+from src import open_tx, stack
+from src.repo import is_parked, rebase_cmd
+
+
+class GitHub:
+    def __init__(self, origin):
+        self.origin = origin
+        self.pulls = {}  # number -> {head, base, title, draft, labels, state}
+        self.stacks = []  # ordered pull request numbers
+        self.calls = []
+        self.gated_runs = []
+        self.gated_outcome = "pass"
+        self.squash_title = "COMMIT_OR_PR_TITLE"  # GitHub's default
+        self.admin = True
+        self.landed_as = {}
+
+    def gate(self, number):
+        pull = self.pulls[number]
+        members = next((s for s in self.stacks if number in s), [number])
+        return (
+            not pull["draft"]
+            and "tx-light" not in pull["labels"]
+            and members[-1] == number
+        )
+
+    def checks(self, slug, number):
+        pull = self.pulls[number]
+        gated = pull.get("gated", "skipping")
+        return [
+            {"name": "memory", "bucket": pull.get("memory", "pass")},
+            {"name": "gated", "bucket": gated},
+        ]
+
+    def run_gh(self, args, payload=None):
+        self.calls.append(" ".join(args[:3]))
+        if args[:2] == ["repo", "view"]:
+            return "o/r\n", ""
+        if args[:2] == ["pr", "list"]:
+            head = args[args.index("--head") + 1]
+            found = [
+                {
+                    "number": n,
+                    "title": p["title"],
+                    "isDraft": p["draft"],
+                    "labels": [{"name": name} for name in p["labels"]],
+                }
+                for n, p in self.pulls.items()
+                if p["head"] == head and p["state"] == "open"
+            ]
+            return json.dumps(found), ""
+        if args[:2] == ["pr", "create"]:
+            option = lambda name: args[args.index(name) + 1]  # noqa: E731
+            assert "--draft" in args, "every pull request is born a draft"
+            number = len(self.pulls) + 1
+            self.pulls[number] = {
+                "head": option("--head"),
+                "base": option("--base"),
+                "title": option("--title"),
+                "draft": True,
+                "labels": [],
+                "state": "open",
+            }
+            return f"https://example/pull/{number}\n", ""
+        if args[:2] == ["pr", "edit"]:
+            pull = self.pulls[int(args[2])]
+            if "--title" in args:
+                pull["title"] = args[args.index("--title") + 1]
+            if "--add-label" in args:
+                pull["labels"].append(args[args.index("--add-label") + 1])
+            if "--remove-label" in args:
+                pull["labels"].remove(args[args.index("--remove-label") + 1])
+            return "", ""
+        if args[:2] == ["label", "create"]:
+            return "", ""
+        if args[:2] == ["pr", "ready"]:
+            number = int(args[2])
+            self.pulls[number]["draft"] = False
+            if self.gate(number):
+                self.gated_runs.append(number)
+                self.pulls[number]["gated"] = self.gated_outcome
+            return "", ""
+        if args[0] == "api":
+            path = args[1]
+            if path == "repos/o/r" and "PATCH" in args:
+                if not self.admin:
+                    return None, "HTTP 403"
+                self.squash_title = args[-1].split("=")[1]
+                return "{}", ""
+            if path == "repos/o/r":
+                return self.squash_title + "\n", ""
+            if match := re.fullmatch(r"repos/o/r/stacks\?pull_request=(\d+)", path):
+                held = [s for s in self.stacks if int(match.group(1)) in s]
+                shaped = [
+                    {
+                        "number": 100 + self.stacks.index(s),
+                        "pull_requests": [{"number": n} for n in s],
+                    }
+                    for s in held
+                ]
+                return json.dumps(shaped), ""
+            if path == "repos/o/r/stacks":
+                numbers = json.loads(payload)["pull_requests"]
+                for below, above in zip(numbers, numbers[1:]):
+                    assert self.pulls[above]["base"] == self.pulls[below]["head"]
+                self.stacks.append(numbers)
+                return "{}", ""
+            if match := re.fullmatch(r"repos/o/r/stacks/(\d+)/add", path):
+                members = self.stacks[int(match.group(1)) - 100]
+                added = json.loads(payload)["pull_requests"]
+                assert self.pulls[added[0]]["base"] == self.pulls[members[-1]]["head"]
+                members.extend(added)
+                return "{}", ""
+            if match := re.fullmatch(r"repos/o/r/pulls/(\d+)/merge-async", path):
+                top = int(match.group(1))
+                members = next((s for s in self.stacks if top in s), [top])
+                if any(self.pulls[n]["draft"] for n in members):
+                    return None, "pull request is a draft"
+                given = json.loads(payload).get("commit_title")
+                for number in members:
+                    self.pulls[number]["state"] = "merged"
+                    named = self.squash_title == "PR_TITLE"
+                    title = f"{self.pulls[number]['title']} (#{number})"
+                    self.landed_as[number] = given or (
+                        title if named else "its commit's headline"
+                    )
+                run(
+                    self.origin,
+                    "update-ref",
+                    "refs/heads/main",
+                    f"refs/heads/{self.pulls[top]['head']}",
+                )
+                return json.dumps({"status": "merged", "details": {"sha": "x"}}), ""
+        raise AssertionError(f"unexpected gh call: {args}")
+
+    def merged(self):
+        return [n for n, p in self.pulls.items() if p["state"] == "merged"]
+
+
+@pytest.fixture
+def world(gitrepo, tmp_path, monkeypatch):
+    origin = tmp_path / "origin.git"
+    run(gitrepo, "clone", "-q", "--bare", ".", str(origin))
+    run(gitrepo, "remote", "add", "origin", str(origin))
+    run(gitrepo, "fetch", "-q", "origin")
+    github = GitHub(origin)
+    monkeypatch.setattr(stack, "run_gh", github.run_gh)
+    monkeypatch.setattr(stack, "checks", github.checks)
+    monkeypatch.setattr(stack, "CHECKS_SETTLE_SECONDS", 0)
+    monkeypatch.setattr(stack.time, "sleep", lambda seconds: None)
+    return gitrepo, github
+
+
+def entry(monkeypatch, capsys, function, *argv):
+    """Run a tx-hook entry; (exit code, stdout, stderr)."""
+    monkeypatch.setattr(sys, "argv", [function.__name__, *argv])
+    try:
+        function()
+        code = 0
+    except SystemExit as exit_:
+        code = exit_.code or 0
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def work(repo, monkeypatch, capsys, name):
+    """Open a transaction — on the base, or on the parked one checked out —
+    and commit one file in it."""
+    assert entry(monkeypatch, capsys, open_tx.main, name)[0] == 0
+    (repo / f"{name}.txt").write_text(name)
+    run(repo, "add", "-A")
+    run(repo, "commit", "-q", "-m", f"feat(x): {name}")
+
+
+def move_base(repo):
+    """Put one commit on origin's base that the clone has not fetched."""
+    moved = run(repo, "commit-tree", "-p", "main", "-m", "moved", "main^{tree}")
+    run(repo, "push", "-q", "origin", f"{moved}:refs/heads/main")
+    run(repo, "update-ref", "refs/remotes/origin/main", "main")
+    return moved
+
+
+def close(monkeypatch, capsys, function, name, *flags):
+    return entry(
+        monkeypatch,
+        capsys,
+        function,
+        f"feat/x/{name}",
+        "--title",
+        f"feat(x): {name}",
+        *flags,
+    )
+
+
+def test_a_lone_transaction_lands_through_a_draft(world, monkeypatch, capsys):
+    """Born a draft, marked ready, checked, merged — and no trace left: the
+    remote branch and the local one are gone, the base holds the work."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    code, out, _ = close(monkeypatch, capsys, stack.land, "a")
+    assert (code, out) == (0, "landed #1\n")
+    assert github.gated_runs == [1] and github.merged() == [1] and not github.stacks
+    assert run(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+    assert (repo / "a.txt").exists()
+    assert run(repo, "branch", "--list", "tx-a") == ""
+    assert run(github.origin, "branch", "--list", "feat/x/a") == ""
+
+
+def test_a_squash_commit_carries_the_transactions_title(world, monkeypatch, capsys):
+    """GitHub names a one-commit pull request's squash by the commit's headline
+    unless told otherwise: a lone landing says the title in the request, a stack
+    needs the repository setting — and is refused where it cannot be set."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    assert close(monkeypatch, capsys, stack.land, "a")[0] == 0
+    assert github.landed_as == {1: "feat(x): a (#1)"}
+    assert github.squash_title == "COMMIT_OR_PR_TITLE"
+
+    work(repo, monkeypatch, capsys, "b")
+    close(monkeypatch, capsys, stack.park, "b")
+    work(repo, monkeypatch, capsys, "c")
+    github.admin = False
+    code, _, err = close(monkeypatch, capsys, stack.land, "c")
+    assert code == 1 and "squash commit title" in err and github.merged() == [1]
+    github.admin = True
+    assert entry(monkeypatch, capsys, stack.land)[0] == 0
+    assert github.landed_as[2] == "feat(x): b (#2)"
+    assert github.landed_as[3] == "feat(x): c (#3)"
+
+
+def test_parked_transactions_stack_and_land_together(world, monkeypatch, capsys):
+    """Each parked transaction is a draft based on the one below; the next opens
+    on top of it.  Landing links them into one stack, marks them ready, runs
+    the gated check once — on the top — and merges them all."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    assert close(monkeypatch, capsys, stack.park, "a")[1] == "parked tx-a: #1 (draft)\n"
+    assert is_parked("tx-a") and close(monkeypatch, capsys, stack.park, "a")[0] == 1
+    work(repo, monkeypatch, capsys, "b")
+    assert close(monkeypatch, capsys, stack.park, "b", "--light")[1] == (
+        "parked tx-b: #2 (draft) on #1\n"
+    )
+    work(repo, monkeypatch, capsys, "c")
+    assert github.gated_runs == [] and all(p["draft"] for p in github.pulls.values())
+    run(repo, "switch", "-q", "tx-b")
+    under = entry(monkeypatch, capsys, stack.land)
+    assert under[0] == 1 and "from the top" in under[2] and github.merged() == []
+    run(repo, "switch", "-q", "tx-c")
+
+    code, out, _ = close(monkeypatch, capsys, stack.land, "c")
+    assert (code, out) == (0, "landed #1 #2 #3\n")
+    assert github.stacks == [[1, 2, 3]]
+    assert [p["base"] for p in github.pulls.values()] == [
+        "main",
+        "feat/x/a",
+        "feat/x/b",
+    ]
+    assert github.gated_runs == [3] and github.merged() == [1, 2, 3]
+    assert run(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+    assert run(repo, "branch", "--list", "tx-*") == ""
+    assert all((repo / f"{name}.txt").exists() for name in "abc")
+
+
+@pytest.mark.parametrize(
+    ("below", "top", "gated"),
+    [(True, True, []), (False, True, [2]), (True, False, [2])],
+)
+def test_the_top_is_light_only_when_the_whole_stack_is(
+    world, monkeypatch, capsys, below, top, gated
+):
+    """The gate runs on the top alone, so the top speaks for every transaction
+    under it: one that is not light brings the gated check back."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    close(monkeypatch, capsys, stack.park, "a", *(["--light"] if below else []))
+    work(repo, monkeypatch, capsys, "b")
+    code, _, _ = close(
+        monkeypatch, capsys, stack.land, "b", *(["--light"] if top else [])
+    )
+    assert code == 0 and github.gated_runs == gated and github.merged() == [1, 2]
+
+
+def test_landing_waits_for_the_checks_and_refuses_a_failure(world, monkeypatch, capsys):
+    """Checks still running leave everything in place for the next call —
+    which opens no second pull request; a failed check is refused."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    github.gated_outcome = "pending"
+    code, _, err = close(monkeypatch, capsys, stack.land, "a")
+    assert code == 3 and "run land again" in err and github.merged() == []
+    assert run(repo, "rev-parse", "--abbrev-ref", "HEAD") == "tx-a"
+
+    github.pulls[1]["gated"] = "fail"
+    code, _, err = entry(monkeypatch, capsys, stack.land)
+    assert code == 1 and "gated" in err and github.merged() == []
+
+    github.pulls[1]["gated"] = "pass"
+    assert entry(monkeypatch, capsys, stack.land)[1] == "landed #1\n"
+    assert len(github.pulls) == 1 and github.gated_runs == [1]
+
+
+def test_every_member_of_a_stack_is_judged(world, monkeypatch, capsys):
+    """What a parked transaction's own pull request reports is no part of the
+    top's checks: a failure under the top refuses the landing too."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    close(monkeypatch, capsys, stack.park, "a")
+    work(repo, monkeypatch, capsys, "b")
+    github.pulls[1]["memory"] = "fail"
+    code, _, err = close(monkeypatch, capsys, stack.land, "b")
+    assert code == 1 and "#1" in err and "memory" in err and github.merged() == []
+    github.pulls[1]["memory"] = "pending"
+    assert entry(monkeypatch, capsys, stack.land)[0] == 3
+    github.pulls[1]["memory"] = "pass"
+    assert entry(monkeypatch, capsys, stack.land)[1] == "landed #1 #2\n"
+
+
+def test_closing_needs_a_synced_clean_transaction(world, monkeypatch, capsys):
+    """Nothing is published from the base, from a dirty tree, or from a branch
+    the base has moved past — the scan that gates a close postdates the rebase."""
+    repo, github = world
+    assert close(monkeypatch, capsys, stack.land, "a")[0] == 1
+    work(repo, monkeypatch, capsys, "a")
+    (repo / "a.txt").write_text("more")
+    assert "not clean" in close(monkeypatch, capsys, stack.land, "a")[2]
+    run(repo, "checkout", "-q", "a.txt")
+
+    move_base(repo)
+    code, _, err = close(monkeypatch, capsys, stack.land, "a")
+    assert code == 1 and rebase_cmd("main") in err and github.pulls == {}
+
+
+def test_the_sync_remedy_moves_the_whole_stack(world, monkeypatch, capsys):
+    """One rebase from the top carries the parked transactions under it."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    close(monkeypatch, capsys, stack.park, "a")
+    work(repo, monkeypatch, capsys, "b")
+    moved = move_base(repo)
+    for command in rebase_cmd("main").split(" && "):
+        run(repo, *command.split()[1:])
+    assert run(repo, "merge-base", "tx-a", "origin/main") == moved
+    assert run(repo, "rev-parse", "tx-b~1") == run(repo, "rev-parse", "tx-a")

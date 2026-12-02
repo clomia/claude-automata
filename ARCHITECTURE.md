@@ -17,7 +17,7 @@ Claude Code agent다(설계 전제) — 인간은 목적을 제공하고 관찰�
 |---|---|
 | [MEMORY.md](MEMORY.md) | 기억 system 전체 — 작업기억/장기기억, 두 표면(spec·docs), 승격 routing, 불변식, OpenSpec seam, docs 표면 규약과 그 운반 |
 | [plugins/ploop/ARCHITECTURE.md](plugins/ploop/ARCHITECTURE.md) | advisor loop 설계 결정 전체 (내부 용어 포함) |
-| [plugins/tx/README.md](plugins/tx/README.md) | transaction model · base 해석 · guard hook · seed · verify stage |
+| [plugins/tx/README.md](plugins/tx/README.md) | transaction model · base 해석 · 닫힘의 두 끝(land·park) · guard hook · seed · verify stage |
 | plugins/refine/skills/\*/principles.md | 각 정제 workflow의 판단 axiom |
 | [openspec/specs/init-cli/spec.md](openspec/specs/init-cli/spec.md) | init CLI — 전제조건 수렴(settings·marketplace·외부 CLI provisioning) 요구사항 |
 | [README.ko.md](README.ko.md) / [README.md](README.md) | 관문·사용 (사람 대상, 한·영 쌍) |
@@ -38,10 +38,10 @@ loop·main·anchor·advice)는 ploop 정본이 소유한다 — 여기 재정의
   auto-compaction마다 fire하는 branch-state-warn(SessionStart `compact` matcher)이 유지하고,
   정합의 보증 자체는 close의 강제 fetch·rebase·CI가 소유한다 — loop 중 nudge는 신선도
   최적화이지 무결성 요건이 아니다.
-- **잔여 책임 분할 — ploop은 잠을 상한하고, tx는 닫힘에 청산한다.** 작업이 machine에 남기는
+- **잔여 책임 분할 — ploop은 잠을 상한하고, tx는 land에 청산한다.** 작업이 machine에 남기는
   흔적의 책임은 겹치지 않는다: ploop heartbeat는 armed loop의 기절을 3h로 상한할 뿐 아무것도
-  치우지 않고, 실행 환경의 무결은 tx close가 gate한다 — transaction에서 생겨난 것이 base에
-  실렸거나 소멸했어야 닫힌다. 잔여의 형태는 어느 쪽도 열거하지 않는다(형태 목록은 harness
+  치우지 않고, 실행 환경의 무결은 tx의 land가 gate한다 — transaction에서 생겨난 것이 base에
+  실렸거나 소멸했어야 land가 끝난다(park된 transaction의 것은 그 stack의 land까지 남는다). 잔여의 형태는 어느 쪽도 열거하지 않는다(형태 목록은 harness
   진화마다 자라는 부채다) — 탐지·처분은 agent 판단이다.
 - **refine × tx — 청소도 gate를 지난다**(MEMORY 불변식 1). 접면은 그 gate 하나다: refine은 tx를
   참조하지 않는다(무종속 계약). refine run의 halt 구간(빈 background 정지)에 tx git-sync nudge가
@@ -127,6 +127,13 @@ hook 주입 message 조립).
   script가 lane 수로 묶는다. 폭이 4인 근거 — 5시간 한도가 남은 plan에서 폭은 총량이 아니라 소진
   시점만 바꾸고, Apply가 직렬이라 그 이상은 run 전체를 그만큼 줄이지 못한다. 실측은
   `docs/research/claude-usage-limits-2026.md`.
+- **tx의 닫힘은 land 아니면 park다 (2026-12)** — 이어진 transaction마다 무거운 CI가 도는 비용을 줄이되
+  tx라는 무결성 경계는 그대로 둔다. 닫힌 transaction은 draft PR로 park되고 다음 것이 그 위에서 열리며, 그
+  series는 GitHub stack으로 한 번에 land한다 — transaction마다 PR 하나·squash commit 하나, gate된 check는
+  top에서 한 번. 가벼운 변경의 생략은 path 규칙이 아니라 transaction의 판단(`tx-light` label)이다: 주석도
+  docs 표면이라 결정론적 술어가 없다(owner 결정). 기각: merge queue(organization repo 전용이고 run 수를 줄이지
+  않는다), 판정 전용 gate job(run마다 runner 분). 계약 `openspec/specs/tx-stack/spec.md`, gate
+  `plugins/tx/references/ci-gate.md`, 실측 `docs/research/github-stacked-pr-2026.md`.
 - **소급 capability spec 전사 기각** — 기존 plugin behavior를 코드에서 spec으로 옮겨 적는
   것은 불변식 3이 막는 changelog 퇴화이자 결정 시점 provenance의 조작이다(verify는 change의
   delta를 읽지 main spec을 읽지 않는다). `openspec/specs/`는 첫 진짜 behavior delta의
