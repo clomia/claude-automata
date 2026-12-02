@@ -35,6 +35,7 @@ Hooks must never break the session: malformed events and missing files degrade
 to exit 0 (allow the action).
 """
 
+import argparse
 import json
 import os
 import re
@@ -54,6 +55,7 @@ from src.prompt import (
     format_hold,
     format_launch_notice,
     format_prepare_notice,
+    format_rebalance_brief,
     format_summary_note,
     own_end,
 )
@@ -218,6 +220,25 @@ USAGE_FIELDS = (
 )
 NO_LOOP_TO_PREPARE = (
     "No loop was launched in this session — there is no loop memory to prepare."
+)
+
+# Rebalance (decision 29).  The anchor is the user's intent, so the loop never
+# rewrites it on its own: an amendment needs the rebalance a person calls, and
+# the kind of loop the anchor declares is not the rebalance's to change.
+RUNNER = Path(__file__).resolve().parent.parent / "bin" / "ploop-hook"
+NO_LOOP_TO_REBALANCE = (
+    "No loop in this session to rebalance. Launch one with /ploop:launch <anchor>."
+)
+ANCHOR_CONCLUDED = (
+    "The advisor concluded this anchor. Launch a new one with /ploop:launch <anchor>."
+)
+NO_REBALANCE_OPEN = (
+    "No rebalance is open: the anchor is amended only within a rebalance the user"
+    " calls (/ploop:rebalance)."
+)
+KIND_KEPT = (
+    "A rebalance keeps the loop's kind: the frontmatter `end:` stays as launched."
+    " Another kind is another loop — launch it."
 )
 
 
@@ -413,6 +434,17 @@ def deliver_context(hook_event: str, text: str) -> None:
     answer(hook_event, additionalContext=text)
 
 
+def command_text(event: dict) -> str:
+    """What a slash command was given, verbatim.  The arguments ride the event
+    as structured JSON, so multi-line text with quotes or `$` arrives intact;
+    observed as a single string where the reference schema says an array — both
+    shapes are read, so a harness update cannot corrupt an anchor."""
+    args = event.get("command_args", "")
+    if isinstance(args, list):
+        args = " ".join(str(a) for a in args)
+    return str(args).strip()
+
+
 def block_expansion(reason: str) -> None:
     """Deny a slash-command expansion (decision: block).
 
@@ -468,8 +500,8 @@ def unmet_prerequisites(event: dict) -> list[str]:
 
 
 def append_log_entry(log_path: Path, header: str, body: str) -> None:
-    """The loop log's one entry shape — every entry kind (Round, Audit, Stall)
-    renders through it, so they can never drift apart."""
+    """The loop log's one entry shape — every entry kind renders through it, so
+    they can never drift apart."""
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(log_path, "a") as f:
         f.write(f"[[ {header} - {timestamp} ]]\n\n{body}\n\n")
@@ -566,9 +598,9 @@ def end_loop(ws: Workspace, ledger: dict, cause: str, *, converged: bool) -> Non
 
 
 def read_anchor(ws: Workspace) -> str:
-    """The anchor launch recorded — written once and never again, so its
-    frontmatter holds for the loop's life.  Unreadable reads as empty: no
-    deadline, no own end."""
+    """The loop's anchor — launch records it and only a rebalance amends it,
+    never its `end:` (decision 29), so the loop's kind holds for its life.
+    Unreadable reads as empty: no deadline, no own end."""
     try:
         return ws.anchor_path.read_text()
     except OSError:
@@ -626,6 +658,7 @@ def arm_round(
         candidates_path=ws.candidates_path,
         candidates_pending=candidates_pending(ws),
         deadline=deadline_status(anchor, datetime.now().astimezone()),
+        amended=ws.amended_path.exists(),
     )
     ws.advice_path.unlink(missing_ok=True)
     ws.narration_path.unlink(missing_ok=True)
@@ -633,6 +666,28 @@ def arm_round(
     ws.advisor_token_path.write_text("")
     sys.stderr.write(notice + directive)
     sys.exit(2)
+
+
+def awaits_background(event: dict) -> bool:
+    """True iff a stop should wait on background work instead of being answered.
+
+    The directive is presented only when foreground AND background are both
+    empty.  Foreground-empty is the Stop itself; background-empty is read from
+    the official `background_tasks` input (present whenever the task registry
+    is reachable; absent from the docs page but alive in the 2.1.233 bundle —
+    observed 2026-08).  Gate exactly the types whose completion is guaranteed
+    to wake the session: subagent, workflow, and running shell all wait
+    silently.  Every other type (Monitor included, the never-gated
+    session-lifetime lane), a shell past running, and an unreachable registry
+    pass: stalling the loop is worse than an early directive.  Any sleep this
+    gate allows is bounded by the heartbeat (decision 19).
+    """
+    tasks = [t for t in event.get("background_tasks") or [] if isinstance(t, dict)]
+    return any(
+        t.get("type") in ("subagent", "workflow")
+        or (t.get("type") == "shell" and t.get("status", "running") == "running")
+        for t in tasks
+    )
 
 
 def stop() -> None:
@@ -663,6 +718,13 @@ def stop() -> None:
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
 
+    # A rebalance is one turn: its authority to amend the anchor ends at the
+    # stop that ends the turn — armed or paused — not at one that only waits on
+    # background work (decision 29).
+    waiting = awaits_background(event)
+    if not waiting:
+        ws.amend_token_path.unlink(missing_ok=True)
+
     if not ws.active_path.exists():
         sys.exit(0)
 
@@ -673,23 +735,7 @@ def stop() -> None:
         ws.project_path.write_text(project_dir(event))
     ws.adopt_memory()
 
-    # The directive is presented only when foreground AND background are both
-    # empty.  Foreground-empty is this very Stop; background-empty is read from
-    # the official `background_tasks` input (present whenever the task registry
-    # is reachable; absent from the docs page but alive in the 2.1.233 bundle —
-    # observed 2026-08).  Gate exactly the types whose completion is guaranteed
-    # to wake the session: subagent, workflow, and running shell all wait
-    # silently.  Every other type (Monitor included, the never-gated
-    # session-lifetime lane), a shell past running, and an unreachable registry
-    # pass: stalling the loop is worse than an early directive.  Any sleep this
-    # gate allows is bounded by the heartbeat (decision 19).
-    tasks = [t for t in event.get("background_tasks") or [] if isinstance(t, dict)]
-    if any(t.get("type") in ("subagent", "workflow") for t in tasks):
-        sys.exit(0)
-    if any(
-        t.get("type") == "shell" and t.get("status", "running") == "running"
-        for t in tasks
-    ):
+    if waiting:
         sys.exit(0)
 
     # Nothing to certify: no slice, ledger, token or count, so no stop can end
@@ -701,6 +747,7 @@ def stop() -> None:
                 memory_path=ws.memory_path,
                 candidates_path=ws.candidates_path,
                 deadline=deadline_status(anchor, datetime.now().astimezone()),
+                amended=ws.amended_path.exists(),
             )
         )
         sys.exit(2)
@@ -930,7 +977,12 @@ def reanchor() -> None:
         sys.exit(0)
     deliver_context(
         "SessionStart",
-        format_anchor_notice(anchor, ws.memory_path, ws.candidates_path),
+        format_anchor_notice(
+            anchor,
+            ws.memory_path,
+            ws.candidates_path,
+            amended=ws.amended_path.exists(),
+        ),
     )
 
 
@@ -1032,6 +1084,93 @@ def prepare_command() -> None:
     deliver_context("UserPromptExpansion", format_prepare_notice(ws.memory_path))
 
 
+def rebalance_command() -> None:
+    """UserPromptExpansion hook (matcher: ploop:rebalance): open a rebalance.
+
+    A person calls it when a long loop needs its course reviewed: the main
+    agent gets the review's brief with the records to judge from, and — for
+    this one turn — the authority to amend the anchor (amend_anchor).  Only a
+    typed command expands, so the token this hook leaves is the person's act;
+    the brief rides the turn as context because an invoked skill's body is
+    re-attached after every compaction, and neither the review nor its
+    authority may outlive the turn.  It answers a paused loop as well as an
+    armed one, and blocks where there is no loop to review or the advisor has
+    concluded it.
+    """
+    event = read_event()
+    if event.get("command_name", "") != "ploop:rebalance":
+        sys.exit(0)
+    ws = Workspace.from_env(event.get("session_id", ""))
+    if not ws.anchor_path.exists() or not ws.log_path.exists():
+        block_expansion(NO_LOOP_TO_REBALANCE)
+    if load_ledger(ws.ledger_path)["phase"] == CONVERGED:
+        block_expansion(ANCHOR_CONCLUDED)
+    ws.adopt_memory()
+    ws.amend_token_path.touch()
+    records = {"anchor": ws.anchor_path, "loop log": ws.log_path}
+    if ws.advice_history_path.exists():
+        records["audit history"] = ws.advice_history_path
+    records["loop memory"] = ws.memory_path
+    deliver_context(
+        "UserPromptExpansion",
+        format_rebalance_brief(
+            records=records,
+            amend_command=(
+                f'"{RUNNER}" amend-anchor --data-dir "{ws.data_dir}"'
+                f' --session "{ws.session_id}"'
+            ),
+            focus=command_text(event),
+        ),
+    )
+
+
+def amend_anchor() -> None:
+    """amend-anchor --data-dir D --session S <file>: the anchor becomes the
+    file's text.  The main agent runs it within a rebalance (rebalance_command
+    names the call); it is no hook and reads no event.
+
+    Refused — exit 1, the reason on stderr, nothing written — when no rebalance
+    is open, when the text is blank, and when its frontmatter `end:` is
+    unreadable or differs from the launch's: the kind of loop is not the
+    rebalance's to change.  Otherwise the anchor file is rewritten, the loop
+    log records the amendment and its provenance (the advisor reads the log as
+    action-history, and the anchor file at every audit), the amended marker is
+    set, and the rebalance's one amendment is spent.
+    """
+    parser = argparse.ArgumentParser(prog="ploop-hook amend-anchor")
+    parser.add_argument("--data-dir", required=True)
+    parser.add_argument("--session", required=True)
+    parser.add_argument("file")
+    args = parser.parse_args()
+    ws = Workspace(Path(args.data_dir), args.session)
+    try:
+        text = Path(args.file).read_text().strip()
+    except OSError, UnicodeDecodeError:
+        text = ""
+    if not ws.amend_token_path.exists():
+        refusal = NO_REBALANCE_OPEN
+    elif not text:
+        refusal = f"The amended anchor is empty or unreadable: {args.file}"
+    elif end_unreadable(text):
+        refusal = "The anchor's frontmatter `end:` must be `own`, or absent."
+    elif own_end(text) != own_end(read_anchor(ws)):
+        refusal = KIND_KEPT
+    else:
+        refusal = ""
+    if refusal:
+        sys.stderr.write(refusal + "\n")
+        sys.exit(1)
+    ws.anchor_path.write_text(text)
+    append_log_entry(
+        ws.log_path,
+        "Anchor amended",
+        f"In a rebalance the user called, the anchor became:\n\n{text}",
+    )
+    ws.amended_path.touch()
+    ws.amend_token_path.unlink(missing_ok=True)
+    sys.stdout.write("The anchor is amended.\n")
+
+
 def guard() -> None:
     """The unattended guard: PreToolUse (EnterPlanMode), PermissionRequest,
     Elicitation, and the stall Notifications — one gate, four answers.
@@ -1080,11 +1219,8 @@ def guard() -> None:
 def launch() -> None:
     """UserPromptExpansion hook (matcher: ploop:launch): the whole launch prep.
 
-    Fires when /ploop:launch <anchor> expands.  The anchor rides in
-    command_args as structured JSON, so multi-line text with quotes or `$` is
-    captured verbatim.  Observed as a single string; the reference schema says
-    an array of arguments — both shapes are accepted so a harness update
-    cannot corrupt the anchor.
+    Fires when /ploop:launch <anchor> expands; the anchor is the command's
+    text (command_text).
 
     Four guards block the expansion (block_expansion — pure, turn erased): an
     armed loop (active marker), because relaunching over it would overwrite the
@@ -1122,10 +1258,7 @@ def launch() -> None:
         block_expansion(
             "An advisor loop is already active. Pause it with /ploop:off, then launch again."
         )
-    args = event.get("command_args", "")
-    if isinstance(args, list):
-        args = " ".join(str(a) for a in args)
-    anchor = str(args).strip()
+    anchor = command_text(event)
     if not anchor:
         block_expansion("The anchor is empty. Run it as /ploop:launch <anchor>.")
     if end_unreadable(anchor):
@@ -1212,9 +1345,7 @@ def on_command() -> None:
         )
     ledger = load_ledger(ws.ledger_path)
     if ledger["phase"] == CONVERGED:
-        block_expansion(
-            "The advisor concluded this anchor. Launch a new one with /ploop:launch <anchor>."
-        )
+        block_expansion(ANCHOR_CONCLUDED)
     if unmet := unmet_prerequisites(event):
         block_expansion(PREREQUISITE_HEADER + "\n\n" + "\n".join(unmet))
     ws.advisor_token_path.unlink(missing_ok=True)

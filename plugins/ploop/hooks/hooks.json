@@ -44,6 +44,17 @@
             "statusMessage": "ploop: preparing for compaction"
           }
         ]
+      },
+      {
+        "matcher": "^ploop:rebalance$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
+            "args": ["rebalance-command"],
+            "statusMessage": "ploop: opening a rebalance"
+          }
+        ]
       }
     ],
     "SessionStart": [

@@ -41,12 +41,17 @@ DEADLINE_EXPIRED_PREFIX = "expired"
 # The one value of the frontmatter `end:` key (decision 26).
 OWN_END = "own"
 
-# The anchor self-audit: the directive's step 2 and the hold's opening — one
-# wording, so the two hand-backs of a stop never drift apart.
-SELF_AUDIT = (
-    "Re-read your anchor and hold your state against it.",
-    "Work remains -> keep working now.",
-)
+
+def self_audit(amended: bool) -> tuple[str, str]:
+    """The anchor self-audit: the directive's step 2 and the hold's opening — one
+    wording, so the two hand-backs of a stop never drift apart.  An amended
+    anchor is called that: the launch command's text keeps coming back with the
+    skill body, and the stop says which of the two is the anchor (decision 29)."""
+    anchor = "amended anchor" if amended else "anchor"
+    return (
+        f"Re-read your {anchor} and hold your state against it.",
+        "Work remains -> keep working now.",
+    )
 
 
 def split_frontmatter(anchor: str) -> tuple[dict[str, str], str]:
@@ -174,19 +179,61 @@ def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) 
     return f"{kind}\n{format_memory_notice(memory_path, candidates_path)}"
 
 
-def format_anchor_notice(anchor: str, memory_path: Path, candidates_path: Path) -> str:
+def format_anchor_notice(
+    anchor: str, memory_path: Path, candidates_path: Path, *, amended: bool = False
+) -> str:
     """What re-enters the main context right after a compaction (mechanism 2):
     everything of the launch a compaction can drop — its own delivery first, then
     the anchor's full text.  The harness turns a hook context over 10,000
     characters into a path and a 2,000-character preview, so what leads must be
-    what has to survive at any anchor length (decision 26)."""
+    what has to survive at any anchor length (decision 26).  The same compaction
+    brings the launch skill's body back with the anchor as launched, so an
+    amended anchor is introduced as its replacement (decision 29)."""
+    lead = (
+        "Your anchor, amended since launch — this text replaces the launch"
+        " command's; stay anchored to it:"
+        if amended
+        else "Your anchor — stay anchored to it:"
+    )
     return (
         f"{format_launch_notice(anchor, memory_path, candidates_path)}\n\n"
-        f"Your anchor — stay anchored to it:\n\n{anchor}"
+        f"{lead}\n\n{anchor}"
     )
 
 
-def format_hold(*, memory_path: Path, candidates_path: Path, deadline: str = "") -> str:
+def format_rebalance_brief(
+    *, records: dict[str, Path], amend_command: str, focus: str = ""
+) -> str:
+    """What a rebalance hands the main agent (decision 29): the review the user
+    asks for, the records to judge it from, and the one way the anchor is
+    amended.  It names the review's four objects and leaves the method open."""
+    listed = "\n".join(f"{name}: {path}" for name, path in records.items())
+    brief = (
+        "The user called a rebalance: a mid-course review of this loop, with the"
+        " authority to amend its anchor.\n\n"
+        "Review in depth — the path so far, the path ahead, the current strategy,"
+        " and whether the anchor still points at the best direction now known."
+        " The records are complete where your recollection is a summary:\n"
+        f"{listed}\n\n"
+        "Then re-aim. Strategy lives in the loop memory: bring it in line with"
+        " what the review settled. The anchor states what the user wants in the"
+        " end: to amend it, write its whole new text to a file and run\n"
+        f"{amend_command} <file>\n"
+        "It applies one amendment, within this rebalance; the frontmatter's"
+        " `end:` stays as launched. From then on the loop is held to the amended"
+        " text.\n\n"
+        "Report to the user what holds, what changed, and why.\n"
+    )
+    return brief + (f"The user's focus: {focus}\n" if focus else "")
+
+
+def format_hold(
+    *,
+    memory_path: Path,
+    candidates_path: Path,
+    deadline: str = "",
+    amended: bool = False,
+) -> str:
     """An own-end loop's hand-back of a stop: the standing directive with
     everything of the narrator and the advisor taken out (decision 26).  It names
     no end — no stop ends this loop, so the anchor says what comes next: a run's
@@ -194,7 +241,7 @@ def format_hold(*, memory_path: Path, candidates_path: Path, deadline: str = "")
     information; with no advisor to enforce it, no branch closes on an expiry.
     The addresses close it, as they close the directive."""
     lines = (
-        *SELF_AUDIT,
+        *self_audit(amended),
         "Nothing remains -> do what your anchor says comes next.",
         format_memory_notice(memory_path, candidates_path),
     )
@@ -228,6 +275,7 @@ def format_directive(
     candidates_pending: bool,
     instruction_path: Path = INSTRUCTION_PATH,
     deadline: str = "",
+    amended: bool = False,
 ) -> str:
     """Build the standing directive every armed stop injects.
 
@@ -302,7 +350,7 @@ def format_directive(
         )
     else:
         judge = (
-            "2. " + "\n   ".join(SELF_AUDIT) + "\n\n"
+            "2. " + "\n   ".join(self_audit(amended)) + "\n\n"
             "3. ONLY when you judge the mission complete — or when you want an\n"
             "   independent audit — run the call below EXACTLY as written:\n\n"
         )

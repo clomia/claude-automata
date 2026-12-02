@@ -15,6 +15,8 @@ ENTRIES = {
     "compact-note": main.compact_note,
     "compact-brief": main.compact_brief,
     "prepare-command": main.prepare_command,
+    "rebalance-command": main.rebalance_command,
+    "amend-anchor": main.amend_anchor,
     "guard": main.guard,
     "launch": main.launch,
     "off-command": main.off_command,

@@ -31,7 +31,9 @@ anchor가 제 끝을 선언하면(frontmatter `end: own`) 인증할 것이 없�
 - **candidates** — main이 승격 대기 사실·용어 후보를 측정 방법과 함께 축적하는 memory 안의
   파일(승격 대기열). 승격 아니면 폐기가 대기열의 존재 이유다.
 - **anchor** — main을 anchor에 붙들어 매는 SSoT. transcript 바깥 외부 파일(`{session}_anchor.md`)에
-  보존된다.
+  보존된다. launch가 쓰고 rebalance만 개정한다(결정 29).
+- **rebalance** — 사람이 부르는 loop의 중간 점검. main이 지나온 길·나아갈 길·전략·anchor의 방향을
+  기록에서 검토하고, 그 turn에 한해 anchor를 개정할 수 있다(결정 29).
 - **advice** — advisor의 **완수 감사 보고**: anchor 좌표를 인용한 미달·누락·미검증의 list,
   또는 종결 token(완수 인증·기한 종결 — 각자의 정직한 사유를 나른다). audit-history
   (advice_history)에 누적되어 반박된 항목이 재지적되지 않는다.
@@ -200,7 +202,7 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 
 | 파일 | 작성자 | 내용 |
 |---|---|---|
-| `{session}_anchor.md` | launch hook (UserPromptExpansion) | anchor 정의 (외부 보존 anchor) · frontmatter가 deadline(결정 20)과 loop의 종류(`end: own` — 결정 26)를 싣는다 · 존재 = 무인 session(결정 25) — 아무도 지우지 않는다 |
+| `{session}_anchor.md` | launch hook (UserPromptExpansion) · `amend-anchor`(결정 29) | anchor 정의 (외부 보존 anchor) · frontmatter가 deadline(결정 20)과 loop의 종류(`end: own` — 결정 26)를 싣는다 · 존재 = 무인 session(결정 25) — 아무도 지우지 않는다 |
 | `{session}_active` | launch hook 생성 · hook 삭제 | 활성화 marker (Stop gate) |
 | `{session}_loop.json` | hook | 5field — `advice_history`(감사 기록, 길이=audit ordinal) · `round_start_line`(slice cut offset) · `anomalies`(연속 이상 counter — audit·working 정지에 0 reset) · `phase`(`fresh` 갓 launch/resume·판정 스킵 → `advising` round 진행 → `converged` 완수 인증·`/ploop:on` 거부) · `round`(진행 중 round ordinal — 매 arm 전진). `{**ledger, ...}` 병합이라 미언급 field 보존(preserve-by-default) |
 | `{session}_round.jsonl` | hook | 이번 round transcript slice `[round_start..end]` (narrator가 통째로 분석) — line cut이라 message parsing 없음 |
@@ -209,10 +211,12 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `narration.md` (temp) | narrator (`Write`) | round 서사 (advice와 동일 channel) — main이 매 round 직접 생산 지시 · hook이 loop.log로 append · advisor가 최신분을 분석 입력으로 읽음 |
 | `{session}_memory/` | main | loop의 memory — 형태는 main이 정한다(문서·코드·자료·query할 수 있는 저장소) · launch가 만들고(이전 anchor가 남긴 것은 그대로) 아무도 지우지 않는다 · 주소는 candidates와 같은 경로로 배달된다(결정 27) |
 | `{session}_memory/candidates.md` | main | 승격 대기열 (자유 형식) — launch가 경로를 최초 배달·compaction 재정박이 재공급·directive(제 끝을 선언한 anchor의 loop에선 hold)가 매 정지 재안내 · 비어있지 않으면 advisor 입력에 조건부 1행 · launch만 지움(off·on·종료는 보존) · 종료 notice가 잔량 drain을 지시 |
-| `{session}_loop.log` | hook | flight recorder — `[[ Round N ]]` 서사(한 정지 지연)·`[[ Audit K ]]` 보고 전문·`[[ Stall ]]` 사람을 기다린 dialog(결정 25)의 시간순 append · launch가 `[[ ANCHOR ]]` 원문으로 새로 시작 · advisor의 action-history 입력이자 종료 요약·docent의 소스 |
+| `{session}_loop.log` | hook | flight recorder — `[[ Round N ]]` 서사(한 정지 지연)·`[[ Audit K ]]` 보고 전문·`[[ Stall ]]` 사람을 기다린 dialog(결정 25)·`[[ Anchor amended ]]` 개정된 anchor 전문(결정 29)의 시간순 append · launch가 `[[ ANCHOR ]]` 원문으로 새로 시작 · advisor의 action-history 입력이자 종료 요약·docent의 소스 |
 | `{session}_advisor_token` | hook | round당 audit 1회 인가 token (Stop set · PreToolUse 소비) |
 | `{session}_advisor_running` | hook | advisor in-flight marker (PreToolUse set · SubagentStop clear) |
 | `{session}_advisor_stopped` | hook | verdict provenance 제2 소스 — advisor 종료 관측 (SubagentStop touch · arm/`/ploop:on` clear) |
+| `{session}_amend_token` | hook (UserPromptExpansion `ploop:rebalance`) | 열린 rebalance — anchor를 개정할 권한. 개정이 쓰거나 turn을 끝내는 정지가 거둔다(결정 29) |
+| `{session}_amended` | `amend-anchor` | anchor가 launch 이후 개정됐다는 marker — 재정박과 자기감사의 문구가 따른다. launch가 지움(결정 29) |
 | `{session}_thresholds.json` | hook (SessionStart `compact`) | model별로 이 session에서 window가 일으킨 마지막 compaction이 가져간 context 크기 — 다음 compaction이 올 자리(결정 28) |
 | `{session}_compacting_{agent}` | hook (PreCompact) | window가 그 agent(`main` 또는 subagent id)를 compact하는 중이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
 | `{session}_briefed_{agent}` | hook (PostToolBatch) | 그 agent가 이번 cycle의 정비 지시를 받았다는 marker — 그 agent의 compaction과 launch가 지움(결정 28) |
@@ -277,12 +281,16 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
    잠든 loop에서 그 Stop이 무기한 오지 않아 재주입도 무기한 미뤄졌다(11h·42 stop에 background가 빈
    정지 0회 — 2026-09 loop session 실측).
 
+개정된 anchor(결정 29)에서는 2번이 옛 원문을 되싣는다. 그래서 3번이 개정본을 launch command의 text를
+대체하는 것으로 밝혀 싣고, 매 정지의 자기감사가 anchor를 amended anchor라 부른다.
+
 ---
 
 ## Hooks
 
 | Hook | Matcher | 시점 | 동작 |
 |---|---|---|---|
+| **UserPromptExpansion** | `ploop:rebalance` | slash command 확장(제출 전) | 사람이 중간 점검을 부른다: 점검 brief(기록의 경로·개정 call·focus)를 `additionalContext`로 배달하고 anchor 개정의 권한을 연다 — loop가 없거나 advisor가 종결한 anchor면 차단(결정 29) |
 | **UserPromptExpansion** | `ploop:prepare-compact` | slash command 확장(제출 전) | 사람이 `/compact` 앞에 부른다: 정비 지시를 `additionalContext`로 배달 — loop를 launch한 적 없는 session이면 차단(결정 28) |
 | **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·`own` 아닌 `end:`·prerequisite(결정 18) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
@@ -293,7 +301,7 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | **PermissionRequest** | (전체) | harness가 사람에게 물으려 할 때 | **guard**: 무인 session이면 tool별 사유로 deny(질문·plan 승인 포함) — 비무인 session은 무음 |
 | **Elicitation** | (전체) | MCP server의 입력 요청 | **guard**: 무인 session이면 decline |
 | **Notification** | 멈춤 5종 | 사람을 기다리는 대기 | **guard**: 무인 session이면 loop.log에 `[[ Stall ]]` 기록 |
-| **Stop** | (전체) | main이 종료 시도 | active gate → **background gate**(`background_tasks`: subagent·workflow·running shell 조용히 대기, monitor·비running·그 외 통과) → `end: own`이면 hold로 `exit 2`(결정 26) → **in-flight guard** → narration append → 판정(보고/token/오작동/working/bare) → `exit 2`+stderr(standing directive, 종료 시엔 종료 notice+log recap) 또는 `exit 0`(허용) |
+| **Stop** | (전체) | main이 종료 시도 | 열린 rebalance를 닫는다(background를 기다리는 정지는 제외 — 결정 29) → active gate → **background gate**(`background_tasks`: subagent·workflow·running shell 조용히 대기, monitor·비running·그 외 통과) → `end: own`이면 hold로 `exit 2`(결정 26) → **in-flight guard** → narration append → 판정(보고/token/오작동/working/bare) → `exit 2`+stderr(standing directive, 종료 시엔 종료 notice+log recap) 또는 `exit 0`(허용) |
 | **Stop** | (전체, `asyncRewake`) | main이 종료 시도 | **heartbeat**(결정 19): armed loop면 arm이 nonce를 기록·handoff하고 wrapper sh 자신이 3h를 잔다 — fire 시 nonce 최신·armed면 `exit 2`로 잠든 session을 깨워 background audit 지시, 아니면 무음 자멸. 비활성 session은 즉시 exit 0 |
 | **SubagentStop** | (전체) | subagent 종료 | `advisor` 종료면 `advisor_running` clear (in-flight 추적) |
 
@@ -607,7 +615,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     narrator·advisor 호출을 모두 `exit 2`로 거부한다 — agent listing이 모든 session에서 advisor를 종결 권위로
     소개하므로, "loop agent 없음"은 hold의 문구가 아니라 gate의 사실이어야 한다. `end:`의 다른 값은 빈
     anchor처럼 launch를 차단한다 — 읽지 못하는 선언이 다른 종류를 며칠 arm해서는 안 된다. 종류는 쓰일 때마다
-    `anchor.md`에서 읽는다: launch만 쓰고 loop의 어떤 것도 다시 쓰지 않으므로 marker가 필요 없다. 선언이
+    `anchor.md`에서 읽는다: launch가 쓰고 개정(결정 29)도 `end:`는 바꾸지 못하므로 marker가 필요 없다. 선언이
     command가 아니라 key인 이유: key를 모르는 구버전 plugin은 그 anchor로 오늘의 advisor loop를 돌 뿐이지만,
     모르는 command는 launch를 실패시킨다. **loop notice는 skill 본문을 떠났다**: 정적 본문은 anchor에 따라
     갈릴 수 없고 그 첫 문장(loop는 advisor의 판정으로만 끝난다)은 이 종류에서 거짓이며, 조건부 문구는 모든
@@ -616,7 +624,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     미리보기로 넣으므로(공식 hooks 문서), notice와 주소는 어떤 anchor 길이에서도 그 안에 있어야 한다(종전에
     notice를 compaction 너머로 나르던 것은 skill 본문 re-attach였다). **결정 22와의 관계**: 자기인증(B안)의
     기각 근거는 main의 확신이 감사 여부를 정하는 역선택인데, 여기서 정하는 자는 anchor의 작성자이고 launch에
-    한 번이며, loop의 어떤 기계도 그 기록을 다시 쓰지 않는다. 이 종류가 아끼는
+    한 번이며, loop의 어떤 기계도 — 개정(결정 29)도 — 그 선언을 바꾸지 못한다. 이 종류가 아끼는
     것은 advisor 호출 1회가 아니라 loop 전부다 — 완료 command 앞에서 멈춘 운영 도구의 worker session에서 첫
     directive의 narrator는 launch 이후 전부를 읽어, 짧은 run의 loop 하나에 $10–18·6–10분, 긴 run에서 narrator
     482 요청이 들었다(worker session 실측 2026-11). purpose anchor는 이 key로 22가 남긴 cadence 과제를 닫는다 —
@@ -677,6 +685,30 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     `agent_id`로 fire한다(2.1.323) — anchor를 받은 worker는 자신을 loop의 main으로 읽는다. 기각: mods
     API(`$.session.usage()`가 context와 threshold를 공식 수치로 준다) — 새 구성요소와 조직 guard 아래의
     제약이, 실패 방향이 "지시 없음"인 transcript reading보다 비싸다.
+29. **rebalance — 사람이 부르는 중간 점검, anchor 개정의 유일한 문.** 몇 주짜리 loop는 두 가지를 겪는다:
+    지나온 길과 전략을 따져 볼 때가 오고, anchor가 낡는다 — 시도를 거듭하며 anchor가 가리키던 것보다 나은
+    방향을 알게 되기 때문이다. 종전에는 owner가 점검 요청을 손으로 쓰고 `anchor.md`를 직접 고쳤다.
+    `/ploop:rebalance [focus]`가 둘을 한 번에 연다: main은 지나온 길·나아갈 길·현재 전략·anchor의 방향을
+    기록(loop log·audit-history·memory)에서 검토하고 — 초기 round에 대한 main의 기억은 이미 요약이다 —
+    전략은 memory에, 방향은 anchor에 반영한 뒤 사용자에게 보고한다. brief는 그 네 대상과 기록의 경로만
+    주고 방법은 main에게 둔다. **anchor는 사용자의 의도다 — loop는 제 목표를 스스로 고쳐 쓰지 않는다.**
+    그래서 개정은 사람의 행위를 요구하고, 타이핑된 slash command가 그 행위다: UserPromptExpansion은 사람의
+    command에만 fire하고 skill은 model이 부를 수 없으며, hook이 그때 남긴 token이 있어야 개정
+    entry(`amend-anchor` — main이 Bash로 부르는 runner entry)가 듣는다. 권한은 그 turn의 것이다: 개정 한
+    번에 쓰이고, 쓰이지 않으면 turn을 끝내는 정지가 거둔다. background를 기다릴 뿐인 정지는 거두지
+    않는다 — 검토를 위임한 rebalance가 살아 있어야 한다. 시간 만료는 두지 않았다: turn의 끝이 권한의
+    끝이다. **개정이 못 바꾸는 것은 loop의 종류다**: `end:`가 달라지면 다른 loop이고(결정 26) 그것은
+    launch의 일이다. deadline을 포함해 그 밖의 전부는 개정의 것이고, 개정의 옳음은 기계가 판정하지 않는다 —
+    보고가 사람에게 가고, loop log의 `[[ Anchor amended ]]`가 전문과 출처를 남겨 advisor가
+    action-history에서 본다(advisor는 감사마다 anchor file을 읽으므로 개정본이 곧 판정 기준이다). **옛
+    원문은 계속 돌아온다**: launch skill 본문의 `<ANCHOR>`는 compaction마다 다시 붙는다. 그래서 `amended`
+    marker가 서면 재정박은 개정본을 launch command의 text를 대체하는 것으로 밝혀 싣고, 매 정지의 자기감사는
+    anchor를 amended anchor라 부른다 — pointer가 아니라 어느 text가 anchor인지의 명시다(개정본은 rebalance
+    turn과 재정박으로 늘 context에 있다). **brief는 skill 본문이 아니다**(결정 28과 같은 이유): 점검 지시와
+    권한이 compaction 뒤에 되살아나서는 안 된다. paused loop도 받는다 — 멈춰 놓고 점검하는 운영이 있다.
+    loop가 없는 session과 advisor가 종결한 anchor는 차단한다. 기각: main이 `anchor.md`를 직접 고치는 길
+    (검증·기록·marker가 정지 시점의 사후 탐지로 밀린다), Stop hook이 초안 file을 집어 가는 길(거부가 보고
+    뒤에 온다).
 
 ---
 
@@ -791,10 +823,11 @@ ploop/
 ├── skills/off/SKILL.md               # /ploop:off — 일시정지 조용한 고지 (일시정지는 off_command hook)
 ├── skills/on/SKILL.md                # /ploop:on — 재개 확인 고지 (재개·정규화는 on_command hook)
 ├── skills/prepare-compact/SKILL.md   # /ploop:prepare-compact — compaction 앞 memory 정비 (지시는 prepare_command hook이 배달)
-├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop
+├── skills/rebalance/SKILL.md         # /ploop:rebalance — 중간 점검과 anchor 개정 (brief는 rebalance_command hook이 배달)
+├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact·rebalance) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop
 ├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 잔다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
 ├── src/                              # hook 구현 (runtime 의존성 없음)
-│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·compact_brief·prepare_command·launch·off_command·on_command)
+│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·compact_brief·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor)
 │   ├── docent.py                     # docent resolver — session 열거·기록 경로 해석 (read-only, `docent` console script)
 │   ├── state.py                      # Workspace(session 파일 경로의 단일 창구) + 5field ledger(advice_history·round_start_line·anomalies·phase·round) + phase 상수 · preserve-by-default load/저장
 │   └── prompt.py                     # anchor frontmatter(deadline·end) + audit-history format + standing directive 조립(narrator·advisor verbatim 호출·deadline 양방 배달) + loop 종류의 notice·hold

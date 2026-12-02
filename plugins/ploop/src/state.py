@@ -169,6 +169,18 @@ class Workspace:
         except OSError:
             pass  # a hook never breaks the session; the next stop tries again
 
+    @property
+    def amend_token_path(self) -> Path:
+        """Set while a rebalance the user called is open — the one time the
+        anchor may be amended (decision 29)."""
+        return self.path("amend_token")
+
+    @property
+    def amended_path(self) -> Path:
+        """Set once the anchor was amended: what the launch command carried is
+        no longer the anchor (decision 29)."""
+        return self.path("amended")
+
     def briefed_path(self, agent: str) -> Path:
         """Set once `agent` ("main", or a subagent's id) was told to bring the
         loop memory up to date — one brief between two of its compactions
@@ -213,6 +225,8 @@ class Workspace:
             self.narration_path,
             self.candidates_path,
             self.legacy_candidates_path,
+            self.amend_token_path,
+            self.amended_path,
         ):
             path.unlink(missing_ok=True)
         self.clear_cycles()
