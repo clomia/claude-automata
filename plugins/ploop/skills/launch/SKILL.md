@@ -18,6 +18,9 @@ disable-model-invocation: true
 
 <rule>
 
+- loop가 잃으면 안 되는 것은 제시된 loop memory 경로에 둬라. context는 compaction마다 요약으로 줄어든다.
+  - 형태는 네가 정한다 — 문서, 코드, 자료, query할 수 있는 저장소.
+  - 낡은 기억은 방향을 흐린다. 사실이 바뀌면 그 자리에서 고쳐라.
 - repo에 남을 가치가 생긴 사실·용어 후보는 제시된 candidates 경로에 측정 방법과 함께 축적하라.
   - candidates는 승격 대기열이다. 수시로 비워라. 승격은 repo로, 나머지는 폐기.
 - 사용자는 부재한다. 결정을 구하지도 기다리지도 말고 스스로 내려 전진하라.

@@ -40,7 +40,7 @@ from src.main import (
     write_round_entry,
     write_round_slice,
 )
-from src.prompt import format_candidates_notice
+from src.prompt import format_memory_notice
 from src.state import (
     ADVISING,
     CONVERGED,
@@ -66,6 +66,19 @@ WORK = [{"role": "user", "content": "round directive"}] + [
 
 # An anchor that declares its own end — "build the thing" under the key alone.
 OWN_END_ANCHOR = "---\nend: own\n---\n\nbuild the thing"
+
+
+def addresses(session_id):
+    """The two address lines every delivery carries — the memory, then the queue."""
+    ws = Workspace.from_env(session_id)
+    return format_memory_notice(ws.memory_path, ws.candidates_path)
+
+
+def queue(tmp_path, session_id="s1"):
+    """The session's candidates queue file, its memory directory made."""
+    path = tmp_path / f"{session_id}_memory" / "candidates.md"
+    path.parent.mkdir(exist_ok=True)
+    return path
 
 
 def make_stdin(*, session_id="s1", transcript_path="/t.jsonl", background_tasks=None):
@@ -789,14 +802,57 @@ class TestStop:
             advice="- keep going",
             narration="worked",
         )
-        (tmp_path / "ploop_s1_candidates.md").write_text("fact: X — measured via Y")
+        queue(tmp_path).write_text("fact: X — measured via Y")
         with pytest.raises(SystemExit) as exc:
             stop()
         assert exc.value.code == 2
         err = capsys.readouterr().err
         assert "queued for promotion" in err  # the advisor-facing conditional line
-        assert str(tmp_path / "ploop_s1_candidates.md") in err
-        assert (tmp_path / "ploop_s1_candidates.md").exists()
+        assert str(queue(tmp_path)) in err
+        assert queue(tmp_path).exists()
+
+    def test_a_loop_from_before_the_memory_converges_at_its_next_stop(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A loop armed before the memory existed gains it at its next stop, and
+        the queue it kept in system temp is swept in with every entry.  A stop
+        the background gate holds says nothing, so the agent goes on writing to
+        the old address: the next stop sweeps that too and names the new one."""
+        arrange_anchor(
+            tmp_path,
+            monkeypatch,
+            WORK,
+            ledger={"phase": ADVISING, "advice_history": []},
+            narration="worked",
+        )
+        legacy = tmp_path / "ploop_s1_candidates.md"
+        legacy.write_text("fact: X — measured via Y")
+        gated = make_stdin(
+            transcript_path=str(tmp_path / "s1.jsonl"),
+            background_tasks=[{"type": "subagent"}],
+        )
+        monkeypatch.setattr("sys.stdin", io.StringIO(gated))
+        with pytest.raises(SystemExit) as exc:
+            stop()
+        assert exc.value.code == 0 and capsys.readouterr().err == ""
+        assert queue(tmp_path).read_text() == "fact: X — measured via Y"
+
+        legacy.write_text("term: Z — written to the address the agent still held")
+        monkeypatch.setattr(
+            "sys.stdin",
+            io.StringIO(make_stdin(transcript_path=str(tmp_path / "s1.jsonl"))),
+        )
+        with pytest.raises(SystemExit) as exc:
+            stop()
+        assert exc.value.code == 2
+        assert not legacy.exists()
+        assert queue(tmp_path).read_text().splitlines() == [
+            "fact: X — measured via Y",
+            "term: Z — written to the address the agent still held",
+        ]
+        err = capsys.readouterr().err
+        assert addresses("s1") in err
+        assert "queued for promotion" in err
 
     def test_end_notice_directs_candidates_drain(self, tmp_path, monkeypatch, capsys):
         """An automatic end with entries still queued appends the drain
@@ -810,15 +866,15 @@ class TestStop:
             advice=f"All covered.\n\n{COMPLETION_TOKEN}",
             narration="final",
         )
-        (tmp_path / "ploop_s1_candidates.md").write_text("term: foo")
+        queue(tmp_path).write_text("term: foo")
         with pytest.raises(SystemExit) as exc:
             stop()
         assert exc.value.code == 2
         err = capsys.readouterr().err
         assert "still holds entries" in err
         assert "promote or discard" in err
-        assert str(tmp_path / "ploop_s1_candidates.md") in err
-        assert (tmp_path / "ploop_s1_candidates.md").exists()
+        assert str(queue(tmp_path)) in err
+        assert queue(tmp_path).exists()
 
     def test_own_end_holds_every_stop_where_the_advisor_loop_ends(
         self, tmp_path, monkeypatch, capsys
@@ -863,7 +919,7 @@ class TestStop:
         assert not (tmp_path / "s1_active").exists()
 
         own = run_stops("s2", OWN_END_ANCHOR, "advisor_running")
-        queue_line = format_candidates_notice(Workspace.from_env("s2").candidates_path)
+        queue_line = addresses("s2")
         assert own[0] == (0, "")
         for code, err in own[1:]:
             assert code == 2
@@ -1248,7 +1304,7 @@ class TestReanchor:
         delivered = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
         assert delivered["hookEventName"] == "SessionStart"
         context = delivered["additionalContext"]
-        queue_line = format_candidates_notice(Workspace.from_env("s1").candidates_path)
+        queue_line = addresses("s1")
         assert context.index(kind) < context.index(queue_line) < context.index(anchor)
         assert context.index(queue_line) + len(queue_line) <= 2000
 
@@ -1335,7 +1391,7 @@ class TestLaunch:
         prose: an advisor loop."""
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
         self.prereqs(tmp_path, monkeypatch)
-        queue_line = format_candidates_notice(Workspace.from_env("s1").candidates_path)
+        queue_line = addresses("s1")
         delivered = {}
         for anchor in ("do it", OWN_END_ANCHOR, "do it\nend: own"):
             (tmp_path / "s1_active").unlink(missing_ok=True)
@@ -1359,6 +1415,35 @@ class TestLaunch:
         body = skill.read_text().split("---", 2)[2]
         assert "advisor" not in body and "narrator" not in body
 
+    def test_launch_makes_the_memory_and_empties_only_the_queue(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The memory exists from the launch on and is the agent's: a relaunch
+        keeps what an earlier anchor of the session left there and starts the
+        queue empty — the queue is the one file the machinery owns."""
+        monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+        monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+        self.prereqs(tmp_path, monkeypatch)
+        queue(tmp_path).write_text("fact from the earlier anchor")
+        legacy = tmp_path / "ploop_s1_candidates.md"
+        legacy.write_text("fact the earlier anchor left in system temp")
+        kept = tmp_path / "s1_memory" / "strategy.md"
+        kept.write_text("still true")
+        for session_id in ("s1", "s2"):
+            monkeypatch.setattr(
+                "sys.stdin",
+                self.make_stdin(
+                    command_name="ploop:launch",
+                    command_args="do it",
+                    session_id=session_id,
+                ),
+            )
+            launch()
+        capsys.readouterr()
+        assert kept.read_text() == "still true"
+        assert not queue(tmp_path).exists() and not legacy.exists()
+        assert (tmp_path / "s2_memory").is_dir()
+
     def test_unreadable_end_blocks_untouched(self, tmp_path, monkeypatch, capsys):
         """`end:` takes `own` or nothing: a kind the hook cannot read must not arm
         the other kind for days.  Blocked purely, ahead of any reset — the prior
@@ -1366,12 +1451,17 @@ class TestLaunch:
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
         monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
         self.prereqs(tmp_path, monkeypatch)
-        prior = {
-            "s1_loop.json": '{"phase": "converged"}',
-            "ploop_s1_candidates.md": "q",
-        }
-        for name, text in prior.items():
-            (tmp_path / name).write_text(text)
+        (tmp_path / "s1_loop.json").write_text('{"phase": "converged"}')
+        queue(tmp_path).write_text("q")
+
+        def session_files():
+            return {
+                path.relative_to(tmp_path).as_posix(): path.read_text()
+                for path in tmp_path.rglob("*")
+                if path.is_file() and "s1_" in path.as_posix()
+            }
+
+        prior = session_files()
         monkeypatch.setattr(
             "sys.stdin",
             self.make_stdin(
@@ -1386,7 +1476,7 @@ class TestLaunch:
         out = json.loads(capsys.readouterr().out)
         assert out["decision"] == "block"
         assert "`end:` must be `own`, or absent" in out["reason"]
-        assert {p.name: p.read_text() for p in tmp_path.glob("*s1_*")} == prior
+        assert session_files() == prior
 
     def test_array_command_args_join_verbatim(self, tmp_path, monkeypatch):
         """The reference schema types command_args as an array while observed

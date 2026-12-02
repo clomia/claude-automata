@@ -15,7 +15,7 @@ WORKING MEMORY                CONSOLIDATION           LONG-TERM MEMORY
 --------------------          ----------------        ---------------------------------
 ploop workspace               tx transaction
   anchor: loop intent           change artifacts      openspec/specs/        semantic: requirements
-  state: loop-local     --->    (proposal/design/ --> openspec/changes/      episodic
+  memory: loop-local    --->    (proposal/design/ --> openspec/changes/      episodic
   facts: candidates             tasks/delta)            archive/
   terms: candidates             + CI + verify         docs, ARCHITECTURE     semantic: design, research
   rounds: discard               + squash merge        CLAUDE.md, rules       operating rules
@@ -66,6 +66,11 @@ scaffold + pin version CLI, upstream prompt 0) 위에 tx 소유 skill — OpenSp
 glossary는 장기기억 소속이다. ubiquitous language는 모든 agent와 미래 기여자가 공유해야
 하므로 loop와 함께 죽는 곳에 둘 수 없다 — 작업기억에는 **후보 용어**만 둔다. facts도 같다:
 작업기억의 사실은 승격 대기열이고, 대기열의 존재 이유는 승격 아니면 폐기다.
+
+**loop의 memory는 작업기억이다.** loop마다 하나인 untracked directory(ploop 정본의 memory)는
+compaction과 재부팅을 넘어 loop의 수명만큼 남지만 gate를 지나지 않았다 — 그 안의 문서·코드·자료는
+loop의 도구이지 장기기억이 아니고, 추적 text는 그것을 가리키지 않는다(자기완결). 남길 가치가 생긴
+것은 그 안의 대기열(candidates)을 거쳐 승격되고, 나머지는 loop와 함께 죽는다.
 
 ### 불변식
 

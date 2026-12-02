@@ -89,7 +89,8 @@ class TestFormatDirective:
             advice_history_path=Path("/d/s1_advice_history.md"),
             advice_path=Path("/d/s1_advice.md"),
             narration_path=Path("/t/s1_narration.md"),
-            candidates_path=Path("/t/s1_candidates.md"),
+            memory_path=Path("/d/s1_memory"),
+            candidates_path=Path("/d/s1_memory/candidates.md"),
             candidates_pending=candidates_pending,
             instruction_path=Path("/p/prompts/instruction.md"),
             deadline=deadline,
@@ -145,7 +146,7 @@ class TestFormatDirective:
             "/d/s1_advice_history.md",
             "/d/s1_advice.md",
             "/t/s1_narration.md",
-            "/t/s1_candidates.md",
+            "/d/s1_memory/candidates.md",
             "/p/prompts/instruction.md",
         ):
             assert path in out
@@ -203,13 +204,17 @@ class TestFormatDirective:
         out = self.directive()
         assert "{" not in out and "}" not in out
 
-    def test_candidates_queue_path_always_rides_the_main_direction(self):
+    def test_addresses_always_ride_the_main_direction(self):
         """The directive is the loop's one deterministic per-round channel into
-        main context, so the queue path rides every injection — pending or not."""
-        expected = "Your candidates queue: /t/s1_candidates.md"
+        main context, so the memory and queue paths ride every injection —
+        pending or not — the memory first."""
+        expected = (
+            "Your loop memory: /d/s1_memory\n"
+            "Your candidates queue: /d/s1_memory/candidates.md"
+        )
         for out in (self.directive(), self.directive(candidates_pending=True)):
             assert expected in out
-            assert out.index("certify completion") < out.index("Your candidates queue")
+            assert out.index("certify completion") < out.index(expected)
 
     def test_advisor_sees_candidates_only_when_pending(self):
         """Emptiness is decided in code: the advisor block names the queue only
@@ -217,16 +222,16 @@ class TestFormatDirective:
         that never queues candidates keeps its advisor prompt free of the
         promotion domain."""
         out = self.directive(candidates_pending=True)
-        assert "candidates: /t/s1_candidates.md — facts and terms" in out
+        assert "candidates: /d/s1_memory/candidates.md — facts and terms" in out
         assert "un-promoted remainder is unfinished work" in out
         assert (
             out.index("audit-history:")
-            < out.index("candidates: /t/s1_candidates.md")
+            < out.index("candidates: /d/s1_memory/candidates.md")
             < out.index("instructions:")
         )
         bare = self.directive()
         assert "queued for promotion" not in bare
-        assert "candidates: /t/s1_candidates.md —" not in bare
+        assert "candidates: /d/s1_memory/candidates.md —" not in bare
 
 
 class TestFormatEndNotice:
@@ -249,8 +254,11 @@ class TestFormatEndNotice:
         """A still-loaded queue at termination gets the drain directive; an
         empty one (candidates_path None) leaves the notice silent about it."""
         assert "candidates" not in format_end_notice("c")
-        out = format_end_notice("c", candidates_path=Path("/t/s1_candidates.md"))
-        assert "The candidates queue at /t/s1_candidates.md still holds entries" in out
+        out = format_end_notice("c", candidates_path=Path("/d/s1_memory/candidates.md"))
+        assert (
+            "The candidates queue at /d/s1_memory/candidates.md still holds entries"
+            in out
+        )
         assert "promote or discard each one" in out
 
 

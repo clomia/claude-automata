@@ -115,20 +115,23 @@ def deadline_header(deadline: str) -> str:
     return f"deadline: {deadline}\n\n" if deadline else ""
 
 
-def format_candidates_notice(candidates_path: Path) -> str:
-    """The queue's address, worded once.
+def format_memory_notice(memory_path: Path, candidates_path: Path) -> str:
+    """The loop's two addresses, worded once: the memory, and the promotion queue
+    inside it.  "Loop memory", never bare "memory": a session with the harness's
+    auto memory on has another directory by that name in its system prompt
+    (measured 2026-12, 2.1.334 — the agent had to tell the two apart).
 
-    Every delivery shares this line: launch hands it over in the turn that arms the
-    loop, the re-anchoring restores it after a compaction, and every directive or
-    hold re-delivers it at a stop.  One wording, so the main agent never has two
-    addresses to reconcile.
+    Every delivery shares these lines: launch hands them over in the turn that arms
+    the loop, the re-anchoring restores them after a compaction, and every directive
+    or hold re-delivers them at a stop.  One wording, so the main agent never has
+    two addresses to reconcile.
     """
-    return f"Your candidates queue: {candidates_path}"
+    return f"Your loop memory: {memory_path}\nYour candidates queue: {candidates_path}"
 
 
-def format_launch_notice(anchor: str, candidates_path: Path) -> str:
+def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) -> str:
     """What the launch delivers in the turn that arms the loop: the loop's kind,
-    then the queue address (decisions 21, 26).  The kind is the anchor's fact, so
+    then its addresses (decisions 21, 26, 27).  The kind is the anchor's fact, so
     no static skill body could state it truly for both kinds."""
     if own_end(anchor):
         kind = "The loop is active. No stop ends it — your anchor says what does."
@@ -140,31 +143,32 @@ def format_launch_notice(anchor: str, candidates_path: Path) -> str:
             " convene the advisor is your judgment: when you judge the mission"
             " complete, or when you want an independent audit."
         )
-    return f"{kind}\n{format_candidates_notice(candidates_path)}"
+    return f"{kind}\n{format_memory_notice(memory_path, candidates_path)}"
 
 
-def format_anchor_notice(anchor: str, candidates_path: Path) -> str:
+def format_anchor_notice(anchor: str, memory_path: Path, candidates_path: Path) -> str:
     """What re-enters the main context right after a compaction (mechanism 2):
     everything of the launch a compaction can drop — its own delivery first, then
     the anchor's full text.  The harness turns a hook context over 10,000
     characters into a path and a 2,000-character preview, so what leads must be
     what has to survive at any anchor length (decision 26)."""
     return (
-        f"{format_launch_notice(anchor, candidates_path)}\n\n"
+        f"{format_launch_notice(anchor, memory_path, candidates_path)}\n\n"
         f"Your anchor — stay anchored to it:\n\n{anchor}"
     )
 
 
-def format_hold(*, candidates_path: Path, deadline: str = "") -> str:
+def format_hold(*, memory_path: Path, candidates_path: Path, deadline: str = "") -> str:
     """An own-end loop's hand-back of a stop: the standing directive with
     everything of the narrator and the advisor taken out (decision 26).  It names
     no end — no stop ends this loop, so the anchor says what comes next: a run's
     last act, a purpose's next requirement.  A declared deadline opens it as
-    information; with no advisor to enforce it, no branch closes on an expiry."""
+    information; with no advisor to enforce it, no branch closes on an expiry.
+    The addresses close it, as they close the directive."""
     lines = (
         *SELF_AUDIT,
         "Nothing remains -> do what your anchor says comes next.",
-        format_candidates_notice(candidates_path),
+        format_memory_notice(memory_path, candidates_path),
     )
     return deadline_header(deadline) + "\n".join(lines) + "\n"
 
@@ -191,6 +195,7 @@ def format_directive(
     advice_history_path: Path,
     advice_path: Path,
     narration_path: Path,
+    memory_path: Path,
     candidates_path: Path,
     candidates_pending: bool,
     instruction_path: Path = INSTRUCTION_PATH,
@@ -216,9 +221,9 @@ def format_directive(
     expired deadline closes the keep-working branch and makes convening the
     directive itself — judgment stays with the advisor.
 
-    The candidates queue rides both directions: a standing line re-delivers the
-    address to the main agent (launch delivers it first, the compaction
-    re-anchoring restores it), and the advisor block names the queue only when
+    The addresses ride to the main agent on standing lines (launch delivers them
+    first, the compaction re-anchoring restores them); the candidates queue also
+    rides to the advisor, whose block names it only when
     candidates_pending — emptiness is decided here in code, so a loop that never
     queues candidates keeps its advisor prompt free of the promotion domain.
     """
@@ -284,7 +289,7 @@ def format_directive(
         "Findings are observations, not orders: judge each against the anchor —\n"
         "act on what holds, rebut what does not (your rebuttal reaches the next\n"
         "audit). Only the advisor can certify completion.\n"
-        f"{format_candidates_notice(candidates_path)}\n"
+        f"{format_memory_notice(memory_path, candidates_path)}\n"
     )
     return prefix + body
 

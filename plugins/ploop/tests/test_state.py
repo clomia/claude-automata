@@ -81,28 +81,29 @@ class TestWorkspace:
         assert ws.advisor_running_path == tmp_path / "s1_advisor_running"
         assert ws.advice_path == tmp_path / "ploop_s1_advice.md"
         assert ws.narration_path == tmp_path / "ploop_s1_narration.md"
-        assert ws.candidates_path == tmp_path / "ploop_s1_candidates.md"
+        assert ws.memory_path == tmp_path / "s1_memory"
+        assert ws.candidates_path == tmp_path / "s1_memory" / "candidates.md"
 
     def test_from_env(self, tmp_path, monkeypatch):
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
         assert Workspace.from_env("s1") == Workspace(data_dir=tmp_path, session_id="s1")
 
     def test_temp_channels_live_outside_the_protected_claude_dir(self):
-        """The advisor's, narrator's, and main agent's Write targets must be
-        unprotected (not under ~/.claude), else an auto-mode Write is
-        classifier-gated and can be silently blocked."""
+        """The advisor's and narrator's Write targets must be unprotected (not
+        under ~/.claude), else an auto-mode Write is classifier-gated and can
+        be silently blocked."""
         ws = Workspace(data_dir=Path("/home/u/.claude/plugins/data"), session_id="s1")
-        for path in (
-            str(ws.advice_path),
-            str(ws.narration_path),
-            str(ws.candidates_path),
-        ):
+        for path in (str(ws.advice_path), str(ws.narration_path)):
             assert ".claude" not in path
             assert "s1" in path
 
-    def test_clear_round_state_keeps_anchor_and_log(self, tmp_path, monkeypatch):
+    def test_clear_round_state_keeps_anchor_log_and_memory(self, tmp_path, monkeypatch):
+        """Launch's reset empties the queue and nothing else of the memory —
+        what the agent keeps there is its own."""
         monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
         ws = Workspace(data_dir=tmp_path, session_id="s1")
+        ws.adopt_memory()
+        kept = ws.memory_path / "plan.md"
         round_state = (
             ws.ledger_path,
             ws.round_path,
@@ -113,10 +114,11 @@ class TestWorkspace:
             ws.narration_path,
             ws.candidates_path,
         )
-        for path in (*round_state, ws.anchor_path, ws.active_path, ws.log_path):
+        for path in (*round_state, ws.anchor_path, ws.active_path, ws.log_path, kept):
             path.touch()
         ws.clear_round_state()
         assert not any(path.exists() for path in round_state)
+        assert kept.exists()
         assert ws.anchor_path.exists()
         assert ws.active_path.exists()
         assert ws.log_path.exists()
