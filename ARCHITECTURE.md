@@ -121,6 +121,12 @@ hook 주입 message 조립).
   분석만으로는 결함과 구분할 수 없다. guardrail로 살릴 수 없다 — "behavior 보존" 제약은
   verdict 전부를 금지해 workflow의 목적 자체를 소멸시킨다. 경계 강화의 home은 mission+tx다.
   refine workflow의 입장 시험은 검증자 계약(접면 계약 절)이 소유한다.
+- **refine fan-out은 폭 4의 lane이다 (2026-12)** — 한 stage의 독립 agent(영역별 sweep·비판·반박·
+  계획 검수)만 동시에 돌고, tree를 고치는 Apply는 직렬이다. 직렬화(2026-07)의 두 전제가 소멸했다:
+  usage limit에 닿은 workflow agent는 실패 대신 기다렸다 이어가고, 폭은 runtime 상한(16) 아래에서
+  script가 lane 수로 묶는다. 폭이 4인 근거 — 5시간 한도가 남은 plan에서 폭은 총량이 아니라 소진
+  시점만 바꾸고, Apply가 직렬이라 그 이상은 run 전체를 그만큼 줄이지 못한다. 실측은
+  `docs/research/claude-usage-limits-2026.md`.
 - **소급 capability spec 전사 기각** — 기존 plugin behavior를 코드에서 spec으로 옮겨 적는
   것은 불변식 3이 막는 changelog 퇴화이자 결정 시점 provenance의 조작이다(verify는 change의
   delta를 읽지 main spec을 읽지 않는다). `openspec/specs/`는 첫 진짜 behavior delta의

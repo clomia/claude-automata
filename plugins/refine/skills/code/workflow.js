@@ -31,8 +31,9 @@ function header(agoraName) {
   ].filter((l) => l !== null).join('\n')
 }
 
-// agent의 null은 결과가 아니라 실패이고, 대개 session limit이다 — runtime은 그 앞에서 멈춰주지 않는다.
-// 창이 풀릴 때까지 같은 자리에서 기다렸다 다시 부른다. 끝내 안 되면 멈춰서 Agora를 재개 지점으로 남긴다.
+// agent의 null은 결과가 아니라 실패다. runtime은 usage limit에서 run당 두 번까지만 기다려 준다
+// (docs/research/claude-usage-limits-2026.md) — 그 뒤의 실패는 창이 풀릴 때까지 같은 자리에서 기다렸다
+// 다시 부른다. 끝내 안 되면 멈춰서 Agora를 재개 지점으로 남긴다.
 const RETRY_WAIT_MS = 1_800_000
 const RETRIES = 8
 let halted = null
@@ -54,18 +55,22 @@ const synod = async (agoraName, task, opts = {}) => {
 const outcome = (status, extra = {}) =>
   halted ? { status: 'interrupted', at: halted, agoraPath, ...extra } : { status, agoraPath, ...extra }
 
-// 동시 실행은 session limit을 조기 소진시킨다 — agent는 한 번에 하나씩.
+// 한 stage의 독립 agent는 lane 수만큼만 동시에 돈다 — 폭의 근거는 root ARCHITECTURE.md 결정 기록.
 // 하나가 죽어도 run은 계속된다.
-const series = async (tasks) => {
-  const out = []
-  for (const task of tasks) {
-    try {
-      out.push(await task())
-    } catch (e) {
-      log(`series[${out.length}] failed: ${e}`)
-      out.push(null)
-    }
-  }
+const WIDTH = 4
+const lanes = async (tasks) => {
+  const out = new Array(tasks.length).fill(null)
+  await parallel(
+    Array.from({ length: Math.min(WIDTH, tasks.length) }, (_, lane) => async () => {
+      for (let i = lane; i < tasks.length; i += WIDTH) {
+        try {
+          out[i] = await tasks[i]()
+        } catch (e) {
+          log(`lanes[${i}] failed: ${e}`)
+        }
+      }
+    }),
+  )
   return out
 }
 
@@ -228,7 +233,7 @@ async function identifyRegion(r) {
   // 반환은 Agora 누계다 — 재개 run의 신규 0은 비어있음이 아니다
   return Math.max(fresh, total)
 }
-const counts = (await series(regions.map((r) => () => identifyRegion(r)))).filter((n) => n !== null)
+const counts = (await lanes(regions.map((r) => () => identifyRegion(r)))).filter((n) => n !== null)
 const totalAntipatterns = counts.reduce((a, b) => a + b, 0)
 if (totalAntipatterns === 0) return outcome('no-antipatterns')
 log(`${totalAntipatterns} antipatterns across ${regions.length} regions`)
@@ -247,7 +252,7 @@ const critics =
     : [{ dir: 'skeptic', role: '독립 비판자', targets: names }]
 
 // 3.1 비판: 대상 영역의 antipattern을 검토, 비평은 자기 Agora에 기록
-await series(
+await lanes(
   critics.map((c) => () =>
     synod(
       c.dir,
@@ -261,7 +266,7 @@ await series(
 )
 
 // 3.2 반박: 자기 antipattern에 달린 비평을 찾아 수용/반박
-await series(
+await lanes(
   regions.map((r) => () =>
     synod(
       r.dir,
@@ -321,7 +326,7 @@ const LENSES = [
   { key: 'value', charge: '계획이 실제로 유효한 개선안인지 득실을 계산하라.' },
   { key: 'side-effects', charge: '계획이 고려하지 못한 side-effect를 탐색하라.' },
 ]
-await series(
+await lanes(
   plans.flatMap((p) =>
     LENSES.map((l) => () =>
       synod(
