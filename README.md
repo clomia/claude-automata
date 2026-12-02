@@ -67,6 +67,7 @@ Six rounds later the advisor ends the turn. [Watch a full round on the site.](ht
 - `/ploop:off` pauses the loop. `/ploop:on` resumes or restores it, even after an accidental ESC, an API error, or a session limit (interrupt with ESC first if a turn is running). Nothing else stops the loop.
 - `/ploop:docent` reports the loop's progress. Run it in a **separate session, same directory**: questions go to the docent, and the loop session stays untouched.
 - `/ploop:prepare-compact` goes before a manual `/compact`: the agent brings the loop memory up to date. Ahead of an automatic compaction the loop is told the same on its own.
+- `/ploop:rebalance` is the mid-course review of a long loop: the agent reviews the path so far, the path ahead and its strategy from the records, and amends the anchor itself where the direction has moved.
 
 </details>
 

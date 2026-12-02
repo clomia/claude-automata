@@ -67,6 +67,7 @@ advisor › Not yet. The mobile layout was never measured. …resuming.
 - `/ploop:off`는 루프 일시정지. `/ploop:on`은 루프 재개(복원)로, 실수로 누른 ESC·API error·session limit로 멈춘 loop도 깨웁니다 (turn이 돌고 있으면 ESC로 끊은 뒤). 그 밖의 어떤 것도 loop를 멈추지 않습니다.
 - `/ploop:docent`는 루프의 진행 상황을 보고합니다. **동일한 디렉토리의 별도 session**에서 실행하세요: 질문은 docent에게 하고, loop session은 건드리지 않습니다.
 - `/ploop:prepare-compact`는 직접 `/compact` 하기 전에 실행합니다: agent가 loop memory를 최신화합니다. 자동 compaction 앞에서는 loop가 같은 지시를 스스로 받습니다.
+- `/ploop:rebalance`는 긴 loop의 중간 점검입니다: agent가 지나온 길·나아갈 길·전략을 기록에서 검토하고, 방향이 달라졌으면 anchor 자체를 개정합니다.
 
 </details>
 

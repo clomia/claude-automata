@@ -37,7 +37,7 @@ if ! command -v uv >/dev/null 2>&1 ||
         launch | off-command | on-command)
             printf '%s' '{"decision":"block","reason":"uv cannot run the plugin — the loop state did not change."}'
             ;;
-        prepare-command)
+        prepare-command | rebalance-command)
             printf '%s' '{"decision":"block","reason":"uv cannot run the plugin — nothing was delivered."}'
             ;;
     esac

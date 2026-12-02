@@ -30,6 +30,7 @@ from src.main import (
     PLAN_MODE_DENIAL,
     PREPARE_MARGIN_TOKENS,
     QUESTION_DENIAL,
+    amend_anchor,
     compact_brief,
     compact_note,
     guard,
@@ -41,6 +42,7 @@ from src.main import (
     pre_tool_use,
     prepare_command,
     reanchor,
+    rebalance_command,
     stop,
     subagent_stop,
     write_audit_entry,
@@ -1222,6 +1224,185 @@ class TestCompactionPreparation:
             )
             assert done.returncode == 0
         assert reached.read_text().splitlines() == ["run", "run"]
+
+
+# ── rebalance ──
+
+
+class TestRebalance:
+    """Decision 29: a person calls a rebalance; within it, and only within it,
+    the main agent may amend the anchor — never the kind of loop it declares."""
+
+    CALL = {"session_id": "s1", "command_name": "ploop:rebalance"}
+    STOP = {"session_id": "s1", "transcript_path": "/t.jsonl"}
+
+    def amend(self, tmp_path, monkeypatch, capsys, text):
+        draft = tmp_path / "draft.md"
+        draft.write_text(text)
+        argv = ["amend-anchor", "--data-dir", str(tmp_path), "--session", "s1"]
+        monkeypatch.setattr("sys.argv", [*argv, str(draft)])
+        try:
+            amend_anchor()
+            code = 0
+        except SystemExit as exit_:
+            code = exit_.code or 0
+        captured = capsys.readouterr()
+        return code, captured.out, captured.err
+
+    def test_a_rebalance_opens_on_a_loop_that_is_still_running(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The brief carries the records that exist, the one way to amend the
+        anchor and the user's focus.  A paused loop is answered too; a session
+        with no loop, and an anchor the advisor concluded, are not."""
+        monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+        _, out, _ = run_hook(rebalance_command, monkeypatch, capsys, **self.CALL)
+        assert json.loads(out)["decision"] == "block"
+
+        arrange_anchor(tmp_path, monkeypatch, WORK)
+        ws = Workspace.from_env("s1")
+        ws.active_path.unlink()
+        _, out, _ = run_hook(
+            rebalance_command, monkeypatch, capsys, **self.CALL, command_args="the plan"
+        )
+        brief = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        for record in (ws.anchor_path, ws.log_path, ws.memory_path):
+            assert str(record) in brief
+        assert str(ws.advice_history_path) not in brief
+        assert f'amend-anchor --data-dir "{tmp_path}" --session "s1" <file>' in brief
+        assert "The user's focus: the plan" in brief
+        assert ws.amend_token_path.exists() and ws.memory_path.is_dir()
+
+        ws.amend_token_path.unlink()
+        save_ledger(ws.ledger_path, {"phase": CONVERGED})
+        _, out, _ = run_hook(rebalance_command, monkeypatch, capsys, **self.CALL)
+        assert json.loads(out)["decision"] == "block"
+        assert not ws.amend_token_path.exists()
+
+    def test_the_anchor_is_amended_once_and_only_within_the_rebalance(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Outside a rebalance the entry refuses and writes nothing.  Within
+        one it rewrites the anchor, records the amendment in the loop log, and
+        is spent."""
+        arrange_anchor(tmp_path, monkeypatch, WORK)
+        ws = Workspace.from_env("s1")
+        refused = self.amend(tmp_path, monkeypatch, capsys, "build the better thing")
+        assert refused[0] == 1 and "/ploop:rebalance" in refused[2]
+        assert ws.anchor_path.read_text() == "build the thing"
+
+        run_hook(rebalance_command, monkeypatch, capsys, **self.CALL)
+        done = self.amend(tmp_path, monkeypatch, capsys, "\nbuild the better thing\n")
+        assert done[0] == 0
+        assert ws.anchor_path.read_text() == "build the better thing"
+        log = ws.log_path.read_text()
+        assert "[[ Anchor amended - " in log and "build the better thing" in log
+        assert ws.amended_path.exists() and not ws.amend_token_path.exists()
+        assert self.amend(tmp_path, monkeypatch, capsys, "once more")[0] == 1
+        assert ws.anchor_path.read_text() == "build the better thing"
+
+    @pytest.mark.parametrize(
+        ("anchor", "draft", "accepted"),
+        [
+            ("build the thing", "", False),
+            ("build the thing", OWN_END_ANCHOR, False),
+            ("build the thing", "---\nend: later\n---\n\nbuild it", False),
+            (OWN_END_ANCHOR, "run the thing", False),
+            (OWN_END_ANCHOR, "---\ndeadline: x\nend: own\n---\n\nrun it", True),
+        ],
+    )
+    def test_an_amendment_keeps_the_loops_kind(
+        self, tmp_path, monkeypatch, capsys, anchor, draft, accepted
+    ):
+        """The text may change, the frontmatter's other keys with it — not how
+        the loop ends.  A refusal leaves the anchor and the rebalance as they
+        were, so the agent can amend again."""
+        arrange_anchor(tmp_path, monkeypatch, WORK, anchor=anchor)
+        ws = Workspace.from_env("s1")
+        run_hook(rebalance_command, monkeypatch, capsys, **self.CALL)
+        code, _, err = self.amend(tmp_path, monkeypatch, capsys, draft)
+        assert (code == 0) is accepted and bool(err) is not accepted
+        assert (ws.anchor_path.read_text() == anchor) is not accepted
+        assert ws.amend_token_path.exists() is not accepted
+
+    def test_the_rebalance_ends_with_its_turn(self, tmp_path, monkeypatch, capsys):
+        """A stop that only waits on background work keeps the rebalance open;
+        the stop that ends the turn closes it — in an armed loop and a paused
+        one."""
+        arrange_anchor(tmp_path, monkeypatch, WORK)
+        ws = Workspace.from_env("s1")
+        run_hook(rebalance_command, monkeypatch, capsys, **self.CALL)
+        waiting = [{"type": "subagent", "status": "running"}]
+        held = run_hook(
+            stop, monkeypatch, capsys, **self.STOP, background_tasks=waiting
+        )
+        assert held[0] == 0 and ws.amend_token_path.exists()
+        assert run_hook(stop, monkeypatch, capsys, **self.STOP)[0] == 2
+        assert not ws.amend_token_path.exists()
+
+        ws.active_path.unlink()
+        run_hook(rebalance_command, monkeypatch, capsys, **self.CALL)
+        assert run_hook(stop, monkeypatch, capsys, **self.STOP)[0] == 0
+        assert not ws.amend_token_path.exists()
+
+    @pytest.mark.parametrize("anchor", ["build the thing", OWN_END_ANCHOR])
+    def test_an_amended_anchor_is_the_one_every_stop_and_compaction_names(
+        self, tmp_path, monkeypatch, capsys, anchor
+    ):
+        """The launch command's text comes back with the skill body after every
+        compaction: the stop calls the anchor amended, and the re-anchoring
+        delivers the amended text as the launch text's replacement.  A fresh
+        launch starts unamended."""
+        arrange_anchor(tmp_path, monkeypatch, WORK, anchor=anchor)
+        ws = Workspace.from_env("s1")
+        _, _, plain = run_hook(stop, monkeypatch, capsys, **self.STOP)
+        assert "Re-read your anchor and" in plain
+
+        run_hook(rebalance_command, monkeypatch, capsys, **self.CALL)
+        amended = anchor.replace("thing", "better thing")
+        assert self.amend(tmp_path, monkeypatch, capsys, amended)[0] == 0
+        _, _, handback = run_hook(stop, monkeypatch, capsys, **self.STOP)
+        assert "Re-read your amended anchor and" in handback
+        _, out, _ = run_hook(reanchor, monkeypatch, capsys, session_id="s1")
+        notice = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+        assert "replaces the launch command's" in notice and amended in notice
+
+        ws.clear_round_state()
+        assert not ws.amended_path.exists()
+
+    def test_the_command_and_the_entry_are_wired(self, tmp_path):
+        """Only a person opens a rebalance, and the call the brief names runs:
+        the runner carries the entry's arguments, exit code and output."""
+        root = Path(__file__).resolve().parent.parent
+        hooks = json.loads((root / "hooks/hooks.json").read_text())["hooks"]
+        (group,) = [
+            g
+            for g in hooks["UserPromptExpansion"]
+            if g["matcher"] == "^ploop:rebalance$"
+        ]
+        assert [hook["args"] for hook in group["hooks"]] == [["rebalance-command"]]
+        skill = (root / "skills/rebalance/SKILL.md").read_text()
+        assert "disable-model-invocation: true" in skill
+
+        (tmp_path / "s1_anchor.md").write_text("build the thing")
+        (tmp_path / "s1_loop.log").write_text("")
+        (tmp_path / "s1_amend_token").touch()
+        draft = tmp_path / "draft.md"
+        draft.write_text("build the better thing")
+        entry = ["amend-anchor", "--data-dir", str(tmp_path), "--session", "s1"]
+        done = subprocess.run(
+            [str(root / "bin/ploop-hook"), *entry, str(draft)],
+            capture_output=True,
+            text=True,
+        )
+        assert (done.returncode, done.stdout) == (0, "The anchor is amended.\n")
+        assert (tmp_path / "s1_anchor.md").read_text() == "build the better thing"
+        again = subprocess.run(
+            [str(root / "bin/ploop-hook"), *entry, str(draft)],
+            capture_output=True,
+            text=True,
+        )
+        assert again.returncode == 1 and "/ploop:rebalance" in again.stderr
 
 
 # ── pre_tool_use gating ──
