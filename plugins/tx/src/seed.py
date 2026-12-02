@@ -238,6 +238,26 @@ def protection_report() -> str:
     return "branch protection: upgraded (required checks added)"
 
 
+def gate_report() -> str | None:
+    """The one mis-wiring of the CI gate (references/ci-gate.md) worth a line:
+    a workflow that gates on the `tx-light` label — so it skips drafts — yet
+    never runs when a draft is marked ready.  Its gated jobs would never run,
+    and a stack would land unchecked.  A repository that did not adopt the gate
+    gets no line: it saves nothing, and loses nothing."""
+    broken = [
+        path.name
+        for path in sorted(Path(".github/workflows").glob("*.y*ml"))
+        if "tx-light" in (text := path.read_text(errors="replace"))
+        and "ready_for_review" not in text
+    ]
+    if not broken:
+        return None
+    return (
+        f"ci gate: {', '.join(broken)} gates on tx-light but does not run on"
+        " ready_for_review — its gated jobs would never run"
+    )
+
+
 def repo_root() -> Path:
     out = git("rev-parse", "--show-toplevel")
     if out is None:
@@ -251,6 +271,8 @@ def main() -> None:
     seed_scaffold()
     seed_workflow()
     print(protection_report())
+    if report := gate_report():
+        print(report)
 
 
 if __name__ == "__main__":

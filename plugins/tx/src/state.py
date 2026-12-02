@@ -20,8 +20,10 @@ from src.repo import (
     fetch_base,
     git,
     has_origin,
+    is_parked,
     is_tx_branch,
     origin_head_remedy,
+    parked_branches,
     rebase_cmd,
     rebase_in_progress_branch,
     set_origin_head,
@@ -57,13 +59,25 @@ def build_messages(branch: str, base: str, paused: bool) -> list[str]:
             ]
         return []  # plain detached is an investigation state — tx prescriptions do not apply
     if branch == base:
-        return [
+        messages = [
             f"[branch-state-warn] You are on '{branch}' (protected). Open a transaction first: /tx:open"
         ]
+        if parked := parked_branches():
+            messages.append(
+                f"[branch-state-warn] Parked, not landed: {', '.join(parked)}. Switch to"
+                " the top one to open the next transaction on it, or to land the stack"
+                " (/tx:close)."
+            )
+        return messages
 
     messages: list[str] = []
 
-    if is_tx_branch(branch):
+    if is_parked(branch):
+        messages.append(
+            f"[branch-state-warn] '{branch}' is parked. Open the next transaction on top"
+            " (/tx:open), or land the stack (/tx:close)."
+        )
+    elif is_tx_branch(branch):
         opened_at = tx_open_time(branch)
         if opened_at:
             age = datetime.now(UTC) - opened_at.astimezone(UTC)

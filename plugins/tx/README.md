@@ -43,7 +43,7 @@ stay silent.
   pinned inside tx. Nothing to install or configure: no global package, no
   `openspec init` by hand, no upstream prompts. `/tx:open` seeds a repository
   that lacks the scaffold.
-- **GitHub CLI (`gh`)** — `/tx:close` opens the PR and watches CI. The token
+- **GitHub CLI (`gh`)** — `/tx:close` opens the PR, links stacks, and merges. The token
   needs the `workflow` scope: the seed commits a CI workflow file (and
   re-commits it when it drifts from the plugin's copy), and pushing it is
   rejected without that scope.
@@ -60,11 +60,12 @@ claude plugin update tx@claude-automata
 ```
 /tx:open  [change description]   # cut a tx-* branch off base, seed, route the change
 ...plan & implement...           # tx:plan → tx:apply → verify stage (all tx-owned)
-/tx:close                        # archive, docs gate, squash-merge, settle every trace
+/tx:close                        # archive, docs gate, then land (squash-merge, settle every trace) or park
 ```
 
 - **`/tx:open`** — from the base branch with a clean tree, cuts `tx-<slug>` off
-  the latest `origin/<base>`, seeds the repo when needed (OpenSpec scaffold +
+  the latest `origin/<base>` (or, on a parked transaction, on top of it), seeds
+  the repo when needed (OpenSpec scaffold +
   CI workflow + a best-effort server-side branch-protection attempt), then
   routes the change: `tx:plan` for anything structural, or skipping OpenSpec
   for trivial or docs-only changes.
@@ -88,11 +89,38 @@ claude plugin update tx@claude-automata
 - **`/tx:close`** — re-verifies when needed, archives the change through
   `tx:archive` (incomplete tasks block the close), rebases onto the latest
   `origin/<base>`, runs the docs-surface
-  gate with a post-rebase conflict scan, opens the PR, waits for CI,
-  squash-merges, and settles every trace: what the transaction brought into
-  existence has landed in base or ceased to exist — anything of uncertain
-  origin or holding unmerged changes is surfaced, never deleted. Idempotent
-  throughout.
+  gate with a post-rebase conflict scan, then ends one of two ways. **Land**:
+  opens the PR, waits for CI, squash-merges, and settles every trace — what
+  the transaction brought into existence has landed in base or ceased to
+  exist, and anything of uncertain origin or holding unmerged changes is
+  surfaced, never deleted. **Park**: the PR stays a draft and the next
+  transaction opens on top of it (below). Idempotent throughout.
+
+## Landing a series once
+
+Related transactions do not have to pay for CI one by one. A closed
+transaction can **park** instead of landing: its pull request stays a draft,
+and the next `/tx:open` cuts on top of it. Parked transactions form a GitHub
+stack — one pull request per transaction, each based on the one below — and
+the close that lands lands them all: one request merges the stack, one squash
+commit per transaction, in order.
+
+- A transaction stays what it is: its own integrity boundary, its own pull
+  request, its own commit on the base. A parked transaction is closed — the
+  guards refuse further edits and commits on it; a fix is a transaction on top.
+- What a repository saves is decided by its workflows. A job that carries the
+  [CI gate](references/ci-gate.md) runs once per landing, on the top of the
+  stack, and not at all for a transaction closed with `--light` — the agent's
+  own judgment that the gated checks add nothing to that change's correctness,
+  recorded as the `tx-light` label.
+- Every pull request is opened as a draft and marked ready at landing, so the
+  gate judges it with its stack and labels in place.
+- Each squash commit carries its transaction's title. GitHub's default names
+  a one-commit pull request by that commit instead, so landing a stack sets
+  the repository's squash title to the pull request title (admin rights; a
+  lone transaction is named in the merge request itself).
+- `origin/<base>` moving under a stack is one rebase away: the sync remedy the
+  guards print carries the parked branches along (`--update-refs`).
 
 ## The seed
 
@@ -119,6 +147,8 @@ they merge through the same gate:
   failure — and converges upward if visibility or plan ever changes.
   Server-side rules make bypasses auditable rather than impossible —
   an admin token can still remove the gate.
+- A one-line report when a workflow carries the [CI gate](references/ci-gate.md)
+  but does not run on `ready_for_review` — its gated jobs would never run.
 
 ## Guard hooks
 
@@ -127,9 +157,9 @@ no-op outside a git repository, without an `origin` remote, or when uv is missin
 
 | Hook | Event | What it does |
 | ---- | ----- | ------------ |
-| `branch-protect-block` | `PreToolUse(Edit\|Write\|NotebookEdit)` | Blocks edits to **tracked** files on the base branch — open a transaction first. Untracked, new, and gitignored targets are allowed. |
-| `base-commit-block` | `PreToolUse(Bash)` | Blocks `git commit` into this repository while on the base branch — the other half of the same invariant (new files, shell-side edits). Commits into other repositories (`git -C <path>`) pass. |
-| `branch-state-warn` | `SessionStart` (incl. after compaction) | Heals a missing `origin/HEAD` mirror, then surfaces branch state: on the protected branch, a transaction open > 24h, or `origin/<base>` ahead by unmerged PRs. |
+| `branch-protect-block` | `PreToolUse(Edit\|Write\|NotebookEdit)` | Blocks edits to **tracked** files on the base branch and on a parked transaction — open a transaction first. Untracked, new, and gitignored targets are allowed. |
+| `base-commit-block` | `PreToolUse(Bash)` | Blocks `git commit` into this repository while on the base branch or a parked transaction — the other half of the same invariant (new files, shell-side edits). Commits into other repositories (`git -C <path>`) pass. |
+| `branch-state-warn` | `SessionStart` (incl. after compaction) | Heals a missing `origin/HEAD` mirror, then surfaces branch state: on the protected branch, parked transactions awaiting their landing, a transaction open > 24h, or `origin/<base>` ahead by unmerged PRs. |
 | `git-sync` | `Stop` | On a `tx-*` branch, if `origin/<base>` has pulled ahead, blocks the stop and nudges a rebase — until the branch is synced. Defers while worktree-holding background work (a shell, subagent, or workflow) is in flight, so the rebase never rewrites files under it. Multi-session safe (flock, fetch throttle, announce dedupe). |
 
 ## Pause the sync nagging

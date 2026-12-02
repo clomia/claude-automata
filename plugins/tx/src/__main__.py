@@ -3,7 +3,18 @@ virtualenv is ever written into the ephemeral plugin cache."""
 
 import sys
 
-from . import commit_guard, open_tx, openspec, pause, protect, repo, seed, state, sync
+from . import (
+    commit_guard,
+    open_tx,
+    openspec,
+    pause,
+    protect,
+    repo,
+    seed,
+    stack,
+    state,
+    sync,
+)
 
 ENTRIES = {
     "base": repo.print_base,
@@ -13,8 +24,10 @@ ENTRIES = {
     "git-sync": sync.main,
     "git-sync-off": pause.off,
     "git-sync-on": pause.on,
+    "land": stack.land,
     "open-tx": open_tx.main,
     "openspec": openspec.main,
+    "park": stack.park,
     "seed": seed.main,
 }
 

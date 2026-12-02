@@ -10,10 +10,24 @@ def feed(monkeypatch, raw: str = "") -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(raw))
 
 
-def test_protected_branch_message_is_standalone():
+def test_protected_branch_message_is_standalone(gitrepo):
     messages = state.build_messages("main", "main", paused=False)
     assert len(messages) == 1
     assert "protected" in messages[0] and "/tx:open" in messages[0]
+
+
+def test_parked_transactions_are_surfaced(gitrepo):
+    """Parked is closed, not landed: the base names what awaits landing, and a
+    parked branch says what comes next."""
+    run(gitrepo, "checkout", "-q", "-b", "tx-parked")
+    run(gitrepo, "config", "branch.tx-parked.txparked", "true")
+    (on_parked,) = state.build_messages("tx-parked", "main", paused=False)
+    assert (
+        "parked" in on_parked and "/tx:open" in on_parked and "/tx:close" in on_parked
+    )
+    run(gitrepo, "checkout", "-q", "main")
+    _, awaiting = state.build_messages("main", "main", paused=False)
+    assert "tx-parked" in awaiting
 
 
 def test_clean_tx_branch_has_no_messages(gitrepo):

@@ -41,6 +41,37 @@ def is_tx_branch(branch: str) -> bool:
     return bool(TX_BRANCH_RE.match(branch))
 
 
+def branch_note(branch: str, key: str, directory: str | None = None) -> str | None:
+    """A fact tx keeps on a transaction branch — `branch.<name>.tx<key>` in the
+    git config, so it goes when the branch goes.  `parent` is the parked
+    transaction a branch was opened on, `remote` the branch its pull request
+    comes from, `parked` that it is closed and awaits its stack's landing."""
+    prefix = ("-C", directory) if directory else ()
+    return git(*prefix, "config", "--get", f"branch.{branch}.tx{key}")
+
+
+def note_branch(branch: str, key: str, value: str) -> bool:
+    return git("config", f"branch.{branch}.tx{key}", value) is not None
+
+
+def is_parked(branch: str, directory: str | None = None) -> bool:
+    """A parked transaction is closed: what comes next opens on top of it."""
+    return branch_note(branch, "parked", directory) == "true"
+
+
+def parked_branches() -> list[str]:
+    """Every parked transaction branch of this repository."""
+    out = git("config", "--get-regexp", r"^branch\..*\.txparked$", "true") or ""
+    return [
+        line.split()[0][len("branch.") : -len(".txparked")] for line in out.splitlines()
+    ]
+
+
+def parked_notice(branch: str) -> str:
+    """The one prescription every guard gives on a parked transaction."""
+    return f"'{branch}' is parked — open a transaction on top of it (/tx:open)."
+
+
 def has_origin() -> bool:
     """Whether an `origin` remote is configured — without one, tx does not apply."""
     return git("remote", "get-url", "origin") is not None
@@ -98,8 +129,9 @@ def print_base() -> None:
 
 
 def rebase_cmd(base: str) -> str:
-    """The one sync remedy every guard recommends."""
-    return f"git fetch origin {base} && git rebase origin/{base}"
+    """The one sync remedy every guard recommends.  `--update-refs` carries the
+    parked transactions under the branch along, so a stack moves as one."""
+    return f"git fetch origin {base} && git rebase --update-refs origin/{base}"
 
 
 def ahead_notice(ahead: int, base: str) -> str:

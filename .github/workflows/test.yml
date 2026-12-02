@@ -1,12 +1,17 @@
 name: test
 
+# The tx CI gate (plugins/tx/references/ci-gate.md): both jobs run once per landing.
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
   test:
+    if: >-
+      ${{ !github.event.pull_request.draft
+          && !contains(github.event.pull_request.labels.*.name, 'tx-light')
+          && (github.event.pull_request.stack == null
+              || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -22,6 +27,11 @@ jobs:
       - run: uv run ruff check
 
   test-cli:
+    if: >-
+      ${{ !github.event.pull_request.draft
+          && !contains(github.event.pull_request.labels.*.name, 'tx-light')
+          && (github.event.pull_request.stack == null
+              || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

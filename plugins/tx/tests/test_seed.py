@@ -175,3 +175,19 @@ def test_protection_reduced_stays_while_conditions_unmet(monkeypatch):
     monkeypatch.setattr(seed, "workflow_on_base", lambda: False)
     assert "deferred" in seed.protection_report()
     assert "put" not in state
+
+
+def test_gate_report_names_only_the_wiring_that_never_runs(tmp_path, monkeypatch):
+    """A workflow that gates on the light label skips drafts; without the
+    ready_for_review event its gated jobs never run.  That one gets a line —
+    an ungated workflow and a rightly wired one do not."""
+    monkeypatch.chdir(tmp_path)
+    assert seed.gate_report() is None
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "plain.yml").write_text("on: pull_request\n")
+    wired = "types: [opened, synchronize, reopened, ready_for_review]\nif: tx-light\n"
+    (workflows / "wired.yml").write_text(wired)
+    assert seed.gate_report() is None
+    (workflows / "broken.yaml").write_text("on: pull_request\nif: tx-light\n")
+    assert "broken.yaml" in seed.gate_report() and "wired.yml" not in seed.gate_report()

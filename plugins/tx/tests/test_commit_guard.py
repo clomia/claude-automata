@@ -72,6 +72,15 @@ def test_allow_commit_on_tx_branch(gitrepo, monkeypatch):
     assert commit_guard.main() is None
 
 
+def test_block_commit_on_parked_transaction(gitrepo, monkeypatch, capsys):
+    run(gitrepo, "checkout", "-q", "-b", "tx-work")
+    run(gitrepo, "config", "branch.tx-work.txparked", "true")
+    feed(monkeypatch, gitrepo, "git commit -m msg")
+    with pytest.raises(SystemExit) as exc:
+        commit_guard.main()
+    assert exc.value.code == 2 and "parked" in capsys.readouterr().err
+
+
 def test_allow_non_commit_command(gitrepo, monkeypatch):
     feed(monkeypatch, gitrepo, "ls -la && git status")
     assert commit_guard.main() is None
