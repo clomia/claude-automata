@@ -113,7 +113,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["compact-brief"],
+            "args": ["post-tool-batch"],
             "timeout": 30
           }
         ]

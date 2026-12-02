@@ -139,8 +139,8 @@ main round N work ── stops
    |                                       END converged (its honest cause)
    |          provenance, no report     -> MALFUNCTION: anomalies++, RETRY notice
    |          no provenance (any file here is not the advisor's -> ignored):
-   |            line delta >  T -> WORKING stop: anomalies = 0 (normal)
-   |            line delta <= T -> BARE stop: anomalies++, DECLINE notice
+   |            tool batch since the arm -> WORKING stop: anomalies = 0 (normal)
+   |            none                     -> BARE stop: anomalies++, DECLINE notice
    |        anomalies >= 2 -> END with honest cause (resumable via /ploop:on)
    |        cut slice [round_start..end] -> round.jsonl, round++, re-arm token
    |        exit 2 + stderr: standing directive
@@ -161,7 +161,7 @@ main round N+1:
 종료다(`phase`→`converged` + `active` 정리) — 완수 인증과 deadline 경과의 기한 종결은 별도
 token이라 종료 사유가 위장되지 않는다(결정 20). advisor가 돌고도 파일이 없으면 **오작동**이다 — 정상
 advisor는 완수조차 token Write로 표현하므로 안 쓴 것은 판정이 아니다(RETRY notice로 재소집).
-directive가 응답되지 않은 **bare 정지**(token 잔존 + tool 활동 없는 transcript — main의 침묵 또는
+directive가 응답되지 않은 **bare 정지**(token 잔존 + tool 활동 없는 round — main의 침묵 또는
 사용자가 끊은 turn)는 **권한 분할**을 고지하며 재주입한다: 완수 인증권은 advisor에게 있고, **이
 notice가 침묵 비상구를 공개하는 유일한 지점이다** — 한 번 무시된 뒤의 두 번째 침묵은 정보를 가진
 신호여야 하기 때문이며, 평시 directive는 감사만을 보이는 출구로 유지해 과신 main의 우회를 광고하지
@@ -217,6 +217,7 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `{session}_advisor_stopped` | hook | verdict provenance 제2 소스 — advisor 종료 관측 (SubagentStop touch · arm/`/ploop:on` clear) |
 | `{session}_amend_token` | hook (UserPromptExpansion `ploop:rebalance`) | 열린 rebalance — anchor를 개정할 권한. 개정이 쓰거나 turn을 끝내는 정지가 거둔다(결정 29) |
 | `{session}_amended` | `amend-anchor` | anchor가 launch 이후 개정됐다는 marker — 재정박과 자기감사의 문구가 따른다. launch가 지움(결정 29) |
+| `{session}_tool_batch` | hook (PostToolBatch) | main의 마지막 tool batch 시각(mtime) — 정지가 audit token의 mtime과 견줘 working과 bare를 가른다(결정 24) |
 | `{session}_thresholds.json` | hook (SessionStart `compact`) | model별로 이 session에서 window가 일으킨 마지막 compaction이 가져간 context 크기 — 다음 compaction이 올 자리(결정 28) |
 | `{session}_compacting_{agent}` | hook (PreCompact) | window가 그 agent(`main` 또는 subagent id)를 compact하는 중이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
 | `{session}_briefed_{agent}` | hook (PostToolBatch) | 그 agent가 이번 cycle의 정비 지시를 받았다는 marker — 그 agent의 compaction과 launch가 지움(결정 28) |
@@ -295,7 +296,7 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·`own` 아닌 `end:`·prerequisite(결정 18) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
 | **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
-| **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop의 agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
+| **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop에서: main의 batch면 tool-batch marker를 찍고(결정 24), agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
 | **PreToolUse** | `Agent` | main이 Agent 호출 | `advisor` 호출이면 1회용 token 검사 → 허용(소비 + `advisor_running` set) 또는 `exit 2` deny(round당 audit 1회 rate limit) · 제 끝을 선언한 anchor의 armed loop면 advisor·narrator 모두 `exit 2` deny(결정 26) |
 | **PreToolUse** | `EnterPlanMode` | plan mode 진입 시도 | **guard**(결정 25): 무인 session이면 진입 전 deny — 비무인 session은 무음 |
 | **PermissionRequest** | (전체) | harness가 사람에게 물으려 할 때 | **guard**: 무인 session이면 tool별 사유로 deny(질문·plan 승인 포함) — 비무인 session은 무음 |
@@ -516,7 +517,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     활발히 round를 도는 loop는 heartbeat를 듣지 않고, `/ploop:off`·수렴은 즉시 전 timer를 무장 해제한다.
     **왜 이 형태인가**: 잠드는 *이유*를 몰라도 된다 — 파일 대기·불투명 script·멈춘 subagent를 균일하게 3h로
     상한한다(0.50의 문자열 classifier는 결정 불가 판정·allowlist 쳇바퀴·양 소비처 공유 맹점으로 철회 —
-    코드 단속은 agent 책임의 침범이었다. archive `2026-07-30-ploop-heartbeat` 참조). session cron(7일 만료로
+    코드 단속은 agent 책임의 침범이었다. archive `2026-07-30-ploop-heartbeat` 참조). session cron(30일 만료로 — 2.1.330 —
     장기 mission에서 wake source가 소리 없이 소멸)·plugin monitor(experimental + Monitor 불가 host에서 무음
     skip)도 같은 이유로 기각. timer는 OS process라 compaction과 무관하고, payload는 fire마다 새로 생성된다.
     timeout 11100s는 2.1.220 번들 정적 분석(command hook timeout 무clamp)과 live canary(idle session이
@@ -571,16 +572,19 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     advisor는 아무도 spawn하지 않는다 — loop 기계의 nesting 의존이 소멸하고(§왜 subagent인가) advisor
     toolset에서 `Agent`를 disallow해 봉인한다. 비용은 stop당 sonnet 1회 — 폐지된 stop당 opus-max
     구독보다 한 자릿수 작다.
-24. **bare 정지는 transcript line delta로 판정한다.** failsafe의 과녁은 침묵(tool 활동 없는 무응답
-    정지)이지 소규모 작업이 아니다. 정지 간 line 증가가 threshold(T=15) 이하이고 transcript가 읽혔을
-    때만 bare다 — round_start_line을 ledger가 이미 소유하므로 신규 의존이 0이고, 결정 4의 금지선
-    (message 형식 parsing)이 아니라 slicer와 같은 "line 단위 append-only" 구조 의존이다. T는 실측이다
-    (2026-08, 2.1.233·thinking on: text-only turn 1–9 line, 최소 tool turn 23 line — 두 대역 사이):
-    `docs/research/stop-turn-line-footprint-2026.md`, 표류 시 재측정(audit-harness-deps). 오판은
-    양방향 무해다 — 작업→bare는 DECLINE nudge 1회(다음 working 정지에 reset), bare→작업은 failsafe
-    1 round 지연, 판독 불가 transcript는 working으로(인내 방향). **수용**: narrator relay만 하고 멈추는
-    정지는 tool turn이라 working으로 읽힌다 — 1-tool 작업 round와 line 수로 구분 불능이며, 건강한
-    소규모 round의 오판 종료가 정체 zombie의 지연 검출보다 큰 해악이라 이쪽을 택했다.
+24. **bare 정지는 tool batch의 부재로 판정한다.** failsafe의 과녁은 침묵(tool 활동 없는 무응답 정지)이지
+    소규모 작업이 아니다. directive의 첫 줄이 tool 호출(narrator relay)이므로 tool을 한 번도 부르지 않은
+    round는 directive가 답해지지 않은 round다 — harness가 stop-block cap에 쓰는 것과 같은 선이다("resets
+    each time Claude calls a tool", 공식 hooks 문서). PostToolBatch hook이 main의 tool batch마다 marker를
+    찍고, 정지가 그 mtime을 audit token(arm마다 다시 쓰이고, 소집이 없던 정지에는 남아 있다)의 mtime과
+    견준다: marker가 token보다 이르면 bare다. marker가 아예 없으면 — hook이 이 loop에서 한 번도 fire하지
+    않았다 — 판정하지 않는다: 건강한 loop의 오판 종료가 정체 zombie의 지연 검출보다 큰 해악이고, hook이
+    죽은 harness에서 모든 round가 bare로 읽히면 loop는 두 round 만에 끝난다. 같은 mtime도 working으로
+    읽는다(file timestamp는 coarse clock이다). **종전 판정은 죽었다**: transcript의 line 증가(T=15)는
+    2.1.300부터 request 기록 row가 섞이면서 두 대역을 가르지 못한다 — bare turn이 5–73 line(p50 10), tool
+    turn이 7 line부터다(실측 2026-12, 2.1.334: `docs/research/bare-stop-signal-2026.md`). 작은 working
+    round가 bare로 읽혀 두 번이면 loop가 잘못 끝났다. **수용**: narrator relay만 하고 멈추는 정지는 tool
+    batch가 있으므로 working으로 읽힌다 — 종전과 같다.
 25. **무인 guard — 사람을 기다리는 dialog는 없다.** loop를 launch한 session은 그 뒤 끝까지 무인이다 —
     `anchor.md` 존재가 그 사실이다(launch만 쓰고 아무도 지우지 않는다; 두 번째 marker는 같은 사실의 중복).
     armed 구간이 아니라 session인 이유: `/ploop:off` 뒤의 turn도 사람 없이 돈다(운영 도구가 off 뒤 정리
@@ -725,8 +729,9 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    무한히 **일하는** 생산적 무한 loop만 이 cap도 못 막으므로(작업이 reset) 그땐 deadline과 `/ploop:off`가 수단이다.
 2. **transcript 형식 가정.** hook은 transcript를 parsing하지 않는다(결정 4). 유일한 의존은
    **transcript가 line 단위 append-only라 line 번호가 안정적**이라는 것 하나다(compaction도 append) —
-   형식 field가 아니라 파일 구조이고, slice cut과 bare 판정(결정 24)이 같은 구조 하나를 딛는다.
-   어긋나면 slice는 "넓게"로, bare 판정은 T 재측정으로 degrade한다.
+   형식 field가 아니라 파일 구조이고, slice cut이 그것을 딛는다. harness의 request 기록 row(2.1.300 —
+   system prompt·tool·parameter의 사본, transcript byte의 4분의 1)는 line의 첫머리로 걸러낸다: 여전히 line
+   cut이다. 어긋나면 slice는 "넓게"로 degrade한다.
 3. **main의 지시 순응도 — risk로 취급.** main이 directive의 narrator relay를 빼먹거나(무서사 round로
    degrade) 완수 없이 소집을 영영 미룰 수 있다(생산적 무한 loop — risk 1과 동일 상한: deadline·off).
    bare 무응답 1회는 권한 고지 + 비상구 공개로 재유도되고 2연속이면 failsafe가 무결하게 닫는다(결정 14).
@@ -827,7 +832,7 @@ ploop/
 ├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact·rebalance) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop
 ├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 잔다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
 ├── src/                              # hook 구현 (runtime 의존성 없음)
-│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·compact_brief·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor)
+│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·post_tool_batch·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor)
 │   ├── docent.py                     # docent resolver — session 열거·기록 경로 해석 (read-only, `docent` console script)
 │   ├── state.py                      # Workspace(session 파일 경로의 단일 창구) + 5field ledger(advice_history·round_start_line·anomalies·phase·round) + phase 상수 · preserve-by-default load/저장
 │   └── prompt.py                     # anchor frontmatter(deadline·end) + audit-history format + standing directive 조립(narrator·advisor verbatim 호출·deadline 양방 배달) + loop 종류의 notice·hold

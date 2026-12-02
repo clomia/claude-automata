@@ -22,7 +22,6 @@ from pathlib import Path
 import pytest
 
 from src.main import (
-    BARE_STOP_LINE_THRESHOLD,
     COMPLETION_TOKEN,
     EXPIRY_TOKEN,
     HEARTBEAT_NOTICE,
@@ -31,7 +30,6 @@ from src.main import (
     PREPARE_MARGIN_TOKENS,
     QUESTION_DENIAL,
     amend_anchor,
-    compact_brief,
     compact_note,
     guard,
     heartbeat_arm,
@@ -39,6 +37,7 @@ from src.main import (
     launch,
     off_command,
     on_command,
+    post_tool_batch,
     pre_tool_use,
     prepare_command,
     reanchor,
@@ -59,18 +58,16 @@ from src.state import (
     save_ledger,
 )
 
-# A bare round transcript: the injected directive boundary plus one short
-# text-only reply — under the bare-stop line threshold, no tool work.
+# A bare round: the directive and one text-only reply — the main agent ran no
+# tool batch since the directive armed.
 BARE_WORK = [
     {"role": "user", "content": "round directive"},
     {"role": "assistant", "content": "done, I believe"},
 ]
 
-# A working round transcript: enough lines past round_start to clear the
-# bare-stop threshold — the shape a round of real tool activity leaves.
+# A working round: the main agent ran tool batches since the directive armed.
 WORK = [{"role": "user", "content": "round directive"}] + [
-    {"role": "assistant", "content": f"tool call {i}"}
-    for i in range(BARE_STOP_LINE_THRESHOLD + 5)
+    {"role": "assistant", "content": f"tool call {i}"} for i in range(20)
 ]
 
 # An anchor that declares its own end — "build the thing" under the key alone.
@@ -137,6 +134,12 @@ def arrange_anchor(
     routed under tmp_path via gettempdir.
     """
     monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    # The tool-batch marker as the hook leaves it: stamped after the arm in a
+    # working round, before it in a bare one.
+    marker = tmp_path / f"{session_id}_tool_batch"
+    marker.touch()
+    stamp = time.time() + (3600 if main_messages is WORK else -3600)
+    os.utime(marker, (stamp, stamp))
     (tmp_path / f"{session_id}_active").touch()
     (tmp_path / f"{session_id}_anchor.md").write_text(anchor)
     (tmp_path / f"{session_id}_loop.log").write_text(f"[[ ANCHOR ]]\n\n{anchor}\n\n")
@@ -262,6 +265,40 @@ class TestStop:
         assert "certify completion belongs to the advisor" in err
         assert "loop will end" in err and "/ploop:on" in err  # disclosed here
         assert "EXACTLY as written" in err  # the directive follows the notice
+
+    def test_a_bare_stop_is_a_round_without_a_tool_batch(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """What tells a working round from a bare one is whether the main agent
+        ran a tool batch since the directive armed — not how much the transcript
+        grew, which no longer separates the two.  The hook stamps the main
+        agent's batches alone, and a loop it never stamped is not judged."""
+        arrange_anchor(tmp_path, monkeypatch, WORK, ledger={"phase": ADVISING})
+        ws = Workspace.from_env("s1")
+        token, marker = tmp_path / "s1_advisor_token", ws.tool_batch_path
+        event = {"session_id": "s1", "transcript_path": str(tmp_path / "s1.jsonl")}
+
+        def anomalies():
+            save_ledger(ws.ledger_path, {"phase": ADVISING})
+            token.write_text("")
+            run_hook(stop, monkeypatch, capsys, **event)
+            return load_ledger(ws.ledger_path)["anomalies"]
+
+        marker.unlink()
+        assert anomalies() == 0  # never stamped: not judged
+        worker = {**event, "agent_id": "a1", "agent_type": "general-purpose"}
+        run_hook(post_tool_batch, monkeypatch, capsys, **worker)
+        assert not marker.exists()
+        run_hook(post_tool_batch, monkeypatch, capsys, **event)
+        earlier = time.time() - 60
+        os.utime(marker, (earlier, earlier))  # the batch of the round before
+        assert anomalies() == 1  # a long transcript, and no batch since the arm
+        token.write_text("")
+        later = time.time() + 60
+        os.utime(marker, (later, later))  # a batch after the arm
+        save_ledger(ws.ledger_path, {"phase": ADVISING})
+        run_hook(stop, monkeypatch, capsys, **event)
+        assert load_ledger(ws.ledger_path)["anomalies"] == 0
 
     def test_second_bare_stop_ends_without_a_verdict(
         self, tmp_path, monkeypatch, capsys
@@ -1041,7 +1078,7 @@ class TestCompactionPreparation:
         ws, transcript, main = self.arm(tmp_path, monkeypatch)
 
         def briefed():
-            _, out, _ = run_hook(compact_brief, monkeypatch, capsys, **main)
+            _, out, _ = run_hook(post_tool_batch, monkeypatch, capsys, **main)
             return bool(out) and str(ws.memory_path) in brief_of(out)
 
         answered(transcript, WINDOW)
@@ -1071,11 +1108,11 @@ class TestCompactionPreparation:
         agent's next tool batch carries the brief."""
         ws, transcript, main = self.arm(tmp_path, monkeypatch)
         answered(transcript, 920_000)
-        assert run_hook(compact_brief, monkeypatch, capsys, **main) == (0, "", "")
+        assert run_hook(post_tool_batch, monkeypatch, capsys, **main) == (0, "", "")
         run_hook(compact_note, monkeypatch, capsys, **main, trigger="auto")
-        _, out, _ = run_hook(compact_brief, monkeypatch, capsys, **main)
+        _, out, _ = run_hook(post_tool_batch, monkeypatch, capsys, **main)
         assert str(ws.memory_path) in brief_of(out)
-        assert run_hook(compact_brief, monkeypatch, capsys, **main) == (0, "", "")
+        assert run_hook(post_tool_batch, monkeypatch, capsys, **main) == (0, "", "")
 
     def test_only_the_windows_compaction_moves_the_mark(
         self, tmp_path, monkeypatch, capsys
@@ -1097,7 +1134,7 @@ class TestCompactionPreparation:
         assert manual[0] == 0 and str(ws.memory_path) in manual[1]
 
         assert not ws.thresholds_path.exists()
-        assert run_hook(compact_brief, monkeypatch, capsys, **main) == (0, "", "")
+        assert run_hook(post_tool_batch, monkeypatch, capsys, **main) == (0, "", "")
 
     def test_a_subagent_is_measured_on_its_own_transcript(
         self, tmp_path, monkeypatch, capsys
@@ -1115,11 +1152,11 @@ class TestCompactionPreparation:
         assert str(ws.memory_path) in note[1] and after == (0, "", "")
 
         answered(own, WINDOW - PREPARE_MARGIN_TOKENS)
-        assert run_hook(compact_brief, monkeypatch, capsys, **main) == (0, "", "")
-        _, out, _ = run_hook(compact_brief, monkeypatch, capsys, **worker)
+        assert run_hook(post_tool_batch, monkeypatch, capsys, **main) == (0, "", "")
+        _, out, _ = run_hook(post_tool_batch, monkeypatch, capsys, **worker)
         assert str(ws.memory_path) in brief_of(out)
         run_hook(subagent_stop, monkeypatch, capsys, **worker)
-        assert run_hook(compact_brief, monkeypatch, capsys, **worker) == (0, "", "")
+        assert run_hook(post_tool_batch, monkeypatch, capsys, **worker) == (0, "", "")
 
     def test_only_a_working_agent_of_an_armed_loop_is_noted_or_briefed(
         self, tmp_path, monkeypatch, capsys
@@ -1136,11 +1173,11 @@ class TestCompactionPreparation:
             for agent_type in ("ploop:advisor", "ploop:narrator", "advisor", "narrator")
         ]
         for event in silenced:
-            for entry in (compact_note, compact_brief):
+            for entry in (compact_note, post_tool_batch):
                 silent = run_hook(entry, monkeypatch, capsys, **event, trigger="auto")
                 assert silent == (0, "", "")
         ws.active_path.unlink()
-        for entry in (compact_note, compact_brief):
+        for entry in (compact_note, post_tool_batch):
             silent = run_hook(entry, monkeypatch, capsys, **main, trigger="auto")
             assert silent == (0, "", "")
 
@@ -1153,7 +1190,11 @@ class TestCompactionPreparation:
         compact(monkeypatch, capsys, transcript, main)
 
         def silent(event):
-            return run_hook(compact_brief, monkeypatch, capsys, **event) == (0, "", "")
+            return run_hook(post_tool_batch, monkeypatch, capsys, **event) == (
+                0,
+                "",
+                "",
+            )
 
         answered(transcript, WINDOW, model="claude-haiku-5-5")
         assert silent(main)
@@ -1205,7 +1246,7 @@ class TestCompactionPreparation:
         assert "matcher" not in group
         assert [hook["args"] for hook in group["hooks"]] == [["compact-note"]]
         (batch,) = hooks["PostToolBatch"]
-        assert [hook["args"] for hook in batch["hooks"]] == [["compact-brief"]]
+        assert [hook["args"] for hook in batch["hooks"]] == [["post-tool-batch"]]
 
         reached = tmp_path / "reached"
         uv = tmp_path / "bin" / "uv"
@@ -1218,7 +1259,7 @@ class TestCompactionPreparation:
             "PATH": f"{uv.parent}{os.pathsep}{os.environ['PATH']}",
             "CLAUDE_PLUGIN_DATA": str(tmp_path),
         }
-        for entry in ("compact-note", "compact-brief"):
+        for entry in ("compact-note", "post-tool-batch"):
             done = subprocess.run(
                 [str(root / "bin/ploop-hook"), entry], input="{}", env=env, text=True
             )
@@ -2380,6 +2421,21 @@ class TestWriteRoundSlice:
         out = tmp_path / "round.jsonl"
         write_round_slice(lines, round_start=3, out_path=out)
         assert out.read_text() == "line 3\nline 4\nline 5\n"
+
+    def test_slice_leaves_out_the_harness_request_records(self, tmp_path):
+        """The harness writes each request's system prompt, tools and parameters
+        between the conversation's rows; the narrator reads the round without
+        them."""
+        lines = [
+            '{"parentUuid":"a","type":"assistant"}\n',
+            '{"type":"api-request-shape","system":"..."}\n',
+            '{"type":"api-request","n":1}\n',
+            '{"type":"data-flow-records"}\n',
+            '{"parentUuid":"b","type":"user"}\n',
+        ]
+        out = tmp_path / "round.jsonl"
+        write_round_slice(lines, round_start=1, out_path=out)
+        assert out.read_text() == lines[0] + lines[3] + lines[4]
 
     def test_round_zero_slice_is_the_whole_transcript(self, tmp_path):
         lines = ["a\n", "b\n"]

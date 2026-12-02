@@ -113,7 +113,11 @@ hook 주입 message 조립).
 - **Claude Code 하위 호환 비목표 (auto-update 전제)** — 배포는 출시 시점의 최신 Claude Code만
   대상으로 하고, 사용자의 Claude Code는 auto-update된다고 전제한다. plugin은 harness 버전을
   탐지·분기하지 않는다 — 버전 guard는 존재하지 않는 사용자를 위한 복잡도다. (settings/env
-  상태의 assertion — ploop 결정 18 — 은 버전이 아니라 구성의 문제라 이 배제 밖이다.)
+  상태의 assertion — ploop 결정 18 — 은 버전이 아니라 구성의 문제라 이 배제 밖이다.) 전제는
+  manifest가 싣는다: 네 plugin의 `engines`가 같은 Claude Code 범위 — 검증이 이뤄진 버전 이상 — 를
+  말하고, harness는 범위 밖의 client에 그 release를 설치·load하지 않는다(맞는 마지막 release에 머문다).
+  같은 release에 생긴 `network.hosts`는 싣지 않는다: 강제도 소비자도 없는 선언이고, plugin이 부르는 도구(uv·gh·
+  npx)가 닿는 host를 plugin이 보증할 수 없다.
 - **refine:integrity 삭제 (2026-08 실측)** — hazard 탐색-흡수 workflow는 표현이 아니라
   behavior를 변경하며 발산한다: 발견-극대화 구조(loop-until-dry sweep · critic의 hazard
   보완 · 수정마다 코드+test 순증)가 run 단위로도 재귀하고, undefined behavior의 상당수는

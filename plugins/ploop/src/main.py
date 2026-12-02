@@ -86,15 +86,11 @@ EXPIRY_TOKEN = "DEADLINE_EXPIRED_ENDING_THE_TURN"
 # only in the decline notice — never in the standing directive.
 MAX_ANOMALIES = 2
 
-# A stop whose round added at most this many transcript lines did no tool work —
-# a bare stop (the silence the failsafe exists for).  Measured on this machine
-# (2.1.233, thinking on, 2026-08): text-only turns append 1-9 lines, the
-# smallest tool-using turn appended 23 — the threshold sits between the bands
-# with margin both ways.  Misjudging is mild in both directions: work read as
-# bare costs one decline notice (the streak resets on the next working stop),
-# bare read as work delays the failsafe by one round.  An observed dependency
-# (audit-harness-deps): re-measure if transcript line granularity shifts.
-BARE_STOP_LINE_THRESHOLD = 15
+# The harness's own records of each request — its system prompt, tools and
+# parameters (2.1.300) — sit between the conversation's rows: a quarter of a
+# transcript's bytes, and nothing the main agent did (measured 2026-12).  The
+# round slice leaves them out by their line prefix: still a line cut.
+REQUEST_RECORD_PREFIX = '{"type":"api-request'
 
 # Prefixes for anomalous re-arms.  The retry notice tells the main agent the
 # advisor's empty run was a malfunction, not a verdict.  The decline notice
@@ -625,10 +621,37 @@ def write_round_slice(lines: list[str], round_start: int, out_path: Path) -> Non
 
     A pure line range, no message parsing: round_start is where the round began
     and the transcript end is this stop (the next directive has not been appended
-    yet), so the slice is exactly the round.  The narrator analyzes the whole
-    file — no offsets, no boundary-finding.
+    yet), so the slice is exactly the round — less the harness's request
+    records.  The narrator analyzes the whole file — no offsets, no
+    boundary-finding.
     """
-    out_path.write_text("".join(lines[round_start - 1 :]))
+    out_path.write_text(
+        "".join(
+            line
+            for line in lines[round_start - 1 :]
+            if not line.startswith(REQUEST_RECORD_PREFIX)
+        )
+    )
+
+
+def worked_since_arm(ws: Workspace) -> bool:
+    """True iff the main agent ran a tool batch since the directive last armed —
+    or it cannot be told.
+
+    A bare stop is a round with no tool call: the directive's first step is a
+    tool call, so none means it went unanswered — the same line the harness
+    draws for its stop-block cap, which resets "each time Claude calls a tool"
+    (hooks reference).  post_tool_batch stamps the marker at every tool batch
+    of the main agent; the audit token is rewritten at every arm and is still
+    there when no advisor was convened.  A loop whose marker was never made —
+    the hook never fired — is not judged: fail toward patience, never toward a
+    false end.  Transcript lines no longer tell the two apart (decision 24).
+    """
+    try:
+        batch = ws.tool_batch_path.stat().st_mtime
+        return batch >= ws.advisor_token_path.stat().st_mtime
+    except OSError:
+        return True
 
 
 def arm_round(
@@ -663,7 +686,7 @@ def arm_round(
     ws.advice_path.unlink(missing_ok=True)
     ws.narration_path.unlink(missing_ok=True)
     ws.advisor_stopped_path.unlink(missing_ok=True)
-    ws.advisor_token_path.write_text("")
+    ws.advisor_token_path.touch()
     sys.stderr.write(notice + directive)
     sys.exit(2)
 
@@ -708,9 +731,9 @@ def stop() -> None:
     closure — ends the loop (phase -> converged).  The token state splits the
     rest three ways: consumed with no report is a
     malfunctioned advisor run (the protocol demands a Write even to certify),
-    retried behind the retry notice; unconsumed with real transcript growth is a
-    WORKING stop — the normal case, no anomaly, the directive simply stands
-    again; unconsumed with no growth is a bare stop — an unanswered directive —
+    retried behind the retry notice; unconsumed with a tool batch since the arm
+    is a WORKING stop — the normal case, no anomaly, the directive simply stands
+    again; unconsumed with none is a bare stop — an unanswered directive —
     re-armed once behind the authority notice (which discloses the silent exit),
     with a second consecutive anomaly of any kind ending the loop as the
     emergency stop.  Arming injects the standing directive via exit 2.
@@ -823,12 +846,10 @@ def stop() -> None:
                 )
             notice = RETRY_NOTICE
         else:
-            # No audit this round.  Real transcript growth = a working stop —
-            # the normal case; no growth = a bare stop, the unanswered
-            # directive the failsafe exists for.  An unreadable transcript
-            # can't be judged and counts as working (fail toward patience).
-            delta = len(lines) - round_start + 1
-            if lines and delta <= BARE_STOP_LINE_THRESHOLD:
+            # No audit this round.  A tool batch since the arm = a working
+            # stop — the normal case; none = a bare stop, the unanswered
+            # directive the failsafe exists for (worked_since_arm).
+            if not worked_since_arm(ws):
                 anomalies += 1
                 if anomalies >= MAX_ANOMALIES:
                     end_loop(
@@ -1019,7 +1040,7 @@ def compact_note() -> None:
     comes when it does (measured 2026-12, 2.1.334).  The stdout is the
     harness's channel into the summary: whatever no brief reached is asked to
     survive there.  The mark says the window is compacting this agent:
-    compact_brief briefs it if it was not briefed yet, and close_cycle reads
+    post_tool_batch briefs it if it was not briefed yet, and close_cycle reads
     where the window compacted it.  Outside an armed loop, and in the loop's
     own agents, the hook is silent.
     """
@@ -1038,9 +1059,13 @@ def compact_note() -> None:
     sys.stdout.write(format_summary_note(ws.memory_path))
 
 
-def compact_brief() -> None:
-    """PostToolBatch hook: brief an agent of an armed loop whose compaction is
-    near — once between two of its compactions.
+def post_tool_batch() -> None:
+    """PostToolBatch hook: note that the main agent worked, and brief an agent
+    of an armed loop whose compaction is near — once between two of its
+    compactions.
+
+    The main agent's tool batch stamps the marker the next stop reads to tell a
+    working round from a bare one (worked_since_arm).
 
     Every tool batch of the main agent and of each subagent ends here, ahead of
     the agent's next request, so the brief rides additionalContext into the
@@ -1054,7 +1079,14 @@ def compact_brief() -> None:
     """
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
-    if not ws.active_path.exists() or loop_agent(event):
+    if not ws.active_path.exists():
+        sys.exit(0)
+    if not event.get("agent_id"):
+        try:
+            ws.tool_batch_path.touch()
+        except OSError:
+            pass
+    if loop_agent(event):
         sys.exit(0)
     agent = agent_key(event)
     if ws.briefed_path(agent).exists():
