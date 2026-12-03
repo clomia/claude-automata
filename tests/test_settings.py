@@ -14,7 +14,6 @@ def test_fresh_merge_carries_all_prerequisites():
     assert out["alwaysThinkingEnabled"] is True
     assert out["autoMemoryEnabled"] is False
     assert out["autoCompactEnabled"] is True
-    assert out["idleCompaction"] is False
     assert out["model"] == "opus[1m]"
     assert "permissions" not in out  # init writes no permission mode
     assert out["env"]["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] == "5"
@@ -23,6 +22,13 @@ def test_fresh_merge_carries_all_prerequisites():
     }
     for plugin in REPO_MANIFEST["plugins"]:
         assert out["enabledPlugins"][f"{plugin['name']}@claude-automata"] is True
+
+
+def test_idle_compaction_is_the_operators():
+    """init neither writes the key nor moves a value that is there."""
+    assert "idleCompaction" not in settings.merged({})
+    for chosen in (True, False):
+        assert settings.merged({"idleCompaction": chosen})["idleCompaction"] is chosen
 
 
 def test_existing_settings_survive():

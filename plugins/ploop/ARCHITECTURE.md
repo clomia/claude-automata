@@ -481,19 +481,19 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     docent에는 보이되, 산출의 판정은 여전히 gate가 소유한다(신뢰 model 불변).
 18. **launch prerequisite assertion 레이어 — init provision + READ-only 검사.** ploop은 비자명한 Claude
     Code 설정에 mechanism이 걸려 있고 Claude Code 변경이 그 default를 뒤집어 환경을 silent하게 바꿀 수
-    있다(nested subagent default 표류 5→1→3 — §왜 subagent인가). arm하는 두 문(`/ploop:launch`·`/ploop:on`)이 다섯 요구를
+    있다(nested subagent default 표류 5→1→3 — §왜 subagent인가). arm하는 두 문(`/ploop:launch`·`/ploop:on`)이 네 요구를
     검사해 미충족을 모아 block하고 각 fix를 한 알람으로 안내한다: ① nested subagent depth pin
     `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH >= 5`(orchestration 환경 계약 — loop 기계는 depth 1로 닫힌다),
-    ② `autoCompactEnabled`, ③ `idleCompaction: false`(owner 결정 2026-12-02 — 배경 작업을 기다리는 agent는
-    idle이고, idle compaction은 window와 무관한 자리에서 예고 없이 그 context를 가져간다: 결정 28의 지시는
-    일하는 agent에게만 닿는다. cache가 만료된 뒤 context 전체를 다시 읽는 비용이 그 값이다. project
-    설정이라 그 directory에서 뜨는 session 전부 — main과 그 worker들 — 에 미친다),
-    ④ `alwaysThinkingEnabled`, ⑤ permission mode `bypassPermissions`(무인 전제 — owner 결정 2026-09-28;
-    결정 25). bypass만이다 — auto는 classifier 연속 3·누적 20 차단 뒤 prompting으로
+    ② `autoCompactEnabled`, ③ `alwaysThinkingEnabled`, ④ permission mode `bypassPermissions`(무인 전제 —
+    owner 결정 2026-09-28; 결정 25). bypass만이다 — auto는 classifier 연속 3·누적 20 차단 뒤 prompting으로
     돌아가 guard가 모든 행동을 deny하는 불능 session이 된다. mode는 hook 입력의 `permission_mode`(effective)로
     읽는다 — harness는 project·local settings의 `bypassPermissions`를 무시하므로 선언 read는 거짓 통과다.
     mode의 provision은 init이 아니라 운영자다(`claude --permission-mode bypassPermissions` 또는 user
-    settings). (autoMemory·model은 강제 안 함 — owner 결정.) **provision↔enforcement 분리**: settings
+    settings). (autoMemory·model은 강제 안 함 — owner 결정.) **idle compaction도 요구가 아니다**(0.61.0이
+    `idleCompaction: false`를 요구했다가 owner 결정 2026-12-03으로 거뒀다): compaction 기계(결정 28)는 원인을
+    가리지 않고 성립한다 — idle compaction에도 요약 지시와 재정박이 걸리고 기준 학습은 그것을 걸러낸다.
+    잃는 것은 그 cycle의 사전 정비 하나이고, 끄면 대신 cache 만료 뒤 context 전체를 다시 읽는다 — 어느
+    쪽이든 운영자의 설정이다. **provision↔enforcement 분리**: settings
     쓰기는 `claude-automata init`의 본업(PREREQUISITES + env `"5"`)이라 거기서 심어 커밋된
     `.claude/settings.json`으로 기여 machine 전체에 전파하고, ploop은 **읽기만** 한다(결정 12 no-write 보존).
     **소스 = effective 우선**: nesting은 env라 `os.environ`(effective)으로 봐 settings.json만 고치고 재시작
@@ -771,8 +771,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
 - **정비 지시는 compaction을 기다리게 하지 못한다** — 지시와 compaction 사이는 6만 token의 폭이고,
   disk의 답이 한 request 뒤지는 만큼 한 tool batch 늦을 수 있다. 한 batch가 그 폭을 건너뛰거나, 그
   model의 첫 compaction인데 요약이 미리 계산되지 않으면 지시는 제때 닿지 않는다 — 닿더라도 요약 뒤에
-  남는다. 그 cycle은 요약 지시가 받는다(결정 28). 막아서 기다리게 하는 길은
-  session을 잃을 수 있어 닫았다.
+  남는다. idle compaction에는 닿지 않는다: 쉬는 agent에게는 tool batch가 없다. 그 cycle은 요약 지시가
+  받는다(결정 28). 막아서 기다리게 하는 길은 session을 잃을 수 있어 닫았다.
 - **orchestrator 정체성의 재주입은 launch 본문 re-inject 1겹이다** — anchor의 3겹 정박과 비대칭.
   compaction 후 정체성 표류는 관측 항목이다.
 - **background가 상시 점유되면 advisor가 소집되지 않는다**(결정 16의 뒷면) — 위임 파도가 영원히

@@ -26,11 +26,10 @@ When every line below holds, claude-automata is installed.
   and re-run init.
 - The repository's `.claude/settings.json` carries the environment this
   autonomy needs: `model` is `"opus[1m]"`, `alwaysThinkingEnabled` `true`,
-  `autoCompactEnabled` `true`, `idleCompaction` `false`,
-  `autoMemoryEnabled` `false`, and the `clomia/claude-automata` marketplace
-  is registered with its plugins enabled. It sets no permission mode:
-  Claude Code takes `bypassPermissions` only from the command line or user
-  settings, never from a repository's.
+  `autoCompactEnabled` `true`, `autoMemoryEnabled` `false`, and the
+  `clomia/claude-automata` marketplace is registered with its plugins
+  enabled. It sets no permission mode: Claude Code takes `bypassPermissions`
+  only from the command line or user settings, never from a repository's.
   The autonomous runs (ploop loops, refine workflows) are unattended — they
   start only in a session the operator opened in that mode
   (`claude --permission-mode bypassPermissions`), and from then on deny by
