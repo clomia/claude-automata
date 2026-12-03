@@ -305,6 +305,7 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | **Notification** | 멈춤 5종 | 사람을 기다리는 대기 | **guard**: 무인 session이면 loop.log에 `[[ Stall ]]` 기록 |
 | **Stop** | (전체) | main이 종료 시도 | 열린 rebalance를 닫는다(background를 기다리는 정지는 제외 — 결정 29) → active gate → **background gate**(`background_tasks`: subagent·workflow·running shell 조용히 대기, monitor·비running·그 외 통과) → `end: own`이면 hold로 `exit 2`(결정 26) → **in-flight guard** → narration append → 판정(보고/token/오작동/working/bare) → `exit 2`+stderr(standing directive, 종료 시엔 종료 notice+log recap) 또는 `exit 0`(허용) |
 | **Stop** | (전체, `asyncRewake`) | main이 종료 시도 | **heartbeat**(결정 19): armed loop면 arm이 nonce를 기록·handoff하고 wrapper sh 자신이 3h를 잔다 — fire 시 nonce 최신·armed면 `exit 2`로 잠든 session을 깨워 background audit 지시, 아니면 무음 자멸. 비활성 session은 즉시 exit 0 |
+| **StopFailure** | (전체, `asyncRewake`) | API 오류로 끝난 turn | **heartbeat**: 같은 arm — Stop이 오지 않는 끝에도 timer가 남는다(결정 19) |
 | **SubagentStop** | (전체) | subagent 종료 | `advisor` 종료면 `advisor_running` clear (in-flight 추적) |
 
 plugin agent는 `ploop:<agent>`로 scoped 등록돼 Agent 호출의 subagent_type이 그 이름을 쓴다. hook은
@@ -405,7 +406,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     header)으로 새로 시작해 한 anchor가 log 하나를 소유한다.
 12. **plugin 영역만, `settings.json` 불간섭.** 활성화는 `/ploop:launch` handoff이고 anchor 없이는 아무것도
     fire하지 않는다. 프로젝트 CLAUDE.md·rules는 main과 advisor가 상속하고 narrator는 받지 않는다(agent
-    frontmatter `omitClaudeMd` — 2.1.271; 그 전에는 차단이 all-or-nothing이었다). narrator는 받은 경로의 round를
+    frontmatter `omitClaudeMd` — 2.1.271; 그 전에는 차단이 all-or-nothing이었다. 실측 2026-12, 2.1.335: plugin이
+    실은 agent에서도 듣는다 — field 없는 agent는 project CLAUDE.md의 표식을 읽었고 field 있는 agent는 읽지 못했다). narrator는 받은 경로의 round를
     읽어 서술할 뿐이라 필요한 전부가 호출에 있고, advisor에게 그 repository의 규칙은 "끝났다"가 뜻하는 것의 일부다.
 13. **advisor in-flight guard(cascade 차단).** advisor는 background에서 돌고(결정 10) main의 정지는 그
     사이에도 온다 — 그때 directive를 그대로 재주입하면 advisor가 매 정지 **증식**한다.
@@ -437,10 +439,10 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     in-band 종결은 결정 14 합의 경로로 advisor에 닿음). ESC 감지도 두지 않는다 — ESC는 turn만 끊고
     armed loop는 다음 정지에서 재개되며 공식 일시정지는 ESC 후 `/ploop:off`다. 2.1.335부터는 `Interrupt` hook
     event가 있다: 사람·다른 session·system 가운데 누가 끊었는지를 싣고, 끊긴 turn에는 Stop이 오지
-    않는다(실측 2026-12 — 사람의 ESC가 `Interrupt:user`). 아직 쓰지 않는다: 쓸 자리는 결정 14의 판정
-    하나 — 사람이 끊은 turn 뒤의 정지를 main의 침묵으로 세지 않는 것 — 이고, 그 판정은 지금도 주체를
-    가리지 않게 설계되어 있다. 이 정책으로 UserPromptSubmit
-    hook이 통째로 사라졌다.
+    않는다(실측 2026-12 — 사람의 ESC가 `Interrupt:user`). 쓰지 않는다: 이 event가 표시하는 것은 끊긴 turn
+    하나인데, 결정 14가 침묵으로 세는 것은 그 뒤 사람이 친 turn의 tool 없는 정지다 — 타이핑된 turn을 개입으로
+    치지 않는다는 바로 위의 결정이 그 셈을 이미 정했고, event는 그 판정에 보탤 사실이 없다. 이 정책으로
+    UserPromptSubmit hook이 통째로 사라졌다.
 16. **directive는 foreground·background가 모두 빈 정지에만 주입 — `background_tasks` gating.** round의
     판정과 다음 지침은 main이 위임 파도를 회수한 뒤라야 유효하다. foreground가 비었다는 것은 Stop이 fire한 것 그 자체이고, background는
     Stop 입력의 공식 배열 **`background_tasks`**(hooks reference의 Stop input — session cron은 따로
@@ -449,7 +451,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     적어도 하나가 실제로 완료할 때만**(그 전제조건이 깨져도 잠은 heartbeat가 3h로 상한한다 — 결정 19). gate는
     **완료가 session을 깨운다고 명세가 보장하는 타입**에만 걸고, 모두 **조용히 대기**한다(exit 0):
     `subagent`·`workflow`(완료 알림), `MCP task`(server가 맡은 job과 2분을 넘겨 background로 옮겨진 MCP
-    호출 — 결과가 task 알림으로 오고 idle한 Claude를 깨운다: mcp 문서), **running** `shell`(exit 시 재호출). heartbeat 이전에는 shell에만 집합당
+    호출 — 결과가 task 알림으로 오고 idle한 Claude를 깨운다: mcp 문서; 실측 2026-12, 2.1.335 — 정지 입력에
+    `type: "MCP task"`·`status: "running"`으로 실리고 완료가 session을 깨웠다), **running** `shell`(exit 시 재호출). heartbeat 이전에는 shell에만 집합당
     1회 "영원히 잠들 수 있다"는 교정 지시를 냈으나(`gated_shells` marker로 중복 방지), 잠이 3h로 상한된 뒤 그
     경고의 위협 주장은 거짓이 되고 교정 내용은 heartbeat audit이 실제 발생 시점에 나르므로 지시와 marker를
     철거했다(archive `2026-07-30-ploop-silent-shell-gate`) — stop 시점의 gate는 이제 할 말이 없다.
@@ -518,8 +521,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     2026-07: producer가 죽은 `until [ -s f ]; do sleep 60; done` — 32.8시간 손실)이 마지막으로 남으면 gate는
     wake 근거 0으로 exit 0을 반복하고, hook은 stop에만 돌므로 **정지 후에는 loop 자신의 어떤 코드도 구제할 수
     없다**. 사람 감독자가 이를 막는 방식은 단속이 아니라 관찰이다 — 몇 시간의 침묵을 보면 "뭐 하고 있나"를
-    묻는다. heartbeat가 그 trigger를 그대로 재현한다: **모든 armed-loop stop이 `asyncRewake` Stop hook으로 3h
-    timer를 남기고**(fresh nonce가 이전 timer 전부를 대체; 3h 잠은 wrapper sh 자신(~1MB)이 잔다 — `exec uv`는
+    묻는다. heartbeat가 그 trigger를 그대로 재현한다: **armed loop의 모든 turn 끝 — stop, 그리고 API 오류로
+    끝난 turn(StopFailure) — 이 `asyncRewake` hook으로 3h timer를 남기고**(fresh nonce가 이전 timer 전부를 대체; 3h 잠은 wrapper sh 자신(~1MB)이 잔다 — `exec uv`는
     python으로 exec하지 않고 ~26MB로 상주하므로(실측 2026-07) python은 arm(nonce 기록·handoff 출력)과 fire 두
     순간만 돌며, fire의 exit code·stderr는 wrapper의 것으로 전파돼 harness가 관측한다), fire 시점에
     nonce가 여전히 최신이고 loop가 armed면 — 즉 **3h 동안 stop이 없었으면** — exit 2로 잠든 session을 깨워
@@ -532,7 +535,14 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     장기 mission에서 wake source가 소리 없이 소멸)·plugin monitor(experimental + Monitor 불가 host에서 무음
     skip)도 같은 이유로 기각. timer는 OS process라 compaction과 무관하고, payload는 fire마다 새로 생성된다.
     timeout 11100s는 2.1.220 번들 정적 분석(command hook timeout 무clamp)과 live canary(idle session이
-    stderr payload로 깨어남 — `docs/research/asyncrewake-stop-hook-2026.md`)로 실측했다. wake가 어느 날
+    stderr payload로 깨어남 — `docs/research/asyncrewake-stop-hook-2026.md`)로 실측했다. **API 오류로 끝난
+    turn도 arm한다**(2026-12): 그런 turn에는 Stop이 오지 않아(StopFailure), Stop에만 걸린 timer는 마지막 하나가
+    울린 뒤 끊겼다 — 그 wake의 turn도 실패하면 아무것도 남지 않아, usage limit이나 장애 뒤의 loop는 사람이
+    돌아올 때까지 잤다(reset이 24시간 넘게 남은 limit에는 harness의 자동 재개도 시작되지 않는다). 같은 timer를
+    StopFailure에도 걸면 실패한 wake가 다음 timer를 남기고, API가 답하는 첫 wake에서 loop가 이어진다 — 원인을
+    가리지 않고 3h로 상한한다는 같은 원리다(실측 2026-12, 2.1.335: 닿지 않는 endpoint로 연 session에서
+    StopFailure의 `asyncRewake` hook이 exit 2로 session을 깨웠고, 그 turn의 실패가 다시 hook을 불렀다 — 문서는
+    이 event의 exit code를 버린다고 적지만 background wake는 그 밖이다). wake가 어느 날
     조용히 죽으면 pre-heartbeat 현상 유지로 퇴행할 뿐 새 피해는 없고, 하위 harness 우려는 root canon의
     auto-update 전제가 배제한다. advisor는 결코 arm하지 않아 결정 16의 소집 계약은 불변이다 — 유예의 길이
     자체는 결함이 아니며, heartbeat wake가 잦아지는 것이 아니라 잠이 유한해지는 것이다.
@@ -616,8 +626,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     mode를 빼며 elicitation을 취소한다: guard가 하는 일이지만 user·managed·`--settings`에서만 듣고 hook이
     켜짐을 볼 수 없다 — 운영자가 더하는 겹일 수는 있어도 guard를 대신하지 못한다). **usage limit의 자동
     재개에는 상한이 있다**(interactive-mode 문서): 사람의 prompt 없이 세 번까지이고, reset이 24시간 넘게
-    남은 limit(주간 한도)에는 대기 자체가 시작되지 않는다 — 그 뒤의 깨움은 heartbeat의 몫이다(결정 19; limit
-    아래에서 heartbeat의 wake가 무엇이 되는지는 실측하지 못했다). 비무인
+    남은 limit(주간 한도)에는 대기 자체가 시작되지 않는다 — 그 뒤의 깨움은 heartbeat의 몫이다(결정 19: 실패한
+    turn도 timer를 남긴다). 비무인
     session에서 guard는 marker 부재로 즉시 무음이라 사람의 dialog는 평소대로다.
 26. **anchor가 제 끝을 선언한다 — `end: own`의 loop는 붙들되 감사하지 않는다.** frontmatter `end: own`은
     `deadline:`처럼 anchor의 사실이다: 끝은 anchor 자신의 것이고(run의 끝은 운영 도구의 완료 command, purpose의
@@ -768,9 +778,9 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    failsafe(결정 14)가 cap보다 먼저(2회) 끝낸다 — cap은 backstop으로만 남는다. 제 끝을 선언한 anchor의
    loop(결정 26)에서는 cap이 침묵의 상한 그 자체다. advisor가 완수를 안 내고 main이
    무한히 **일하는** 생산적 무한 loop만 이 cap도 못 막으므로(작업이 reset) 그땐 deadline과 `/ploop:off`가 수단이다.
-   같은 cap이 heartbeat에도 닿는다: 곧바로 exit 2를 되풀이하는 `asyncRewake` hook의 wake는 연속 8회에서
-   멎는다(2.1.333). heartbeat의 wake는 3시간 간격이고 깨어난 main의 tool 사용이 counter를 되돌리지만, tool을
-   한 번도 쓰지 않는 main에게는 여덟 번이 끝이다(실측하지 못했다).
+   같은 env가 `asyncRewake`의 wake도 상한하지만(2.1.333) heartbeat에는 닿지 않는다: 세는 것은 2초 안에 끝난
+   hook의 wake뿐이고, 60초 넘게 돈 hook의 wake는 언제나 turn을 연다(2.1.335 번들의 판정 함수 — 세 시간을 자는
+   heartbeat는 셈 밖이다).
 2. **transcript 형식 가정.** hook은 transcript를 parsing하지 않는다(결정 4). 유일한 의존은
    **transcript가 line 단위 append-only라 line 번호가 안정적**이라는 것 하나다(compaction도 append) —
    형식 field가 아니라 파일 구조이고, slice cut이 그것을 딛는다. harness의 request 기록 row(2.1.300 —

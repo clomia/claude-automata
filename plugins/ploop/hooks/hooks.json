@@ -178,6 +178,20 @@
         ]
       }
     ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
+            "args": ["heartbeat"],
+            "asyncRewake": true,
+            "timeout": 11100,
+            "statusMessage": "ploop: heartbeat"
+          }
+        ]
+      }
+    ],
     "SubagentStop": [
       {
         "hooks": [

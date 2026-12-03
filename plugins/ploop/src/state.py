@@ -35,9 +35,10 @@ load_ledger always returns every key, so callers index directly and update by
 merge ({**ledger, "phase": ...}): an omitted key is preserved, never
 re-defaulted — a resumable anomaly end can't clobber round_start_line.
 
-Most exceptional stalls (an ESC, an API error, a session limit) fire no hook at
-all, so they touch no state — the loop just stays active, and /ploop:on re-arms
-it.
+An exceptional stall (an ESC, an API error, a usage limit) touches no state —
+the loop just stays active.  A turn the API failed still arms the heartbeat
+(StopFailure), so that stall ends by itself once the API answers; a turn a
+person cut waits for them, and /ploop:on re-arms either.
 """
 
 import json

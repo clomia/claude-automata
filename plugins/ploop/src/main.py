@@ -925,6 +925,10 @@ def pre_tool_use() -> None:
 def heartbeat_arm() -> None:
     """First phase of the heartbeat timer: arm the silence watch, or decline.
 
+    Every end of a turn arms it — a stop, and a turn the API failed
+    (StopFailure: an outage, a usage limit), which fires no Stop and would
+    otherwise leave the loop with no timer once the last one has fired.
+
     Runs briefly under the wrapper's heartbeat branch, which owns the 3h
     residency itself (sleeping python-under-uv would keep uv resident for the
     whole interval).  For an armed loop this records a fresh nonce —
@@ -944,11 +948,12 @@ def heartbeat_arm() -> None:
 def heartbeat_fire() -> None:
     """Second phase of the heartbeat timer: wake the session or stand down.
 
-    Runs HEARTBEAT_SECONDS after the stop that armed it.  Stands down (exit 0)
-    when the loop ended or paused (active marker gone) or a later stop wrote a
-    newer nonce — that stop's own timer owns the watch.  Otherwise the session
-    was silent for the whole interval: exit 2 delivers HEARTBEAT_NOTICE as the
-    wake (asyncRewake), and the audit turn's own stop arms the next timer.
+    Runs HEARTBEAT_SECONDS after the turn end that armed it.  Stands down
+    (exit 0) when the loop ended or paused (active marker gone) or a later turn
+    end wrote a newer nonce — its own timer owns the watch.  Otherwise the
+    session was silent for the whole interval: exit 2 delivers HEARTBEAT_NOTICE
+    as the wake (asyncRewake), and the woken turn's own end — a stop, or
+    another failure while the API still refuses — arms the next timer.
     """
     if len(sys.argv) < 3:
         sys.exit(0)
@@ -1342,10 +1347,10 @@ def on_command() -> None:
     on is the universal wake/resume button.  It re-arms the loop so the next stop
     presents the round directive (exit 2), and it resumes the loop from ANY
     stalled state — paused by /ploop:off, ended by an anomaly failsafe, or stuck
-    mid-round by an exception (an accidental ESC, an API error, a subscription
-    session limit; most of these fire no hook, so they leave the loop active and
-    touch no state) — so it is the one way to wake a long-running loop, even one
-    still marked active.  The sole exception is a FINISHED anchor (done): the
+    mid-round by an exception (an accidental ESC, an API error, a usage limit;
+    these leave the loop active and touch no state) — so it wakes a
+    long-running loop by hand, even one still marked active, ahead of the
+    heartbeat that would.  The sole exception is a FINISHED anchor (done): the
     advisor certified completion, a genuine end rather than a stall, so on
     refuses it and the user launches a fresh anchor.
 
