@@ -21,8 +21,9 @@ from pathlib import Path
 LOCAL_BIN = Path.home() / ".local" / "bin"
 SHARE = Path.home() / ".local" / "share" / "claude-automata"
 NODE_TOOLS = ("node", "npm", "npx")
-# The OpenSpec CLI tx pins (plugins/tx/src/openspec.py) runs on this Node or newer.
-NODE_FLOOR = (22, 20)
+# The newest LTS line: the kit is verified on the latest only.  The OpenSpec CLI
+# tx pins (plugins/tx/src/openspec.py) itself runs from 22.20.
+NODE_FLOOR = (26,)
 FLOOR = ".".join(map(str, NODE_FLOOR))
 
 
