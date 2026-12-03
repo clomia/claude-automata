@@ -1,3 +1,4 @@
+import copy
 import importlib.util
 import json
 import subprocess
@@ -45,10 +46,15 @@ def test_init_writes_settings_and_reports(
     assert cli.init() == 0
     assert (tmp_path / ".claude" / "settings.json").read_text() == before
 
-    # a converged init leaves, for this repository on this machine, the versions
-    # it converged at; where the catalog names none there is no fact to leave
-    record = {str(tmp_path.resolve()): {"tx": "1.0.0"}}
-    assert json.loads(convergence_record.read_text()) == record
+    # a converged init leaves the machine's record: the versions it converged at
+    # and what it writes, as data; where the catalog names no version there is
+    # no fact to leave
+    record = json.loads(convergence_record.read_text())
+    assert record["versions"] == {"tx": "1.0.0"}
+    assert [["model"], "opus[1m]"] in record["requires"]
+    assert record["refuses"] == [
+        [["permissions", "defaultMode"], ["bypassPermissions", "auto"]]
+    ]
     convergence_record.unlink()
     monkeypatch.setattr(cli.plugins, "published", lambda root: {})
     assert cli.init() == 0 and not convergence_record.exists()
@@ -120,10 +126,13 @@ def test_init_succeeds_when_plugins_deferred(
     assert not convergence_record.exists()  # nothing was installed to converge on
 
 
-def test_the_watch_reads_the_record_where_and_as_init_writes_it(tmp_path):
-    """Two components, one fact: init's record of a convergence and
-    version-up's reading of it — the same file, and the same key for one
-    repository, which a linked worktree shares with its main working tree."""
+def test_the_watch_judges_settings_exactly_as_init_would_write_them(
+    convergence_record,
+):
+    """Two components, one judgment.  The CLI records what it writes as data,
+    and version-up holds a checkout's settings against that record: for any
+    settings, the watch finds them satisfied exactly when init would leave
+    them as they are — and it reads the record from the file the CLI writes."""
     record = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"
     assert provision.SHARE / "converged.json" == record
     source = Path(__file__).parents[1] / "plugins/version-up/src/updater.py"
@@ -135,19 +144,41 @@ def test_the_watch_reads_the_record_where_and_as_init_writes_it(tmp_path):
     watch = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(watch)
 
-    main, linked = tmp_path / "main", tmp_path / "linked"
-    main.mkdir()
-    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
-    subprocess.run([*git, "init", "-q"], cwd=main, check=True)
-    subprocess.run(
-        [*git, "commit", "-q", "--allow-empty", "-m", "c"], cwd=main, check=True
-    )
-    subprocess.run(
-        [*git, "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True
-    )
-    for checkout in (main, linked):
-        assert str(cli.home(checkout)) == watch.repository(str(checkout))[1]
-    assert cli.home(linked) == main.resolve()
+    assert cli.record_convergence({"tx": "1.0.0"})
+    written = json.loads(convergence_record.read_text())
+    converged = settings.merged({"statusLine": {"type": "command"}})
+
+    def changed(**edits):
+        return {**copy.deepcopy(converged), **edits}
+
+    entry = converged["extraKnownMarketplaces"]["claude-automata"]
+    samples = [
+        {},
+        converged,
+        changed(model="claude-opus-5-5[1m]"),
+        changed(autoCompactWindow=400000),
+        changed(env={}),
+        changed(env={"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5", "HTTP_PROXY": "x"}),
+        changed(
+            enabledPlugins={**converged["enabledPlugins"], "tx@claude-automata": False}
+        ),
+        changed(
+            enabledPlugins={**converged["enabledPlugins"], "other@elsewhere": True}
+        ),
+        changed(
+            extraKnownMarketplaces={"claude-automata": {**entry, "autoUpdate": True}}
+        ),
+        changed(
+            extraKnownMarketplaces={"claude-automata": {"source": {"source": "git"}}}
+        ),
+        changed(permissions={"defaultMode": "bypassPermissions"}),
+        changed(permissions={"defaultMode": "plan", "allow": ["Bash(ls)"]}),
+        changed(alwaysThinkingEnabled=False, idleCompaction=True),
+    ]
+    for sample in samples:
+        satisfied = watch.satisfies(sample, written["requires"], written["refuses"])
+        assert satisfied == (settings.merged(sample) == sample), sample
+    assert not watch.satisfies(converged, "not a list", written["refuses"])
 
 
 def test_an_old_claude_code_holds_the_plugins_as_they_are(
@@ -176,12 +207,12 @@ def test_an_old_claude_code_holds_the_plugins_as_they_are(
     assert not convergence_record.exists()
 
 
-def test_update_converges_the_machine_and_touches_no_repository(
+def test_update_converges_the_machine_and_writes_no_repository(
     tmp_path, monkeypatch, capsys, convergence_record
 ):
-    """A session can sit in a repository that never adopted the plugins:
-    `update` brings the machine's plugins and tools up and neither writes
-    settings there nor records a convergence — and needs no repository at all."""
+    """`update` brings the machine's plugins and tools up and records what the
+    machine converged to — needing no repository at all, and saying nothing
+    of one where there is none."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.provision, "ensure_all", list)
     monkeypatch.setattr(cli.provision, "gh_auth_note", lambda: None)
@@ -193,58 +224,62 @@ def test_update_converges_the_machine_and_touches_no_repository(
         return provision.Outcome("plugins", "ok", "all current")
 
     monkeypatch.setattr(cli.plugins, "ensure_plugins", machine_only)
+    monkeypatch.setattr(cli.plugins, "published", lambda root: {"tx": "1.0.0"})
     assert cli.update() == 0
     assert reached == [(None, False)]
-    assert not (tmp_path / ".claude").exists() and not convergence_record.exists()
-    assert capsys.readouterr().out.splitlines()[0].startswith("claude-automata ")
+    assert not (tmp_path / ".claude").exists()
+    assert json.loads(convergence_record.read_text())["versions"] == {"tx": "1.0.0"}
+    out = capsys.readouterr().out
+    assert (
+        out.splitlines()[0].startswith("claude-automata ") and "repository" not in out
+    )
 
 
-def test_update_records_a_repository_that_is_converged_as_it_stands(
+def test_update_says_where_the_repository_stands_and_never_writes_it(
     tmp_path, monkeypatch, capsys, convergence_record
 ):
     """A machine nobody attends never runs init, and its checkout must stay as
-    it is.  The repository converged through its own pull request: where init
-    would change nothing, update records it — reading, never writing.  Settings
-    that adopted the plugins but differ are named as init's to converge; a
-    repository that never adopted them gets neither a record nor a line."""
+    it is.  update records the machine and reads the checkout: where init
+    would change nothing it says so; settings that adopted the plugins but
+    differ are named as init's to converge; a repository that never adopted
+    them gets no line.  The record is the machine's either way — and none is
+    written when the machine did not converge."""
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.provision, "ensure_all", list)
     monkeypatch.setattr(cli.provision, "gh_auth_note", lambda: None)
     monkeypatch.setattr(cli.provision, "path_note", lambda outcomes: None)
     reached = []
+    status = ["ok"]
 
     def plugin_step(root, install):
         reached.append((root.resolve(), install))
-        return provision.Outcome("plugins", reached_status[0], "…")
+        return provision.Outcome("plugins", status[0], "…")
 
-    reached_status = ["ok"]
     monkeypatch.setattr(cli.plugins, "ensure_plugins", plugin_step)
     monkeypatch.setattr(cli.plugins, "published", lambda root: {"tx": "1.0.0"})
     path = tmp_path / ".claude" / "settings.json"
 
     assert cli.update() == 0  # never adopted
     assert reached == [(tmp_path.resolve(), False)]  # answers for it, installs nothing
-    assert not convergence_record.exists() and not path.exists()
+    assert convergence_record.exists() and not path.exists()
     assert "repository" not in capsys.readouterr().out
 
     path.parent.mkdir()
     behind = {"enabledPlugins": {"tx@claude-automata": True}}
     path.write_text(json.dumps(behind))
     assert cli.update() == 0
-    assert not convergence_record.exists() and json.loads(path.read_text()) == behind
+    assert json.loads(path.read_text()) == behind
     assert "init converges it" in capsys.readouterr().out
 
     converged = json.dumps(settings.merged({"statusLine": {"type": "command"}}))
     path.write_text(converged)
     assert cli.update() == 0
     assert path.read_text() == converged
-    record = {str(tmp_path.resolve()): {"tx": "1.0.0"}}
-    assert json.loads(convergence_record.read_text()) == record
-    assert "recorded" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "repository ok converged as it stands — recorded" in out
 
-    # a machine that did not converge records nothing, whatever the settings say
     convergence_record.unlink()
-    reached_status[0] = "failed"
+    status[0] = "failed"
     assert cli.update() == 1 and not convergence_record.exists()
-    assert "recorded" not in capsys.readouterr().out
+    assert "repository" not in capsys.readouterr().out

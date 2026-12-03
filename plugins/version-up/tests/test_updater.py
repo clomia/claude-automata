@@ -201,34 +201,61 @@ class TestCheckForUpdate:
         assert json.loads(cache_file.read_text())["last_check_ts"] > 0
 
 
-def test_a_session_ahead_of_its_repositorys_record_is_unconverged(
-    tmp_path, monkeypatch
-):
-    """`init` records the plugin versions a repository converged at on this
-    machine.  A session running a newer one — or a plugin, or a repository,
-    the record does not hold — has yet to follow; a reinstall at the same
-    version changes nothing."""
+REQUIRES = [[["model"], "opus[1m]"], [["env", "DEPTH"], "5"]]
+REFUSES = [[["permissions", "defaultMode"], ["bypassPermissions", "auto"]]]
+CONVERGED_SETTINGS = {"model": "opus[1m]", "env": {"DEPTH": "5", "OTHER": "x"}}
+
+
+def record_of(versions: dict) -> str:
+    return json.dumps({"versions": versions, "requires": REQUIRES, "refuses": REFUSES})
+
+
+def test_a_session_is_held_against_what_its_machine_converged_to(tmp_path, monkeypatch):
+    """The CLI records what a machine converged to: the plugin versions, and
+    what init writes, as data.  A session running a newer plugin — or one the
+    record does not hold — has yet to follow, and so has a checkout whose
+    settings are not what the record names.  The record carries no path: any
+    checkout with those settings is converged, with nothing run in it."""
     record = tmp_path / "converged.json"
     monkeypatch.setattr(updater, "CONVERGED", record)
     versions = {"tx": "1.2.0", "ploop": "0.9.0"}
 
-    assert updater.unconverged(versions, "/work/here")  # never converged
-    record.write_text(json.dumps({"/work/here": {"tx": "1.1.0", "ploop": "0.9.0"}}))
-    assert updater.unconverged(versions, "/work/here")  # tx moved since
-    record.write_text(json.dumps({"/work/here": {"tx": "1.2.0", "ploop": "0.9.0"}}))
-    assert not updater.unconverged(versions, "/work/here")
-    assert not updater.unconverged({"tx": "1.1.0"}, "/work/here")  # older: outdated's
-    assert updater.unconverged({**versions, "refine": "0.1.0"}, "/work/here")
-    assert updater.unconverged(versions, "/work/elsewhere")
-    record.write_text(json.dumps({"/work/here": "2026-12-03T05:00:00+00:00"}))
-    assert updater.unconverged(versions, "/work/here")  # not a record of versions
-    assert not updater.unconverged({}, "/work/here")  # no plugin, nothing to follow
+    assert updater.unconverged(
+        versions, CONVERGED_SETTINGS
+    )  # the machine never converged
+    record.write_text(record_of({"tx": "1.1.0", "ploop": "0.9.0"}))
+    assert updater.unconverged(versions, CONVERGED_SETTINGS)  # tx moved since
+    record.write_text(record_of(versions))
+    assert not updater.unconverged(versions, CONVERGED_SETTINGS)
+    assert not updater.unconverged(
+        {"tx": "1.1.0"}, CONVERGED_SETTINGS
+    )  # older: outdated's
+    assert updater.unconverged({**versions, "refine": "0.1.0"}, CONVERGED_SETTINGS)
+
+    for settings in (
+        {},
+        {**CONVERGED_SETTINGS, "model": "pinned-id"},
+        {**CONVERGED_SETTINGS, "env": {}},
+        {**CONVERGED_SETTINGS, "env": "not a mapping"},
+        {**CONVERGED_SETTINGS, "permissions": {"defaultMode": "auto"}},
+    ):
+        assert updater.unconverged(versions, settings), settings
+    assert not updater.unconverged(
+        versions, {**CONVERGED_SETTINGS, "permissions": {"defaultMode": "plan"}}
+    )
+
+    # a record in an earlier form — a time, or versions under a path — is none
+    for earlier in ("2026-12-03T05:00:00+00:00", versions):
+        record.write_text(json.dumps({"/work/here": earlier}))
+        assert updater.unconverged(versions, CONVERGED_SETTINGS)
+    assert not updater.unconverged(
+        {}, CONVERGED_SETTINGS
+    )  # no plugin, nothing to follow
 
 
-def test_linked_worktrees_share_their_repositorys_home(tmp_path):
-    """The record is the repository's, not a checkout's: a linked worktree
-    answers with its own root — where its settings are — and the home of the
-    main working tree.  Outside a repository there is neither."""
+def test_the_repository_is_where_the_session_sits(tmp_path):
+    """Its root holds its settings — a linked worktree's own root, with its
+    own copy of them.  Outside a repository there is none."""
     main, linked = tmp_path / "main", tmp_path / "linked"
     main.mkdir()
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -240,9 +267,8 @@ def test_linked_worktrees_share_their_repositorys_home(tmp_path):
         [*git, "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True
     )
     (main / "sub").mkdir()
-    home = str(main.resolve())
-    assert updater.repository(str(main / "sub")) == (home, home)
-    assert updater.repository(str(linked)) == (str(linked.resolve()), home)
+    assert updater.repository(str(main / "sub")) == str(main.resolve())
+    assert updater.repository(str(linked)) == str(linked.resolve())
     assert updater.repository(str(tmp_path)) is None
     assert updater.repository(None) is None
 
@@ -250,15 +276,18 @@ def test_linked_worktrees_share_their_repositorys_home(tmp_path):
 def test_a_start_says_what_is_behind_to_the_person_and_to_the_agent(
     tmp_path, monkeypatch, capsys
 ):
-    """Behind the published versions, or only ahead of what its repository
-    converged at, the installation is brought up to date by one piece of
+    """Behind the published versions, or not yet followed by its machine or
+    its repository, the installation is brought up to date by one piece of
     work: the person's line names its command, the agent is told in words —
     to say it once, do it on the user's word, and leave it in an unattended
     run.  An installation that is current starts in silence."""
     monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
     monkeypatch.setattr(updater, "CONVERGED", tmp_path / "converged.json")
-    monkeypatch.setattr(updater, "repository", lambda project_dir: ("/work", "/home"))
-    monkeypatch.setattr(updater, "adopted", lambda root: root == "/work")
+    root = tmp_path / "work"
+    (root / ".claude").mkdir(parents=True)
+    (root / ".claude" / "settings.json").write_text(json.dumps(CONVERGED_SETTINGS))
+    monkeypatch.setattr(updater, "repository", lambda project_dir: str(root))
+    monkeypatch.setattr(updater, "adopted", lambda found: found == str(root))
     row = {"id": f"tx@{updater.MARKETPLACE}", "scope": "user", "version": "1.0.0"}
     monkeypatch.setattr(updater, "session_plugins", lambda project: [row])
 
@@ -270,7 +299,10 @@ def test_a_start_says_what_is_behind_to_the_person_and_to_the_agent(
         out = capsys.readouterr().out
         return json.loads(out) if out else {}
 
-    for published, said in (("1.1.0", "[tx 1.0.0 > 1.1.0]"), ("1.0.0", "converged")):
+    for published, said in (
+        ("1.1.0", "[tx 1.0.0 > 1.1.0]"),
+        ("1.0.0", "yet to follow"),
+    ):
         told = start(published)
         context = told["hookSpecificOutput"]["additionalContext"]
         assert said in told["systemMessage"] and said in context
@@ -278,13 +310,15 @@ def test_a_start_says_what_is_behind_to_the_person_and_to_the_agent(
         assert told["hookSpecificOutput"]["hookEventName"] == "SessionStart"
         for part in ("once the user agrees", "unattended", "init", updater.INSTALL_DOC):
             assert part in context
-    (tmp_path / "converged.json").write_text(json.dumps({"/home": {"tx": "1.0.0"}}))
+    (tmp_path / "converged.json").write_text(record_of({"tx": "1.0.0"}))
     assert start("1.0.0") == {}
+    # ... until the checkout's own settings stop holding what the record names
+    (root / ".claude" / "settings.json").write_text(json.dumps({"model": "other"}))
+    assert "yet to follow" in start("1.0.0")["systemMessage"]
 
     # A repository that never adopted the plugins has nothing to converge:
     # current, it hears nothing; behind, only the machine is brought up.
-    (tmp_path / "converged.json").unlink()
-    monkeypatch.setattr(updater, "adopted", lambda root: False)
+    monkeypatch.setattr(updater, "adopted", lambda found: False)
     assert start("1.0.0") == {}
     context = start("1.1.0")["hookSpecificOutput"]["additionalContext"]
     assert "claude-automata@latest update" in context

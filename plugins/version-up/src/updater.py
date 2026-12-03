@@ -12,12 +12,16 @@ branch, fetched under a 6-hour cooldown.
 Two things can be behind.  The plugins themselves, when a newer release is
 published.  And what they expect of the machine and the repository — tools,
 settings, seeded files, the shape of the specs — which a plugin update leaves
-where it was: `init` records the plugin versions a repository converged at
-on this machine, and a session running a newer one (or no record) says the
-repository has yet to follow.  That second thing is a repository's only if
-it adopted claude-automata — its own settings enable one of the plugins.  A
-session anywhere else carries them from the machine's scope and has nothing
-to converge: telling it otherwise would talk every repository on the machine
+where it was.  The CLI records what a machine converged to — the plugin
+versions, and what `init` writes into a repository's settings, as data.  A
+session running a plugin newer than that record, or sitting in a checkout
+whose settings do not hold what the record names, has yet to follow.  The
+record is the machine's and the settings are the checkout's own, so a fresh
+clone or a linked worktree of a converged repository starts in silence with
+nothing run in it.  That second thing is a repository's only if it adopted
+claude-automata — its own settings enable one of the plugins.  A session
+anywhere else carries them from the machine's scope and has nothing to
+converge: telling it otherwise would talk every repository on the machine
 into an installation.
 
 Either way the answer is one piece of work, and it is the agent's: `init`
@@ -56,12 +60,12 @@ COOLDOWN_SECONDS = 6 * 60 * 60
 HTTP_TIMEOUT = 3.0
 CLI_TIMEOUT = 10.0
 CACHE_FILENAME = "update_cache.json"
-# Where `claude-automata init` records each repository it converged on this
-# machine (claude_automata/cli.py) — bound to it by the repository's tests.
+# Where the claude-automata CLI records what this machine converged to
+# (claude_automata/cli.py) — bound to it by the repository's tests.
 CONVERGED = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"
 INSTALL_DOC = "https://github.com/clomia/claude-automata/blob/main/INSTALL.md"
 UPDATE_COMMAND = "version-up:update"
-UNCONVERGED = "its plugins changed since this repository last converged"
+UNCONVERGED = "this machine or this repository has yet to follow its plugins"
 # The work itself, worded once for each of two places a session can sit in.
 # A repository that adopted claude-automata converges whole; one that did not
 # — the plugins reach the session from the machine's own scope — has nothing
@@ -179,24 +183,14 @@ def versions_of(plugins: list[dict]) -> dict[str, str]:
     return versions
 
 
-def repository(project_dir: str | None) -> tuple[str, str] | None:
-    """(root, home) of the repository this session sits in.  The root holds
-    its settings.  The home is the key `init` records a convergence under:
-    the main working tree, which its linked worktrees share — or the git
-    directory, where there is none."""
+def repository(project_dir: str | None) -> str | None:
+    """The root of the repository this session sits in — where its settings
+    are — or None outside one."""
     if not project_dir:
         return None
     try:
         result = subprocess.run(
-            [
-                "git",
-                "-C",
-                project_dir,
-                "rev-parse",
-                "--path-format=absolute",
-                "--show-toplevel",
-                "--git-common-dir",
-            ],
+            ["git", "-C", project_dir, "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
             timeout=CLI_TIMEOUT,
@@ -204,12 +198,8 @@ def repository(project_dir: str | None) -> tuple[str, str] | None:
         )
     except OSError, subprocess.TimeoutExpired:
         return None
-    paths = result.stdout.splitlines()
-    if result.returncode != 0 or len(paths) != 2 or not all(paths):
-        return None
-    root, common = (os.path.realpath(path) for path in paths)
-    in_tree = os.path.basename(common) == ".git"
-    return root, os.path.dirname(common) if in_tree else common
+    root = result.stdout.strip()
+    return os.path.realpath(root) if result.returncode == 0 and root else None
 
 
 def adopted(root: str) -> bool:
@@ -226,16 +216,51 @@ def adopted(root: str) -> bool:
     return False
 
 
-def unconverged(versions: dict[str, str], home: str) -> bool:
-    """True iff this session runs a plugin newer than the version `init` last
-    converged the repository at on this machine — or one it has no record of."""
-    record = load_cache(CONVERGED).get(home)
-    if not isinstance(record, dict):
-        return bool(versions)
-    return any(
-        not isinstance(record.get(name), str) or is_newer(version, record[name])
-        for name, version in versions.items()
+ABSENT = object()
+
+
+def at(settings: object, path: list) -> object:
+    """The value at a path of keys, or ABSENT."""
+    for key in path:
+        if not isinstance(settings, dict) or key not in settings:
+            return ABSENT
+        settings = settings[key]
+    return settings
+
+
+def satisfies(settings: dict, requires: list, refuses: list) -> bool:
+    """True iff init would leave these settings as they are: every required
+    path holds its value and no refused value stands — both as the record
+    states them.  A record that cannot be read as that satisfies nothing."""
+    try:
+        return all(at(settings, path) == value for path, value in requires) and not any(
+            at(settings, path) in values for path, values in refuses
+        )
+    except TypeError, ValueError:
+        return False
+
+
+def unconverged(versions: dict[str, str], settings: dict) -> bool:
+    """True iff this session has yet to be followed: it runs a plugin newer
+    than the version this machine last converged at — or one the record does
+    not hold — or its repository's settings are not what that convergence
+    writes.  No record reads as never converged."""
+    record = load_cache(CONVERGED)
+    known, requires, refuses = (
+        record.get(key) for key in ("versions", "requires", "refuses")
     )
+    if not (
+        isinstance(known, dict)
+        and isinstance(requires, list)
+        and isinstance(refuses, list)
+    ):
+        return bool(versions)
+    if any(
+        not isinstance(known.get(name), str) or is_newer(version, known[name])
+        for name, version in versions.items()
+    ):
+        return True
+    return not satisfies(settings, requires, refuses)
 
 
 def parse_version(v: str) -> tuple[int, ...]:
@@ -367,9 +392,12 @@ def check_for_update() -> None:
     plugins = session_plugins(project)
     versions = versions_of(plugins)
     rows = outdated(remote, versions)
-    place = repository(project)
-    here = place is not None and adopted(place[0])
-    if not rows and not (here and unconverged(versions, place[1])):
+    root = repository(project)
+    here = root is not None and adopted(root)
+    if not rows and not (
+        here
+        and unconverged(versions, load_cache(Path(root) / ".claude" / "settings.json"))
+    ):
         return
     sys.stdout.write(
         json.dumps(
@@ -390,8 +418,8 @@ def update_command() -> None:
     event = read_event()
     if event.get("command_name") != UPDATE_COMMAND:
         return
-    place = repository(session_project(event))
-    here = place is not None and adopted(place[0])
+    root = repository(session_project(event))
+    here = root is not None and adopted(root)
     asked = (
         "The user asked to bring claude-automata up to date here — this"
         " repository and this machine.\n"

@@ -13,10 +13,11 @@ they are. That is for a repository that adopted claude-automata — its own
 settings enable the plugins. Where they reach a session from the machine's
 scope alone, an update is not the moment a repository adopts them:
 `uvx claude-automata@latest update` brings the machine's plugins and tools up
-to date and leaves the repository as it is. Run inside a repository that
-already holds everything init writes — one that converged through its own
-pull request — `update` also records it as converged on that machine without
-writing it: that is how a machine nobody attends takes its record.
+to date and leaves the repository as it is. Like init, it records what the
+machine converged to. A checkout whose settings already hold everything init
+writes — a fresh clone or a worktree of a repository that converged through
+its own pull request — then starts without a notice, with nothing run in it;
+a machine nobody attends needs `update` alone.
 
 ## Installed state
 
