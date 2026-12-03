@@ -372,7 +372,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    narrator는 원본 slice를 해석해 서술하므로 Sonnet/`medium`이다(`[1m]`은 대형 round slice 수용).
    `claude-sonnet-5[1m]`로 pin한다 — alias `sonnet`이 resolve되는 Sonnet 5.5는 narrator 호출을 첫
    요청에서 `reasoning_extraction` safeguard 오탐으로 거부한다(`docs/research/narrator-safeguard-2026.md`).
-   Claude Code 측 해소가 재측정되면 alias로 되돌린다. main은 session model이라 사용자가 `opus[1m]`
+   Claude Code 측 해소가 재측정되면 alias로 되돌린다(2026-12-03, 2.1.335 재측정: 여전히 거부). main은 session model이라 사용자가 `opus[1m]`
    실행을 권장한다.
 9. **advisor 호출은 round당 1회(PreToolUse token gating).** 소집 시점은 main의 판단이지만, 구문을
    벗어난 호출 — directive의 5-section verbatim 대신 main 자기 말이 가거나 한 round에 감사가 중복되는
@@ -404,8 +404,9 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     반응·반박을 그대로 본다. 이 log가 turn의 유일한 완전 기록이라 launch가 anchor 원문(`[[ ANCHOR ]]`
     header)으로 새로 시작해 한 anchor가 log 하나를 소유한다.
 12. **plugin 영역만, `settings.json` 불간섭.** 활성화는 `/ploop:launch` handoff이고 anchor 없이는 아무것도
-    fire하지 않는다. 프로젝트 CLAUDE.md·rules는 main·advisor·narrator가 모두 상속한다(차단이 all-or-nothing이라
-    코드 작업에 규칙이 필요한 main을 우선; advisor·narrator 상속은 약한 오염 여지).
+    fire하지 않는다. 프로젝트 CLAUDE.md·rules는 main과 advisor가 상속하고 narrator는 받지 않는다(agent
+    frontmatter `omitClaudeMd` — 2.1.271; 그 전에는 차단이 all-or-nothing이었다). narrator는 받은 경로의 round를
+    읽어 서술할 뿐이라 필요한 전부가 호출에 있고, advisor에게 그 repository의 규칙은 "끝났다"가 뜻하는 것의 일부다.
 13. **advisor in-flight guard(cascade 차단).** advisor는 background에서 돌고(결정 10) main의 정지는 그
     사이에도 온다 — 그때 directive를 그대로 재주입하면 advisor가 매 정지 **증식**한다.
     PreToolUse가 `advisor_running`을 set하고 cycle 안에서는 SubagentStop만 이를 clear하며, Stop은 marker가
@@ -791,7 +792,10 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    `$.session.usage()`의 `autoCompactThreshold`, `$.process.hookEnv()`, `$.session.id()`, `$.fs`)은 release
    사이에 예고 없이 바뀔 수 있고 원격·정책으로 꺼질 수 있다. 어긋나면 gauge는 표시를 남기지 않고 정비
    지시는 관측으로 degrade한다 — 첫 cycle의 지시가 요약 계산이 시작된 뒤로 밀리고, 그 뒤 cycle은 한
-   request 늦는다. loop의 정지·감사·재정박은 command hook의 것이라 닿지 않는다(결정 28).
+   request 늦는다. loop의 정지·감사·재정박은 command hook의 것이라 닿지 않는다(결정 28). 같은 표면은
+   compaction을 직접 실행하고(`$.session.compact`) 합쳐진 settings를 읽고(`$.settings.read`) agent를 띄우는
+   (`$.agent.spawn`) 길도 주지만 들이지 않는다 — gauge가 표시 하나만 남기는 것과 같은 까닭이다: 꺼졌을 때
+   loop의 순서가 달라지는 자리에 early access를 두지 않는다.
 
 
 ---

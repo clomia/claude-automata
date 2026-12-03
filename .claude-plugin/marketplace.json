@@ -25,5 +25,8 @@
       "name": "version-up",
       "source": "./plugins/version-up"
     }
-  ]
+  ],
+  "renames": {
+    "version-up-alert": null
+  }
 }

@@ -161,27 +161,6 @@ def test_marketplace_failure_reports_reason(monkeypatch, tmp_path):
     assert "no network" in outcome.note
 
 
-def test_what_the_marketplace_no_longer_publishes_is_retired(monkeypatch, tmp_path):
-    """A renamed plugin stays installed under its old name and fails to load.
-    init uninstalls it where this run reaches — machine-wide and in this
-    repository — and leaves alone another repository's, and a plugin it does
-    not know: an older init must not take a newer plugin for a retired one."""
-    monkeypatch.setattr(plugins, "RETIRED", ("gone",))
-    gone = f"gone@{MARKETPLACE}"
-    others = [
-        {"id": gone, "scope": "user"},
-        {"id": gone, "scope": "project", "projectPath": str(tmp_path)},
-        {"id": gone, "scope": "project", "projectPath": "/another/repository"},
-        {"id": f"newer-than-this-init@{MARKETPLACE}", "scope": "user"},
-    ]
-    outcome, calls = converge(
-        monkeypatch, tmp_path, listed=plugin_names(), others=others
-    )
-    uninstalls = [args[2:] for args, _ in calls if args[:2] == ["plugin", "uninstall"]]
-    assert uninstalls == [[gone, "--scope", "user"], [gone, "--scope", "project"]]
-    assert outcome.status == "installed" and outcome.note == "retired: gone, gone"
-
-
 def test_installs_behind_or_broken_are_updated_wherever_they_are(monkeypatch, tmp_path):
     """The catalog init refreshes is the machine's: an install left behind
     can stop loading, in whatever repository it sits.  Each is updated at its
@@ -263,17 +242,11 @@ def test_an_update_the_cli_skipped_is_not_an_update(monkeypatch, tmp_path):
 
 
 def test_with_no_repository_only_the_machine_is_converged(monkeypatch, tmp_path):
-    """`update` has no repository: installs are brought up wherever they sit
-    and the machine-wide retired one goes, but nothing is installed into the
-    directory it runs from and nothing pinned to a repository is uninstalled."""
-    monkeypatch.setattr(plugins, "RETIRED", ("gone",))
+    """`update` has no repository: installs are brought up wherever they sit,
+    and nothing is installed into the directory it runs from."""
     monkeypatch.chdir(tmp_path)
     name = plugin_names()[0]
-    others = [
-        {"id": f"{name}@{MARKETPLACE}", "scope": "user", "version": "0.9.0"},
-        {"id": f"gone@{MARKETPLACE}", "scope": "user"},
-        {"id": f"gone@{MARKETPLACE}", "scope": "project", "projectPath": str(tmp_path)},
-    ]
+    others = [{"id": f"{name}@{MARKETPLACE}", "scope": "user", "version": "0.9.0"}]
     calls = []
     monkeypatch.setattr(plugins.shutil, "which", lambda name: "/usr/bin/claude")
     monkeypatch.setattr(
@@ -283,6 +256,4 @@ def test_with_no_repository_only_the_machine_is_converged(monkeypatch, tmp_path)
     )
     outcome = plugins.ensure_plugins(None)
     assert installs(calls) == []
-    uninstalls = [args[2:] for args, _ in calls if args[:2] == ["plugin", "uninstall"]]
-    assert uninstalls == [[f"gone@{MARKETPLACE}", "--scope", "user"]]
-    assert outcome.note == f"updated: user ({name} 0.9.0 -> 1.0.0) | retired: gone"
+    assert outcome.note == f"updated: user ({name} 0.9.0 -> 1.0.0)"

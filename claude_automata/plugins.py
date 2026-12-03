@@ -16,11 +16,11 @@ names its scope, reports one machine-readable line and exits non-zero on
 failure (measured 2026-12, 2.1.335 — an earlier CLI did neither, and init
 left updating to a person).
 
-A plugin the marketplace no longer publishes — one that was renamed or
-withdrawn — stays installed and fails to load on every session ("not found in
-marketplace", measured 2026-12, 2.1.335), while an updated dependent brings
-its replacement in by itself.  The same convergence retires it, by name
-(settings.RETIRED): what an init does not know it leaves alone.
+A plugin the marketplace no longer publishes is not init's to remove: the
+manifest names it in `renames`, and Claude Code drops that name from every
+settings scope and switches the old install off once the catalog is refreshed
+(measured 2026-12, 2.1.335) — wherever it is, init or no init — while an
+updated dependent brings its replacement in by itself.
 """
 
 import json
@@ -34,7 +34,6 @@ from claude_automata.settings import (
     CLAUDE_CODE_FLOOR,
     MARKETPLACE,
     MARKETPLACE_REPO,
-    RETIRED,
     plugin_names,
 )
 
@@ -193,26 +192,6 @@ def update(
     return updated, failures, left
 
 
-def retire(root: Path | None, rows: list[Install]) -> tuple[list[str], list[str]]:
-    """Uninstall the retired plugins where this run reaches: the machine-wide
-    install, and the ones pinned to the repository it converges.  Another
-    repository's is its own convergence's — uninstalling there rewrites that
-    repository's settings."""
-    retired, failures = [], []
-    for row in rows:
-        mine = row.scope == "user" or (root is not None and row.project == root)
-        if row.name not in RETIRED or not mine:
-            continue
-        _, reason = run_claude(
-            ["plugin", "uninstall", f"{row.name}@{MARKETPLACE}", "--scope", row.scope],
-            cwd=root or Path.cwd(),
-        )
-        (failures if reason else retired).append(
-            f"{row.name}: {reason}" if reason else row.name
-        )
-    return retired, failures
-
-
 def ensure_claude() -> Outcome | None:
     """Claude Code itself, held against the release the plugins run on.  None
     when no claude is found — ensure_plugins reports that."""
@@ -243,9 +222,8 @@ HELD_NOTE = (
 
 def ensure_plugins(root: Path | None) -> Outcome:
     """One idempotent convergence of the plugin cache: the machine's installs
-    brought to the published versions and the retired ones removed — and, for
-    the repository at `root`, its own made complete.  With no repository
-    (`update`), the machine alone."""
+    brought to the published versions — and, for the repository at `root`,
+    its own made complete.  With no repository (`update`), the machine alone."""
     if claude_bin() is None:
         return Outcome("plugins", "deferred", DEFERRED_NOTE)
     here = root or Path.cwd()
@@ -257,8 +235,6 @@ def ensure_plugins(root: Path | None) -> Outcome:
         return Outcome("plugins", "failed", f"marketplace update: {reason}")
     rows = listed(here)
     updated, failures, left = update(root, rows or [])
-    retired, more = retire(root, rows or [])
-    failures += more
     present = (
         None
         if rows is None
@@ -290,7 +266,6 @@ def ensure_plugins(root: Path | None) -> Outcome:
                 ),
             ),
             ("installed (project scope)", ", ".join(installed)),
-            ("retired", ", ".join(retired)),
             ("still behind in other repositories — run init there", "; ".join(left)),
         )
         if said

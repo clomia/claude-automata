@@ -109,7 +109,7 @@ hook 주입 message 조립).
   code, machine의 도구, repository의 settings와 seed 산출물, 기억의 형태 — 그리고 plugin만 올리면 나머지는
   그대로 남는다(2026-12: 요구 하나가 공급 없이 나가, head를 자동 추종하던 소비자의 loop가 전부 멈췄다).
   그래서 따라잡는 일을 하나로 묶는다. 결정론적인 부분은 전부 init이다: Claude Code의 release 확인,
-  machine의 모든 설치본의 update, 빠진 것의 install, 발행이 끝난 것의 회수, 도구, settings. 판단이 드는
+  machine의 모든 설치본의 update, 빠진 것의 install, 도구, settings. 판단이 드는
   부분 — init의 note, 기억의 재형성, repository의 결정 — 은 agent가 INSTALL.md를 따라 한다; 그 문서는
   절차가 아니라 상태라서 설치와 update가 같은 것을 읽는다. **계기는 사실에서 나온다**: init이 수렴을
   마칠 때 그 repository가 수렴한 plugin version을 machine에 남기고, version-up이 session 시작에 session이
@@ -132,10 +132,17 @@ hook 주입 message 조립).
   못 찾고 실패에도 exit 0이었다) — 2.1.335에서 `--scope`·`--json`·exit code를 실측하고 뒤집었다. **순서가
   안전이다**: Claude Code가 plugin이 도는 release보다 낮으면 catalog를 건드리지 않는다 — 올릴 수 없는
   설치본만 load 불가로 남기 때문이다. uv의 낡음도 init이 본다 — kit의 Python 하한을 pre-release로만 아는
-  uv는 그 pre-release 위에서 전부를 돌린다. 발행이 끝난 plugin도 수렴이 거둔다: 이름이 바뀐
-  plugin(version-up은 2026-12까지 version-up-alert였다)의 옛 설치본은 남아서 매 session load에 실패한다.
-  옛 이름을 빈 plugin으로 남기지 않는다(owner 결정) — 그것이 legacy이고, 올리는 것은 쓰는 쪽의 일이다;
-  kit의 몫은 그 일이 한마디로 되게 하는 것이다.
+  uv는 그 pre-release 위에서 전부를 돌린다. **발행이 끝난 이름은 marketplace가
+  말한다**: 이름이 바뀐 plugin(version-up은 2026-12까지 version-up-alert였다)의 옛 설치본은 남아서 매 session
+  load에 실패한다. manifest의 `renames`가 그 이름을 `null`로 적으면 catalog를 받은 machine마다 harness가 그
+  key를 settings의 모든 scope에서 걷고 옛 설치본을 끈다 — init이 닿지 않는 repository에서도(실측 2026-12,
+  2.1.335). 처음에는 init이 이름으로 uninstall했다(자기 repository와 user scope에서만 닿았다); `renames`의
+  이름 잇기(옛→새)는 같은 날 재고 기각했었다 — 새 plugin이 설치되지 않는다. `null`은 설치를 기대하지 않아
+  그 틈이 없고, 새 이름은 올라간 dependent의 dependency로 들어온다. 남는 것은 꺼진 사본 하나다:
+  `forceRemoveDeletedPlugins`는 그것도 지우지만 켜지 않는다 — 마지막 scope의 uninstall은 plugin의 data
+  directory를 지우므로, catalog의 실수 한 번이 사용자 machine에서 loop의 기억을 지우게 된다. 옛 이름을 빈
+  plugin으로 남기지 않는다(owner 결정) — 그것이 legacy이고, 올리는 것은 쓰는 쪽의 일이다; kit의 몫은 그 일이
+  한마디로 되게 하는 것이다.
 - **init은 permission mode를 쓰지 않는다 (2026-09 실측)** — harness는 project·local settings의
   `bypassPermissions`·`auto`를 무시하고, 그 무시된 값이 user scope mode를 가린다 — `bypassPermissions`는
   session을 Manual로, `auto`는 built-in default로 떨어뜨린다(2.1.283 — "only policy/user/flag settings
@@ -163,6 +170,12 @@ hook 주입 message 조립).
   script가 lane 수로 묶는다. 폭이 4인 근거 — 5시간 한도가 남은 plan에서 폭은 총량이 아니라 소진
   시점만 바꾸고, Apply가 직렬이라 그 이상은 run 전체를 그만큼 줄이지 못한다. 실측은
   `docs/research/claude-usage-limits-2026.md`.
+- **refine workflow는 skill이 발사한다 — plugin의 `workflows/` 자리를 쓰지 않는다 (2026-12)** — plugin이
+  workflow script를 싣는 공식 자리(`workflows/` → `/plugin:name`)가 생겼다. 쓰지 않는다: run에 앞선 준비 —
+  repomix runner의 해석, Agora workspace의 개설 — 는 결정론적 code이고 workflow script는 filesystem·shell에
+  닿지 못해, 그 자리로 옮기면 준비가 agent의 일이 된다. 거기 놓인 script는 사용자가 직접 부르는 command도
+  되어 준비와 무인 표시를 건너뛴다. skill의 hook(그 skill이 불린 session에만 사는 hook)으로 무인 표시를
+  대신하는 길은 compaction·resume 너머의 수명을 실측하지 않아 들이지 않았다.
 - **tx의 닫힘은 land 아니면 park다 (2026-12)** — 이어진 transaction마다 무거운 CI가 도는 비용을 줄이되
   tx라는 무결성 경계는 그대로 둔다. 닫힌 transaction은 draft PR로 park되고 다음 것이 그 위에서 열리며, 그
   series는 GitHub stack으로 한 번에 land한다 — transaction마다 PR 하나·squash commit 하나, gate된 check는
