@@ -1,10 +1,10 @@
-"""CLI — `claude-automata init` converges a repository to the ecosystem's prerequisites."""
+"""CLI — `init` converges a repository, and the machine with it, on the installed
+state; `update` converges the machine alone."""
 
 import argparse
 import json
 import subprocess
 import sys
-from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -28,14 +28,40 @@ def read_json(path: Path) -> dict:
 CONVERGED = provision.SHARE / "converged.json"
 
 
-def record_convergence(root: Path) -> None:
-    """Leave the fact the plugins hold against their own last change
-    (version-up): init converged this repository on this machine, now."""
+def home(root: Path) -> Path:
+    """The key a convergence is recorded under: the repository's main working
+    tree, which its linked worktrees share — or its git directory, where
+    there is none."""
+    result = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0 or not result.stdout.strip():
+        return root.resolve()
+    common = Path(result.stdout.strip()).resolve()
+    return common.parent if common.name == ".git" else common
+
+
+def record_convergence(root: Path, versions: dict[str, str]) -> None:
+    """Leave the fact version-up holds a session's plugins against: the
+    versions this repository converged at, on this machine.  With no versions
+    to name — the catalog could not be read — there is no fact to leave."""
+    if not versions:
+        return
     try:
         records = read_json(CONVERGED)
     except json.JSONDecodeError:
         records = {}
-    records[str(root.resolve())] = datetime.now(UTC).isoformat()
+    records[str(home(root))] = versions
     scratch = CONVERGED.with_name(CONVERGED.name + ".tmp")
     try:
         CONVERGED.parent.mkdir(parents=True, exist_ok=True)
@@ -94,6 +120,16 @@ def init() -> int:
             f"settings.local.json overrides {', '.join(conflicts)} — remove them there, or init's values will not apply"
         )
 
+    statuses = machine(root, notes)
+    if not statuses & {"failed", "deferred"}:
+        record_convergence(root, plugins.published(root))
+    return 1 if "failed" in statuses else 0
+
+
+def machine(root: Path | None, notes: list[str]) -> set[str]:
+    """Converge what is the machine's — the tools, Claude Code, the plugins —
+    and, where there is a repository, its plugins with them; print every line
+    and return the statuses."""
     outcomes = provision.ensure_all()
     claude = plugins.ensure_claude()
     if claude is not None:
@@ -111,10 +147,15 @@ def init() -> int:
     ]
     for note in notes:
         print(f"{'note':<10} {note}")
-    statuses = {outcome.status for outcome in outcomes}
-    if not statuses & {"failed", "deferred"}:
-        record_convergence(root)
-    return 1 if "failed" in statuses else 0
+    return {outcome.status for outcome in outcomes}
+
+
+def update() -> int:
+    """The machine alone: its plugins and the tools they expect.  No
+    repository is read or written — the one a session sits in may never have
+    adopted claude-automata."""
+    print(f"claude-automata {own_version()}")
+    return 1 if "failed" in machine(None, []) else 0
 
 
 def main() -> None:
@@ -125,7 +166,11 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser(
         "init",
-        help="configure Claude Code settings and install external CLI dependencies",
+        help="converge this repository, and the machine with it: settings, plugins, tools",
     )
-    parser.parse_args()
-    sys.exit(init())
+    commands.add_parser(
+        "update",
+        help="bring this machine's plugins and tools up to date — touches no repository",
+    )
+    command = parser.parse_args().command
+    sys.exit({"init": init, "update": update}[command]())

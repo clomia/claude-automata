@@ -136,9 +136,11 @@ def published(root: Path) -> dict[str, str]:
         return {}
 
 
-def update(root: Path, rows: list[Install]) -> tuple[list[str], list[str], list[str]]:
+def update(
+    root: Path | None, rows: list[Install]
+) -> tuple[dict[str, list[str]], list[str], list[str]]:
     """Bring every install on the machine to the published version: (updated,
-    failures, left behind).
+    by where it sits; failures; left behind).
 
     The catalog is the machine's, not a repository's: once it is refreshed, an
     install left behind can stop loading — its dependency renamed or gone
@@ -149,13 +151,15 @@ def update(root: Path, rows: list[Install]) -> tuple[list[str], list[str], list[
 
     Only `updated` is an update.  The CLI also exits 0 on `skipped` — the
     version folder in use by another session, among others — and that install
-    is still behind.  Behind in this repository or machine-wide, it fails
-    this convergence; behind in another repository, it is that repository's
-    to finish, and the line says so.
+    is still behind.  Behind machine-wide or in the repository this run
+    converges, it fails the run; behind in another repository, it is that
+    repository's to finish, and the line says so.
     """
-    current = published(root)
+    here = root or Path.cwd()
+    current = published(here)
     known = current or dict.fromkeys(plugin_names())
-    updated, failures, left = [], [], []
+    updated: dict[str, list[str]] = {}
+    failures, left = [], []
     for row in rows:
         gone = row.project is not None and not row.project.is_dir()
         if row.name not in known or row.scope == "managed" or gone:
@@ -172,7 +176,7 @@ def update(root: Path, rows: list[Install]) -> tuple[list[str], list[str], list[
                 row.scope,
                 "--json",
             ],
-            cwd=row.project or root,
+            cwd=row.project or here,
         )
         try:
             result = json.loads((out or "").strip().splitlines()[-1])
@@ -181,7 +185,7 @@ def update(root: Path, rows: list[Install]) -> tuple[list[str], list[str], list[
         outcome = result.get("updateOutcome")
         if outcome == "updated":
             old, new = result.get("oldVersion", row.version), result.get("newVersion")
-            updated.append(f"{row.name} {old} -> {new} ({where})")
+            updated.setdefault(where, []).append(f"{row.name} {old} -> {new}")
         elif outcome != "up_to_date":
             why = reason or result.get("message") or f"update reported {outcome}"
             mine = row.project is None or row.project == root
@@ -189,18 +193,19 @@ def update(root: Path, rows: list[Install]) -> tuple[list[str], list[str], list[
     return updated, failures, left
 
 
-def retire(root: Path, rows: list[Install]) -> tuple[list[str], list[str]]:
+def retire(root: Path | None, rows: list[Install]) -> tuple[list[str], list[str]]:
     """Uninstall the retired plugins where this run reaches: the machine-wide
-    install and the ones pinned to this repository.  Another repository's is
-    its own convergence's — uninstalling there rewrites that repository's
-    settings."""
+    install, and the ones pinned to the repository it converges.  Another
+    repository's is its own convergence's — uninstalling there rewrites that
+    repository's settings."""
     retired, failures = [], []
     for row in rows:
-        if row.name not in RETIRED or not (row.scope == "user" or row.project == root):
+        mine = row.scope == "user" or (root is not None and row.project == root)
+        if row.name not in RETIRED or not mine:
             continue
         _, reason = run_claude(
             ["plugin", "uninstall", f"{row.name}@{MARKETPLACE}", "--scope", row.scope],
-            cwd=root,
+            cwd=root or Path.cwd(),
         )
         (failures if reason else retired).append(
             f"{row.name}: {reason}" if reason else row.name
@@ -236,19 +241,21 @@ HELD_NOTE = (
 )
 
 
-def ensure_plugins(root: Path) -> Outcome:
+def ensure_plugins(root: Path | None) -> Outcome:
     """One idempotent convergence of the plugin cache: the machine's installs
-    brought to the published versions, this repository's made complete, the
-    retired ones removed."""
+    brought to the published versions and the retired ones removed — and, for
+    the repository at `root`, its own made complete.  With no repository
+    (`update`), the machine alone."""
     if claude_bin() is None:
         return Outcome("plugins", "deferred", DEFERRED_NOTE)
-    _, reason = run_claude(["plugin", "marketplace", "add", MARKETPLACE_REPO], cwd=root)
+    here = root or Path.cwd()
+    _, reason = run_claude(["plugin", "marketplace", "add", MARKETPLACE_REPO], cwd=here)
     if reason:
         return Outcome("plugins", "failed", f"marketplace add: {reason}")
-    _, reason = run_claude(["plugin", "marketplace", "update", MARKETPLACE], cwd=root)
+    _, reason = run_claude(["plugin", "marketplace", "update", MARKETPLACE], cwd=here)
     if reason:
         return Outcome("plugins", "failed", f"marketplace update: {reason}")
-    rows = listed(root)
+    rows = listed(here)
     updated, failures, left = update(root, rows or [])
     retired, more = retire(root, rows or [])
     failures += more
@@ -260,7 +267,7 @@ def ensure_plugins(root: Path) -> Outcome:
         }
     )
     installed = []
-    for name in plugin_names():
+    for name in plugin_names() if root is not None else ():
         if present is not None and name in present:
             continue
         _, reason = run_claude(
@@ -274,15 +281,21 @@ def ensure_plugins(root: Path) -> Outcome:
     if failures:
         return Outcome("plugins", "failed", "; ".join(failures))
     done = [
-        f"{verb}: {', '.join(names)}"
-        for verb, names in (
-            ("updated", updated),
-            ("installed (project scope)", installed),
-            ("retired", retired),
-            ("still behind in other repositories — run init there", left),
+        f"{verb}: {said}"
+        for verb, said in (
+            (
+                "updated",
+                "; ".join(
+                    f"{where} ({', '.join(moved)})" for where, moved in updated.items()
+                ),
+            ),
+            ("installed (project scope)", ", ".join(installed)),
+            ("retired", ", ".join(retired)),
+            ("still behind in other repositories — run init there", "; ".join(left)),
         )
-        if names
+        if said
     ]
     if not done:
-        return Outcome("plugins", "ok", "all installed and current")
-    return Outcome("plugins", "installed", "; ".join(done))
+        current = "all installed and current" if root is not None else "all current"
+        return Outcome("plugins", "ok", current)
+    return Outcome("plugins", "installed", " | ".join(done))

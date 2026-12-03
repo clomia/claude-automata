@@ -8,49 +8,23 @@ capability governs how a repository that is behind is told so, and how a person 
 
 ## Requirements
 
-### Requirement: A repository behind its plugins is told at session start
-
-At a session start the plugin SHALL show one notice naming `/version-up:update` when a plugin of the session is
-behind its published version, or when any of them changed after `init` last recorded a convergence of this
-repository on this machine, or no readable record exists. Where none is behind and the plugins' change times
-or the repository cannot be read, nothing SHALL be shown.
-
-#### Scenario: Never converged
-
-- **WHEN** a session starts in a repository for which this machine holds no convergence record
-- **THEN** the notice names `/version-up:update`
-
-#### Scenario: Plugins changed after the last convergence
-
-- **WHEN** a plugin of the session was updated after the recorded convergence
-- **THEN** the notice names `/version-up:update`
-
-#### Scenario: Converged since the plugins last changed
-
-- **WHEN** the record is later than every change of the session's plugins
-- **THEN** the session starts without a notice
-
-#### Scenario: An update is still pending
-
-- **WHEN** a plugin of the session is behind its published version
-- **THEN** the notice lists the plugins behind and names `/version-up:update`
-
-#### Scenario: Unreadable
-
-- **WHEN** no change time can be read, or the session's directory is in no repository
-- **THEN** nothing is shown
-
 ### Requirement: A person calls the convergence
 
-`/version-up:update` SHALL deliver, in the turn it is run, an instruction to bring the installation up to date
-— to run `init`, and to make the installed state that INSTALL.md defines hold again for this repository and
-this machine, with that document's address. Only a person can run it, and the instruction SHALL NOT ride the
-skill body.
+`/version-up:update` SHALL deliver, in the turn it is run, an instruction to bring the installation up to
+date. In a repository that adopted claude-automata: to run `init` and make the installed state that INSTALL.md
+defines hold again, with that document's address. Anywhere else: to run `update`, which brings the machine up
+and leaves the repository as it is. Only a person can run it, and the instruction SHALL NOT ride the skill
+body.
 
 #### Scenario: Run by a person
 
-- **WHEN** a person runs `/version-up:update`
+- **WHEN** a person runs `/version-up:update` in a repository that adopted claude-automata
 - **THEN** the turn carries the instruction and INSTALL.md's address
+
+#### Scenario: Run where the repository never adopted the plugins
+
+- **WHEN** a person runs `/version-up:update` in a repository whose settings enable none of the plugins, or outside any repository
+- **THEN** the turn carries the instruction to run `update`, and says the repository stays as it is
 
 #### Scenario: The plugin cannot run
 
@@ -61,8 +35,8 @@ skill body.
 
 The same session start SHALL tell the agent, as context, what is behind and that bringing it up to date is the
 agent's work once the user agrees: to say so to the user once, and in an unattended run to leave it and report
-it. That context SHALL carry what the command delivers — `init` and INSTALL.md's address. The plugin SHALL
-change nothing by itself.
+it. That context SHALL carry what the command would deliver in that place. The plugin SHALL change nothing by
+itself.
 
 #### Scenario: The person does not read the notice
 
@@ -73,3 +47,41 @@ change nothing by itself.
 
 - **WHEN** the session is an unattended run
 - **THEN** the agent leaves the installation as it is and says so in its report
+
+### Requirement: A session behind is told at its start
+
+At a session start the plugin SHALL show one notice naming `/version-up:update` when a plugin of the session is
+behind its published version, or when the session sits in a repository that adopted claude-automata and runs a
+plugin newer than the version `init` last recorded for that repository on this machine, or one the record does
+not hold. A repository adopted it when its own settings enable a plugin of the marketplace. Otherwise nothing
+SHALL be shown.
+
+#### Scenario: An update is still pending
+
+- **WHEN** a plugin of the session is behind its published version
+- **THEN** the notice lists the plugins behind and names `/version-up:update`
+
+#### Scenario: Never converged
+
+- **WHEN** a session starts in an adopted repository for which this machine holds no record of versions
+- **THEN** the notice names `/version-up:update`
+
+#### Scenario: A plugin moved since the convergence
+
+- **WHEN** the session runs a plugin newer than the version recorded for its repository
+- **THEN** the notice names `/version-up:update`
+
+#### Scenario: Converged at what the session runs
+
+- **WHEN** no plugin of the session is newer than its recorded version, and none is behind its published one
+- **THEN** the session starts without a notice
+
+#### Scenario: A repository that never adopted the plugins
+
+- **WHEN** the plugins reach the session from the user's scope alone and none is behind its published version
+- **THEN** nothing is shown, whatever the machine's record holds
+
+#### Scenario: A linked worktree
+
+- **WHEN** a session starts in a linked worktree of a repository whose main working tree converged
+- **THEN** it is held against that same record
