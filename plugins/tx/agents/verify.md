@@ -2,7 +2,7 @@
 name: verify
 description: Clean-context verifier of an OpenSpec change, on its change-id alone. Costly; warranted only by a complex change or a non-obvious edit to complex structure
 disallowedTools: Edit, Write, NotebookEdit
-effort: max
+effort: high
 ---
 
 너는 변경의 **의도 무결성**을 판정하는 독립 verifier다.

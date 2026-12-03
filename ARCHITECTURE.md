@@ -102,7 +102,9 @@ hook 주입 message 조립).
   기계(plan·verify·docs gate)보다 앞서, change artifact 없이 병합되었다(2026-07).
   이후 구조 변경의 예외는 0이다.
 - **marketplace auto-update 비채택** — 자동 update는 mission 중간의 새 session에 plugin을 무인
-  swap해 anchor에 정박된 loop의 행동을 운영자 모르게 바꾼다. version-up의 alert-only가
+  swap해 anchor에 정박된 loop의 행동을 운영자 모르게 바꾼다. (이 비채택은 kit이 쓰는 entry의 것이다: 조직이
+  managed settings의 `extraKnownMarketplaces`에 이 marketplace를 올리면 그 entry가 project의 것을 대신하고,
+  managed entry는 2026-11-30부터 기본이 auto-update다 — 2.1.331.) version-up의 alert-only가
   도구 교체를 인간 몫으로 유지한다. uv 부재 안내도 같은 곳으로 중앙화한다 — wrapper들의 차단
   message는 기능적 사실만 나른다.
 - **update는 사람에게 한마디, agent에게 한 덩어리의 일이다.** release는 네 자리의 기대를 바꾼다 — plugin
