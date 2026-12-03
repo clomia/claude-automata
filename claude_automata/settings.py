@@ -16,7 +16,6 @@ RETIRED = ("version-up-alert",)
 CLAUDE_CODE_FLOOR = (2, 1, 334)
 
 PREREQUISITES = {
-    "alwaysThinkingEnabled": True,
     "autoMemoryEnabled": False,
     "autoCompactEnabled": True,
     "autoCompactWindow": 1_000_000,

@@ -303,8 +303,11 @@ def format_directive(
     advisor certifies completion — the silent-exit failsafe is disclosed only
     after a first unanswered directive (the decline notice), never here.
 
-    Both calls are synchronous (run_in_background=false: the next action depends
-    on each result).  The advisor Writes its report to advice_path — a clean file
+    Both calls run in the background, as every subagent of an interactive
+    session does (sub-agents: Claude cannot wait for one while fork mode is on,
+    its default) — the stop that follows waits on them (decision 16) and their
+    completion wakes the main agent.  The advisor Writes its report to
+    advice_path — a clean file
     channel, since its chat message may carry reasoning prose — and reads the
     loop log plus the freshest narration as action-history, its own prior reports
     as audit-history.  A deadline surfaces to both participants from one status
@@ -335,7 +338,6 @@ def format_directive(
         Agent(
             subagent_type="ploop:narrator",
             description="narrate action history",
-            run_in_background=false,
             prompt='
                 round: {round_path}
                 narration-path: {narration_path}
@@ -348,7 +350,6 @@ def format_directive(
         Agent(
             subagent_type="ploop:advisor",
             description="audit the mission",
-            run_in_background=false,
             prompt="""
                 anchor: {anchor_path}{deadline_line}
                 action-history: {log_path} then {narration_path}
@@ -361,14 +362,16 @@ def format_directive(
     ''')
     if deadline.startswith(DEADLINE_EXPIRED_PREFIX):
         judge = (
-            "2. The deadline has expired. Run the advisor call below NOW,"
-            " EXACTLY as written — it judges the wrap-up:\n\n"
+            "2. The deadline has expired. Run the advisor call below NOW —"
+            " as soon as the narrator has returned — EXACTLY as written; it"
+            " judges the wrap-up:\n\n"
         )
     else:
         judge = (
             "2. " + "\n   ".join(self_audit(amended)) + "\n\n"
             "3. ONLY when you judge the mission complete — or when you want an\n"
-            "   independent audit — run the call below EXACTLY as written:\n\n"
+            "   independent audit — run the call below EXACTLY as written, once\n"
+            "   the narrator has returned (the advisor reads its narration):\n\n"
         )
     body = (
         "1. Narrate the finished round — run the call below EXACTLY as written:\n\n"

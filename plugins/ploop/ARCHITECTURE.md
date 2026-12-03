@@ -384,15 +384,15 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    없는 round의 report 파일은 gate를 지난 advisor의 것이 아니므로 판정에서 제외된다 — main이
    token 문자열을 알아내 자기인증하는 우회로가 구조적으로 닫힌다. provenance 없는 정지의
    판정(working/bare)은 결정 14·24가 소유한다.
-10. **advisor·narrator 호출은 동기(`run_in_background=false`).** Agent tool은 background가 기본이라
-    (2.1.233 실측: param 존속, "Agents run in the background by default … pass false only when your
-    very next action depends on the result" — 정확히 이 두 호출의 경우다) background 호출은 산출 없이
-    acknowledgement만 돌려준다. directive가 두 호출을 모두 `run_in_background=false`로 작성해 동기
-    실행을 지시한다 — 그래야 advisor가 정지 전에 `advice.md`를 남기고 narration이 같은 round에 축적된다.
-    일부 실행 context는 이 param 자체를 omit한다(번들 실측 2026-08: "run_in_background … are
-    unavailable here") — 그 환경에서 호출이 실패하면 main이 param 없이 재시도해 background로 돌고,
-    in-flight guard(결정 13)·background gate(결정 16)·완료 알림이 순서를 흡수한다(graceful). 빈
-    출력·background 전환은 결정 14·13이 처리한다.
+10. **advisor·narrator 호출은 background로 돌고, 순서는 gate가 잡는다.** 대화형 session에서 main이 띄운
+    subagent는 background로 시작하고 Claude는 그 완료를 기다릴 수 없다(sub-agents 문서: fork mode — 기본
+    on — 에서는 wait이 없고, 끄는 길은 session 전체의 fork를 없애는 env뿐이다). 그래서 directive는 기다림을
+    지시하지 않는다: 두 호출 뒤의 정지를 background gate(결정 16)가 붙들고, 완료 알림이 main을 깨우며, 그
+    사이의 재소집은 in-flight guard(결정 13)가 막는다 — advisor의 `advice.md`는 그 완료와 함께 놓이고 다음
+    정지가 읽는다. narrator가 돌아온 뒤에 advisor를 부르라는 순서는 directive가 말한다: advisor는 그 서사를
+    읽고, 그 파일은 arm 때 지워지므로 둘을 한꺼번에 띄운 감사는 직전 round의 서사 없이 돈다. 종전에는 두 호출에 `run_in_background=false`를 적어 동기 실행을 지시했다(2.1.233에는 그
+    param이 있었다); fork mode가 기본이 된 뒤 이 session들의 Agent tool에는 그 param이 없고, 없는 param을 적은
+    지시는 실패한 호출과 재시도만 남긴다. 빈 출력은 결정 14가 처리한다.
 11. **logging: entry 3형 — `[[ Round N ]]` 서사·`[[ Audit K ]]` 보고·`[[ Stall ]]` 멈춤(결정 25).** round 서사는 그 round를
     narrator가 서술한 다음 정지에 append되고(한 정지 지연 — narration은 다음 round 초입에 생산된다),
     감사 보고는 읽힌 정지에 전문 그대로 append된다 — 종결 보고도 남는다: token 줄만 제거된 최종
@@ -406,11 +406,10 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
 12. **plugin 영역만, `settings.json` 불간섭.** 활성화는 `/ploop:launch` handoff이고 anchor 없이는 아무것도
     fire하지 않는다. 프로젝트 CLAUDE.md·rules는 main·advisor·narrator가 모두 상속한다(차단이 all-or-nothing이라
     코드 작업에 규칙이 필요한 main을 우선; advisor·narrator 상속은 약한 오염 여지).
-13. **advisor in-flight guard(background 전환 cascade 차단).** advisor를 `run_in_background=false`로 지시해도
-    사용자가 실행 중 advisor를 background로 보낼 수 있고, 그때 그대로 재주입하면 advisor가 매 정지 **증식**한다.
+13. **advisor in-flight guard(cascade 차단).** advisor는 background에서 돌고(결정 10) main의 정지는 그
+    사이에도 온다 — 그때 directive를 그대로 재주입하면 advisor가 매 정지 **증식**한다.
     PreToolUse가 `advisor_running`을 set하고 cycle 안에서는 SubagentStop만 이를 clear하며, Stop은 marker가
-    있으면 in-flight로 보고 `exit 0` 대기한다. background 전환된 advice는 유실될 수 있으나 cascade는 확실히
-    차단된다. **수용한 trade-off**: SubagentStop 누락 시 marker leak로 stuck-active가 되나 `/ploop:on`이
+    있으면 in-flight로 보고 `exit 0` 대기한다. **수용한 trade-off**: SubagentStop 누락 시 marker leak로 stuck-active가 되나 `/ploop:on`이
     정리·정규화해 복구한다.
 14. **이상 신호는 1회 교정 후 재발 시 정직한 사유로 종료(anomaly cap = 2) — 침묵 2회는 main의 비상
     종료권이다.** loop의 두 참여자(advisor·main)는 신뢰할 수 없는 LLM이라, 첫 이상엔 1회 교정 기회를
@@ -434,28 +433,34 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     pause/resume한다(상태 보존). UserPromptSubmit 경로는 task-notification·scheduled wakeup 같은 system
     prompt(`promptSource: system`)도 타고 launch가 background Agent 전개를 권장하므로, prompt를 개입으로
     취급하면 loop가 자기가 권장한 pattern에 죽는다 — 타이핑된 turn도 개입이 아니다(mid-turn 지시는 참여,
-    in-band 종결은 결정 14 합의 경로로 advisor에 닿음). ESC 감지도 두지 않는다: interrupt는
-    hook event가 없어 transcript sentinel 판독이 필요한데 형식 의존을 하나 더 심는다 — ESC는 turn만 끊고
-    armed loop는 다음 정지에서 재개되며 공식 일시정지는 ESC 후 `/ploop:off`다. 이 정책으로 UserPromptSubmit
+    in-band 종결은 결정 14 합의 경로로 advisor에 닿음). ESC 감지도 두지 않는다 — ESC는 turn만 끊고
+    armed loop는 다음 정지에서 재개되며 공식 일시정지는 ESC 후 `/ploop:off`다. 2.1.335부터는 `Interrupt` hook
+    event가 있다: 사람·다른 session·system 가운데 누가 끊었는지를 싣고, 끊긴 turn에는 Stop이 오지
+    않는다(실측 2026-12 — 사람의 ESC가 `Interrupt:user`). 아직 쓰지 않는다: 쓸 자리는 결정 14의 판정
+    하나 — 사람이 끊은 turn 뒤의 정지를 main의 침묵으로 세지 않는 것 — 이고, 그 판정은 지금도 주체를
+    가리지 않게 설계되어 있다. 이 정책으로 UserPromptSubmit
     hook이 통째로 사라졌다.
 16. **directive는 foreground·background가 모두 빈 정지에만 주입 — `background_tasks` gating.** round의
     판정과 다음 지침은 main이 위임 파도를 회수한 뒤라야 유효하다. foreground가 비었다는 것은 Stop이 fire한 것 그 자체이고, background는
-    Stop 입력의 공식 배열 **`background_tasks`**(v2.1.145+; docs 페이지에서는 빠졌으나 2.1.233 번들에 생존 —
-    실측 2026-08)로 읽는다 — harness는 background가 남아 있어도 session을
+    Stop 입력의 공식 배열 **`background_tasks`**(hooks reference의 Stop input — session cron은 따로
+    `session_crons`)로 읽는다 — harness는 background가 남아 있어도 session을
     정지시키고 완료 event로 다시 깨우므로, gate가 삼킨 정지는 반드시 되돌아온다 — **단, gate된 background 중
     적어도 하나가 실제로 완료할 때만**(그 전제조건이 깨져도 잠은 heartbeat가 3h로 상한한다 — 결정 19). gate는
-    **완료가 session을 깨운다고 명세가 보장하는 타입**에만 걸고, 셋 모두 **조용히 대기**한다(exit 0):
-    `subagent`·`workflow`(완료 알림), **running** `shell`(exit 시 재호출). heartbeat 이전에는 shell에만 집합당
+    **완료가 session을 깨운다고 명세가 보장하는 타입**에만 걸고, 모두 **조용히 대기**한다(exit 0):
+    `subagent`·`workflow`(완료 알림), `MCP task`(server가 맡은 job과 2분을 넘겨 background로 옮겨진 MCP
+    호출 — 결과가 task 알림으로 오고 idle한 Claude를 깨운다: mcp 문서), **running** `shell`(exit 시 재호출). heartbeat 이전에는 shell에만 집합당
     1회 "영원히 잠들 수 있다"는 교정 지시를 냈으나(`gated_shells` marker로 중복 방지), 잠이 3h로 상한된 뒤 그
     경고의 위협 주장은 거짓이 되고 교정 내용은 heartbeat audit이 실제 발생 시점에 나르므로 지시와 marker를
     철거했다(archive `2026-07-30-ploop-silent-shell-gate`) — stop 시점의 gate는 이제 할 말이 없다.
-    `monitor`는 명세상 session 수명 process라 gate하면 영구 교착 — 통과가 정당한 round 종료다. 그 외 타입·미지
+    `monitor`는 gate하지 않는다 — 감시는 제 기한(최대 30분)에 끝나고 그 끝은 loop의 일이 끝났다는 뜻이
+    아니다; `teammate`·`cloud session`은 돌아온다는 약속이 없다. 그 외 타입·미지
     타입·**running이 아닌 status의 shell**(list에 잔류한 terminal shell이 advisor를 영구 유예하는 구멍)·field
     부재(task registry 도달 불가 — 명세상 이때만 배열이 빠진다)는 gating하지 않는다: 실패 방향은 이른
     advisor이지 loop 정지가 아니다(status 부재만은 running으로 간주 — schema 표류 안전). 완료를 기다려야 하는
-    background는 gating 유형(shell·subagent·workflow)으로 두고, server 같은 ambient process는
-    `Monitor`(session 수명 차선)로 돌린다 — ambient가 shell 차선에 살아 있는 한 round 판정이 유예되는 문제는
-    heartbeat가 고치지 못하며(잠만 상한한다), 그 예방선은 launch rules의 Monitor 규칙이다.
+    background는 gating 유형으로 두고, server 같은 끝나지 않을 process는 session에서 떼어 띄운다 — task
+    registry 밖이라 gate에 걸리지 않고 기한도 없다(`Monitor`의 감시는 2.1.271부터 30분 안에 끝나 그 차선이
+    못 된다). 끝나지 않는 것이 shell 차선에 살아 있는 한 round 판정이 유예되는 문제는 heartbeat가 고치지
+    못하며(잠만 상한한다), 그 예방선은 launch rule이다.
 17. **docent 표면 — hook 0·쓰기 0, query-time 해석.** docent는 skill 본문(교리)과 read-only
     resolver(`docent` console script)가 전부다: hooks.json에 등록하지 않아 loop 기계와 접점이 없고,
     `disable-model-invocation: true`라 loop main이 스스로 교리를 주입해 orchestrator 정체성과
@@ -474,18 +479,18 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     재노출되지 않는다. `--exclude-converged`는 완료 anchor를 제외한다(기본 포함 — 끝난 loop
     회고는 1급 용례). docent의 subject는 그 목록의
     loop 하나다. data dir는 `--data-dir`(skill이 `"${CLAUDE_PLUGIN_DATA}"`를
-    관통시킨다)→env→`~/.claude/plugins/data/ploop-*` glob 순으로 해석한다 — placeholder의 skill 본문
-    치환과 data dir layout(`~/.claude/plugins/data/{id}/`)은 공식 문서화되어 있다. 관측 기반 의존은
-    transcript 쪽이다: `~/.claude/projects/*/{session}.jsonl` 위치와 `{session}/subagents/agent-*.jsonl`
-    worker 기록은 미문서 layout이라(실측 2026-07) 표류 시 "not found"/"(absent)"로 degrade한다.
+    관통시킨다)→env→Claude directory의 `plugins/data/ploop-*` glob 순으로 해석한다 — placeholder의 skill 본문
+    치환과 data dir layout(`plugins/data/{id}/`)은 공식 문서화되어 있다. transcript의 자리도
+    문서화되어 있다(sessions·claude-directory: Claude directory — `CLAUDE_CONFIG_DIR`, 없으면 `~/.claude` —
+    의 `projects/<project>/{session}.jsonl`과 `{session}/subagents/`); 거기 없으면 "not found"/"(absent)"로 답한다.
     resolver는 이 경로들을 출력해 worker 내부의 사후 판독을 연다 — advisor에 비가시인 worker 내부가
     docent에는 보이되, 산출의 판정은 여전히 gate가 소유한다(신뢰 model 불변).
 18. **launch prerequisite assertion 레이어 — init provision + READ-only 검사.** ploop은 비자명한 Claude
     Code 설정에 mechanism이 걸려 있고 Claude Code 변경이 그 default를 뒤집어 환경을 silent하게 바꿀 수
-    있다(nested subagent default 표류 5→1→3 — §왜 subagent인가). arm하는 두 문(`/ploop:launch`·`/ploop:on`)이 네 요구를
+    있다(nested subagent default 표류 5→1→3 — §왜 subagent인가). arm하는 두 문(`/ploop:launch`·`/ploop:on`)이 세 요구를
     검사해 미충족을 모아 block하고 각 fix를 한 알람으로 안내한다: ① nested subagent depth pin
     `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH >= 5`(orchestration 환경 계약 — loop 기계는 depth 1로 닫힌다),
-    ② `autoCompactEnabled`, ③ `alwaysThinkingEnabled`, ④ permission mode `bypassPermissions`(무인 전제 —
+    ② `autoCompactEnabled`, ③ permission mode `bypassPermissions`(무인 전제 —
     owner 결정 2026-09-28; 결정 25). bypass만이다 — auto는 classifier 연속 3·누적 20 차단 뒤 prompting으로
     돌아가 guard가 모든 행동을 deny하는 불능 session이 된다. mode는 hook 입력의 `permission_mode`(effective)로
     읽는다 — harness는 project·local settings의 `bypassPermissions`를 무시하므로 선언 read는 거짓 통과다.
@@ -494,12 +499,16 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     `idleCompaction: false`를 요구했다가 owner 결정 2026-12-03으로 거뒀다): compaction 기계(결정 28)는 원인을
     가리지 않고 성립한다 — idle compaction에도 요약 지시와 재정박이 걸리고 기준 학습은 그것을 걸러낸다.
     잃는 것은 그 cycle의 사전 정비 하나이고, 끄면 대신 cache 만료 뒤 context 전체를 다시 읽는다 — 어느
-    쪽이든 운영자의 설정이다. **provision↔enforcement 분리**: settings
+    쪽이든 운영자의 설정이다. **thinking도 요구가 아니다**(2026-12까지 `alwaysThinkingEnabled: true`를
+    요구했다): thinking은 기본이 on이라 `true`는 아무것도 바꾸지 않고, 항상 생각하는 model에서는 `false`도
+    듣지 않는다(settings reference) — 아무것도 바꾸지 않는 key는 launch를 막기만 한다. init도 쓰지 않는다.
+    **provision↔enforcement 분리**: settings
     쓰기는 `claude-automata init`의 본업(PREREQUISITES + env `"5"`)이라 거기서 심어 커밋된
     `.claude/settings.json`으로 기여 machine 전체에 전파하고, ploop은 **읽기만** 한다(결정 12 no-write 보존).
     **소스 = effective 우선**: nesting은 env라 `os.environ`(effective)으로 봐 settings.json만 고치고 재시작
     안 한 미반영 상태를 잡아 재시작을 강제한다 — declared read라면 "설정 있는데 안 먹는" silent 실패가
-    재발한다; compaction·thinking은 runtime 신호가 없어 project settings.json declared를 읽는다(차선).
+    재발한다; compaction은 runtime 신호가 없어 project settings.json의 선언을 읽는다(차선 — 그 선언은 user
+    scope의 `false`를 이긴다).
     **auto-write 기각**: env는 startup 반영이라 재시작이 어차피 필요하므로 self-provision(=settings.json
     write=결정 12 위반)의 실익이 "한 줄 절약"뿐이다. 검사는 확장 가능한 tuple이라 향후 Claude Code 변경의 새
     요구를 한 줄로 더한다(모범 선례 템플릿).
@@ -601,7 +610,13 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     idle"), 이탈을 deny하면 session이 plan mode에 갇힌다. **기각**: tool별 PreToolUse guard(그물이 이미
     받는다), harness의 critical-path 판정을 shell로 재구현한 사전 guard(형태 열거는 harness 진화마다 자라는
     부채 — harness가 판정해 그물로 보낸다), dialog 기한 settings의 provision(user scope라 plugin이 줄 수
-    없고 결정 12 — 기본값 `autoContinueAtUsageLimit` true·`dialogExpiry` 5m이 이미 무인에 맞다). 비무인
+    없고 결정 12 — 기본값 `autoContinueAtUsageLimit` true·`dialogExpiry` 5m이 무인에 맞다), 그리고 같은
+    까닭으로 `permissions.denyInsteadOfPrompting`(2.1.319 — prompt를 기다릴 tool call을 deny하고 질문·plan
+    mode를 빼며 elicitation을 취소한다: guard가 하는 일이지만 user·managed·`--settings`에서만 듣고 hook이
+    켜짐을 볼 수 없다 — 운영자가 더하는 겹일 수는 있어도 guard를 대신하지 못한다). **usage limit의 자동
+    재개에는 상한이 있다**(interactive-mode 문서): 사람의 prompt 없이 세 번까지이고, reset이 24시간 넘게
+    남은 limit(주간 한도)에는 대기 자체가 시작되지 않는다 — 그 뒤의 깨움은 heartbeat의 몫이다(결정 19; limit
+    아래에서 heartbeat의 wake가 무엇이 되는지는 실측하지 못했다). 비무인
     session에서 guard는 marker 부재로 즉시 무음이라 사람의 dialog는 평소대로다.
 26. **anchor가 제 끝을 선언한다 — `end: own`의 loop는 붙들되 감사하지 않는다.** frontmatter `end: own`은
     `deadline:`처럼 anchor의 사실이다: 끝은 anchor 자신의 것이고(run의 끝은 운영 도구의 완료 command, purpose의
@@ -643,7 +658,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     매 정지(결정 21). 주소의 문구는 "loop memory"다 — auto memory가 켜진 session의 system prompt에는 같은
     이름의 다른 directory가 있어 맨 "memory"는 둘을 겹친다(live 실측 2026-12-02, 2.1.334). **형태는 main이 정한다**: 문서·코드·자료·query할 수 있는 저장소. schema·색인·검색
     도구를 싣지 않는다 — 구조는 mission마다 다르고, plugin이 결정론으로 줄 수 있는 것은 자리와 주소뿐이다.
-    **자리는 data dir다**: system temp는 재부팅·temp 청소에 사라져 loop보다 수명이 짧고(candidates가
+    **자리는 data dir다**(plugin update를 넘어 남고, ploop을 마지막 scope에서 uninstall하면
+    `--keep-data` 없이는 지워진다 — plugins reference): system temp는 재부팅·temp 청소에 사라져 loop보다 수명이 짧고(candidates가
     그랬다), repo 안의 gitignored 경로는 `git clean`에 지워지고 worktree마다 갈리며 tx close의 잔여 판정에
     걸린다. data dir는 보호된 `~/.claude` 아래지만 loop는 bypass 전용이라(결정 18) main과 worker의 쓰기가
     묻지 않고 통과한다 — 실측 2026-12-02, 2.1.334: bypass session에서 data dir 아래 Write·Edit·Bash 쓰기와
@@ -751,6 +767,9 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    failsafe(결정 14)가 cap보다 먼저(2회) 끝낸다 — cap은 backstop으로만 남는다. 제 끝을 선언한 anchor의
    loop(결정 26)에서는 cap이 침묵의 상한 그 자체다. advisor가 완수를 안 내고 main이
    무한히 **일하는** 생산적 무한 loop만 이 cap도 못 막으므로(작업이 reset) 그땐 deadline과 `/ploop:off`가 수단이다.
+   같은 cap이 heartbeat에도 닿는다: 곧바로 exit 2를 되풀이하는 `asyncRewake` hook의 wake는 연속 8회에서
+   멎는다(2.1.333). heartbeat의 wake는 3시간 간격이고 깨어난 main의 tool 사용이 counter를 되돌리지만, tool을
+   한 번도 쓰지 않는 main에게는 여덟 번이 끝이다(실측하지 못했다).
 2. **transcript 형식 가정.** hook은 transcript를 parsing하지 않는다(결정 4). 유일한 의존은
    **transcript가 line 단위 append-only라 line 번호가 안정적**이라는 것 하나다(compaction도 append) —
    형식 field가 아니라 파일 구조이고, slice cut이 그것을 딛는다. harness의 request 기록 row(2.1.300 —

@@ -44,10 +44,10 @@ When every line below holds, claude-automata is installed.
   themselves — settings, seed and specs are each repository's, and its own
   session start says so.
 - The repository's `.claude/settings.json` carries the environment this
-  autonomy needs: `model` is `"opus[1m]"`, `alwaysThinkingEnabled` `true`,
-  `autoCompactEnabled` `true`, `autoCompactWindow` `1000000`,
-  `autoMemoryEnabled` `false`, and the `clomia/claude-automata` marketplace
-  is registered with its plugins enabled. It sets no permission mode: Claude
+  autonomy needs: `model` is `"opus[1m]"`, `autoCompactEnabled` `true`,
+  `autoCompactWindow` `1000000`, `autoMemoryEnabled` `false`, and the
+  `clomia/claude-automata` marketplace is registered with its plugins
+  enabled. It sets no permission mode: Claude
   Code takes `bypassPermissions` only from the command line or user
   settings, never from a repository's.
   The autonomous runs (ploop loops, refine workflows) are unattended — they

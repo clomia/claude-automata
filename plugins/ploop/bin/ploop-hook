@@ -18,17 +18,13 @@ entry="$1"
 [ -n "$entry" ] || exit 0
 
 # post-tool-batch fires on every tool batch of every agent of every session: a
-# session with no armed loop ends here, before uv. The event opens with
-# `{"session_id":"…"` (measured 2026-12, 2.1.334); an opening that reads
-# otherwise goes on to python, which decides for itself.
-if [ "$entry" = "post-tool-batch" ]; then
-    input=$(cat)
-    session=$(printf '%s' "$input" | head -c 200 |
-        sed -n 's/^{"session_id":"\([A-Za-z0-9_-]*\)".*/\1/p')
-    if [ -n "$session" ] &&
-        [ ! -e "${CLAUDE_PLUGIN_DATA:-/nonexistent}/${session}_active" ]; then
-        exit 0
-    fi
+# session with no armed loop ends here, before uv. The session is the one the
+# harness names in the hook's environment (CLAUDE_CODE_SESSION_ID — the
+# event's session_id); without it the entry goes on to python, which decides
+# for itself.
+if [ "$entry" = "post-tool-batch" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] &&
+    [ ! -e "${CLAUDE_PLUGIN_DATA:-/nonexistent}/${CLAUDE_CODE_SESSION_ID}_active" ]; then
+    exit 0
 fi
 
 if ! command -v uv >/dev/null 2>&1 ||
@@ -70,11 +66,7 @@ fi
 # The compaction entries hold nothing back, whatever uv or python exits with:
 # a PreCompact hook's exit 2 blocks the compaction (decision 28).
 case "$entry" in
-    post-tool-batch)
-        printf '%s' "$input" | run_src "$@" || true
-        exit 0
-        ;;
-    compact-note)
+    post-tool-batch | compact-note)
         run_src "$@" || true
         exit 0
         ;;

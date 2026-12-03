@@ -10,12 +10,13 @@ agent-*.jsonl files).
 The data dir resolves --data-dir first (the skill passes
 "${CLAUDE_PLUGIN_DATA}" through — placeholder substitution in skill content is
 documented), then the CLAUDE_PLUGIN_DATA env var, then the documented layout
-~/.claude/plugins/data/ploop-* (plugins-reference: ~/.claude/plugins/data/{id}/).
-Transcript discovery is the observation-based part: the
-~/.claude/projects/*/{session}.jsonl location and its
-{session}/subagents/agent-*.jsonl worker records are undocumented layouts
-(measured 2026-07); when they drift the output degrades to "not found" /
-"(absent)" markers.
+plugins/data/ploop-* under the Claude directory (plugins-reference:
+plugins/data/{id}/).
+The Claude directory is CLAUDE_CONFIG_DIR, else ~/.claude.  Transcripts are
+found where the harness documents them (sessions, claude-directory):
+projects/*/{session}.jsonl under it, with the workers' records in
+{session}/subagents/; a session whose files are not there reads "not found" /
+"(absent)".
 
 The listing shows only loops launched in the invoking project directory —
 resolved --project-dir first (the skill passes "${CLAUDE_PROJECT_DIR}"
@@ -49,8 +50,13 @@ def resolve_data_dir(flag: str | None) -> Path | None:
     for value in (flag, os.environ.get("CLAUDE_PLUGIN_DATA")):
         if value and value.strip():
             return Path(value.strip())
-    found = sorted(Path.home().glob(".claude/plugins/data/ploop-*"))
+    found = sorted(claude_home().glob("plugins/data/ploop-*"))
     return found[0] if found else None
+
+
+def claude_home() -> Path:
+    """Where Claude Code keeps its state: CLAUDE_CONFIG_DIR, else ~/.claude."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
 def resolve_project_dir(flag: str | None) -> str:
@@ -75,7 +81,7 @@ def encodes(path: str, name: str) -> bool:
 
 
 def find_transcripts(session_id: str) -> list[Path]:
-    return sorted(Path.home().glob(f".claude/projects/*/{session_id}.jsonl"))
+    return sorted(claude_home().glob(f"projects/*/{session_id}.jsonl"))
 
 
 def launched_here(ws: Workspace, project_dir: str) -> bool | None:
@@ -193,7 +199,7 @@ def render_session(ws: Workspace) -> str:
         else:
             lines.append(f"  worker records:  {subagents} (absent)")
     if not transcripts:
-        lines.append("  transcript:      not found under ~/.claude/projects")
+        lines.append(f"  transcript:      not found under {claude_home() / 'projects'}")
     return "\n".join(lines)
 
 
