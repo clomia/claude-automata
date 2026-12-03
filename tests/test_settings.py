@@ -14,6 +14,7 @@ def test_fresh_merge_carries_all_prerequisites():
     assert out["alwaysThinkingEnabled"] is True
     assert out["autoMemoryEnabled"] is False
     assert out["autoCompactEnabled"] is True
+    assert out["autoCompactWindow"] == 1_000_000
     assert out["model"] == "opus[1m]"
     assert "permissions" not in out  # init writes no permission mode
     assert out["env"]["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] == "5"
