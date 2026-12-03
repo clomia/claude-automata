@@ -3,7 +3,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from claude_automata import cli, provision
+from claude_automata import cli, provision, settings
 
 
 def test_init_outside_git_repo_writes_nothing(tmp_path, monkeypatch, capsys):
@@ -28,7 +28,7 @@ def test_init_writes_settings_and_reports(
     monkeypatch.setattr(
         cli.plugins,
         "ensure_plugins",
-        lambda root: provision.Outcome("plugins", "ok", "all installed"),
+        lambda root, install: provision.Outcome("plugins", "ok", "all installed"),
     )
     monkeypatch.setattr(cli.plugins, "published", lambda root: {"tx": "1.0.0"})
 
@@ -69,7 +69,7 @@ def test_init_fails_when_provisioning_fails(
     monkeypatch.setattr(
         cli.plugins,
         "ensure_plugins",
-        lambda root: provision.Outcome("plugins", "deferred", plugins_note),
+        lambda root, install: provision.Outcome("plugins", "deferred", plugins_note),
     )
     assert cli.init() == 1
     assert not convergence_record.exists()
@@ -88,7 +88,7 @@ def test_plugin_convergence_runs_after_settings_write(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.provision, "path_note", lambda outcomes: None)
     settings_path = tmp_path / ".claude" / "settings.json"
 
-    def install(root):
+    def install(root, install):
         data = json.loads(settings_path.read_text())
         assert data["enabledPlugins"]["tx@claude-automata"] is True
         data["enabledPlugins"]["extra@claude-automata"] = True
@@ -113,7 +113,7 @@ def test_init_succeeds_when_plugins_deferred(
     monkeypatch.setattr(
         cli.plugins,
         "ensure_plugins",
-        lambda root: provision.Outcome("plugins", "deferred", plugins_note),
+        lambda root, install: provision.Outcome("plugins", "deferred", plugins_note),
     )
     assert cli.init() == 0
     assert "deferred" in capsys.readouterr().out
@@ -167,7 +167,7 @@ def test_an_old_claude_code_holds_the_plugins_as_they_are(
         lambda: provision.Outcome("claude", "failed", "2.1.317 is older"),
     )
 
-    def touched(root):
+    def touched(root, install):
         raise AssertionError("the plugins must be left as they are")
 
     monkeypatch.setattr(cli.plugins, "ensure_plugins", touched)
@@ -188,12 +188,63 @@ def test_update_converges_the_machine_and_touches_no_repository(
     monkeypatch.setattr(cli.provision, "path_note", lambda outcomes: None)
     reached = []
 
-    def machine_only(root):
-        reached.append(root)
+    def machine_only(root, install):
+        reached.append((root, install))
         return provision.Outcome("plugins", "ok", "all current")
 
     monkeypatch.setattr(cli.plugins, "ensure_plugins", machine_only)
     assert cli.update() == 0
-    assert reached == [None]
+    assert reached == [(None, False)]
     assert not (tmp_path / ".claude").exists() and not convergence_record.exists()
     assert capsys.readouterr().out.splitlines()[0].startswith("claude-automata ")
+
+
+def test_update_records_a_repository_that_is_converged_as_it_stands(
+    tmp_path, monkeypatch, capsys, convergence_record
+):
+    """A machine nobody attends never runs init, and its checkout must stay as
+    it is.  The repository converged through its own pull request: where init
+    would change nothing, update records it — reading, never writing.  Settings
+    that adopted the plugins but differ are named as init's to converge; a
+    repository that never adopted them gets neither a record nor a line."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.provision, "ensure_all", list)
+    monkeypatch.setattr(cli.provision, "gh_auth_note", lambda: None)
+    monkeypatch.setattr(cli.provision, "path_note", lambda outcomes: None)
+    reached = []
+
+    def plugin_step(root, install):
+        reached.append((root.resolve(), install))
+        return provision.Outcome("plugins", reached_status[0], "…")
+
+    reached_status = ["ok"]
+    monkeypatch.setattr(cli.plugins, "ensure_plugins", plugin_step)
+    monkeypatch.setattr(cli.plugins, "published", lambda root: {"tx": "1.0.0"})
+    path = tmp_path / ".claude" / "settings.json"
+
+    assert cli.update() == 0  # never adopted
+    assert reached == [(tmp_path.resolve(), False)]  # answers for it, installs nothing
+    assert not convergence_record.exists() and not path.exists()
+    assert "repository" not in capsys.readouterr().out
+
+    path.parent.mkdir()
+    behind = {"enabledPlugins": {"tx@claude-automata": True}}
+    path.write_text(json.dumps(behind))
+    assert cli.update() == 0
+    assert not convergence_record.exists() and json.loads(path.read_text()) == behind
+    assert "init converges it" in capsys.readouterr().out
+
+    converged = json.dumps(settings.merged({"statusLine": {"type": "command"}}))
+    path.write_text(converged)
+    assert cli.update() == 0
+    assert path.read_text() == converged
+    record = {str(tmp_path.resolve()): {"tx": "1.0.0"}}
+    assert json.loads(convergence_record.read_text()) == record
+    assert "recorded" in capsys.readouterr().out
+
+    # a machine that did not converge records nothing, whatever the settings say
+    convergence_record.unlink()
+    reached_status[0] = "failed"
+    assert cli.update() == 1 and not convergence_record.exists()
+    assert "recorded" not in capsys.readouterr().out

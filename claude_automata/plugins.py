@@ -220,10 +220,12 @@ HELD_NOTE = (
 )
 
 
-def ensure_plugins(root: Path | None) -> Outcome:
+def ensure_plugins(root: Path | None, install: bool) -> Outcome:
     """One idempotent convergence of the plugin cache: the machine's installs
-    brought to the published versions — and, for the repository at `root`,
-    its own made complete.  With no repository (`update`), the machine alone."""
+    brought to the published versions — and, with `install`, the repository at
+    `root` made complete.  `root` is the repository this run answers for: an
+    install of its own left behind fails the run either way, since whatever
+    the run then says of that repository would be false."""
     if claude_bin() is None:
         return Outcome("plugins", "deferred", DEFERRED_NOTE)
     here = root or Path.cwd()
@@ -243,7 +245,7 @@ def ensure_plugins(root: Path | None) -> Outcome:
         }
     )
     installed = []
-    for name in plugin_names() if root is not None else ():
+    for name in plugin_names() if install else ():
         if present is not None and name in present:
             continue
         _, reason = run_claude(
@@ -271,6 +273,6 @@ def ensure_plugins(root: Path | None) -> Outcome:
         if said
     ]
     if not done:
-        current = "all installed and current" if root is not None else "all current"
+        current = "all installed and current" if install else "all current"
         return Outcome("plugins", "ok", current)
     return Outcome("plugins", "installed", " | ".join(done))

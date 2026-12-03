@@ -93,3 +93,16 @@ def test_the_manifest_names_what_it_stopped_publishing():
     published = {plugin["name"] for plugin in REPO_MANIFEST["plugins"]}
     assert not published & set(renames)
     assert all(target is None or target in published for target in renames.values())
+
+
+def test_the_marketplace_entrys_other_keys_are_the_hosts():
+    """init owns the entry's `source` alone: what a host set beside it — its
+    own choice to follow the marketplace by itself — survives, and a `source`
+    that points elsewhere is brought back."""
+    theirs = {"source": {"source": "git", "url": "x"}, "autoUpdate": True}
+    out = settings.merged({"extraKnownMarketplaces": {"claude-automata": theirs}})
+    assert out["extraKnownMarketplaces"]["claude-automata"] == {
+        "source": {"source": "github", "repo": "clomia/claude-automata"},
+        "autoUpdate": True,
+    }
+    assert settings.merged(out) == out
