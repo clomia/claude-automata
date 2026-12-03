@@ -52,7 +52,7 @@ itself.
 
 At a session start the plugin SHALL show one notice naming `/version-up:update` when a plugin of the session is
 behind its published version, or when the session sits in a repository that adopted claude-automata and runs a
-plugin newer than the version `init` last recorded for that repository on this machine, or one the record does
+plugin newer than the version last recorded for that repository on this machine, or one the record does
 not hold. A repository adopted it when its own settings enable a plugin of the marketplace. Otherwise nothing
 SHALL be shown.
 
@@ -85,6 +85,11 @@ SHALL be shown.
 
 - **WHEN** a session starts in a linked worktree of a repository whose main working tree converged
 - **THEN** it is held against that same record
+
+#### Scenario: A record that update wrote
+
+- **WHEN** the repository's record on this machine was written by `update`, which observed it converged, and no plugin of the session is newer than it
+- **THEN** the session starts without a notice, as with a record init wrote
 
 ### Requirement: The marketplace names what it stopped publishing
 
