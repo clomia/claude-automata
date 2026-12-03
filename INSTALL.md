@@ -6,9 +6,10 @@ memory. This document defines the **installed state**, not the procedure. The
 path there is yours to derive: it depends on this repository, and you are the
 one who can see it.
 
-An update converges on the same state. When the plugins have moved and a
-session start says this repository has not converged since, this is the
-document you re-read: lines that already hold stay as they are.
+An update converges on the same state. When a session start says the
+installation is behind, or the plugins stopped loading after the marketplace
+changed, this is the document you re-read: lines that already hold stay as
+they are.
 
 ## Installed state
 
@@ -22,17 +23,22 @@ When every line below holds, claude-automata is installed.
   line is its own version: output that doesn't start with a version line is
   the stale cache talking, not init. Its output is the oracle for
   prerequisites, so act on its notes instead of re-deriving them. Init also
-  installs the marketplace and every plugin into the local plugin cache —
-  and uninstalls what the marketplace no longer publishes —
-  through the claude CLI — resolved from PATH or its standard install
-  location — so the restart below loads them whole; when claude cannot be
-  found at all the plugins line reads `deferred`, init writes only the
-  settings declaration, and the cache converges once you put claude on PATH
-  and re-run init.
+  brings the plugins up, through the claude CLI — resolved from PATH or its
+  standard install location: it updates every install of them on this
+  machine to the published versions, installs what this repository lacks
+  and uninstalls the retired ones, so the restart below loads them whole.
+  The update is machine-wide because the marketplace catalog is: once
+  refreshed, an install left behind can stop loading. A Claude Code older
+  than the plugins run on is reported first, and the plugins are then left
+  as they are until it is updated. When claude cannot be found at all the
+  plugins line reads `deferred`, init writes only the settings declaration,
+  and the cache converges once you put claude on PATH and re-run init.
 - The plugins this repository runs are the versions the marketplace
-  publishes: a session start carries no claude-automata update notice.
-  Updating them is a person's act, in `/plugin` — say so and wait; it is not
-  yours to do.
+  publishes and none fails to load: a session start carries no
+  claude-automata notice. Init brings them there. Other repositories on this
+  machine have their plugins updated by the same run and converge the rest
+  themselves — settings, seed and specs are each repository's, and its own
+  session start says so.
 - The repository's `.claude/settings.json` carries the environment this
   autonomy needs: `model` is `"opus[1m]"`, `alwaysThinkingEnabled` `true`,
   `autoCompactEnabled` `true`, `autoCompactWindow` `1000000`,

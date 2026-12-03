@@ -120,3 +120,9 @@ def test_plugins_state_one_claude_code_range():
         for path in manifests
     }
     assert len(manifests) == 4 and len(ranges) == 1 and None not in ranges
+
+    # init holds the machine's Claude Code against the same release
+    from claude_automata import settings
+
+    floor = ".".join(map(str, settings.CLAUDE_CODE_FLOOR))
+    assert ranges == {f">={floor}"}

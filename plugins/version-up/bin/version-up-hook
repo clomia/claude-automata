@@ -15,7 +15,7 @@ set -e
 [ -n "$1" ] || exit 0
 
 if ! command -v uv >/dev/null 2>&1; then
-    if [ "$1" = converge-command ]; then
+    if [ "$1" = update-command ]; then
         printf '%s' '{"decision":"block","reason":"uv is not installed — claude-automata cannot run, and nothing was delivered. https://docs.astral.sh/uv/getting-started/installation/"}'
     else
         printf '%s' '{"systemMessage":"claude-automata plugins require uv (Python package manager). Install it from https://docs.astral.sh/uv/getting-started/installation/ — without uv, no plugin hooks can run."}'
@@ -24,7 +24,7 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 if ! uv python find ">=3.15" >/dev/null 2>&1 && ! uv python install 3.15 >/dev/null 2>&1; then
-    if [ "$1" = converge-command ]; then
+    if [ "$1" = update-command ]; then
         printf '%s' '{"decision":"block","reason":"uv cannot provision Python >= 3.15 (it needs a download, or a newer uv: uv self update) — nothing was delivered."}'
     else
         printf '%s' '{"systemMessage":"uv cannot provision Python >= 3.15 (it needs a download, or a newer uv: uv self update) — claude-automata hooks are off this session."}'

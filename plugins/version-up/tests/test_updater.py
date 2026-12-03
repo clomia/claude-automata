@@ -22,11 +22,12 @@ def test_outdated_reports_only_installed_and_behind():
     assert updater.outdated(remote, local) == ["a 1.0.0 > 2.0.0"]
 
 
-def test_build_message_names_marketplace_and_points_at_plugin():
-    message = updater.build_message(["a 1.0.0 > 2.0.0", "b 1.0.0 > 3.0.0"])
-    assert "Claude-automata can now be updated." in message
-    assert "[a 1.0.0 > 2.0.0] [b 1.0.0 > 3.0.0]" in message
-    assert "/plugin" in message
+def test_the_persons_line_names_one_command_whatever_is_behind():
+    behind = updater.build_message(["ploop 0.1.0 > 0.2.0", "tx 1.0.0 > 1.1.0"])
+    assert "[ploop 0.1.0 > 0.2.0] [tx 1.0.0 > 1.1.0]" in behind
+    for line in (behind, updater.build_message([])):
+        assert line.startswith("Claude-automata")
+        assert line.endswith(f"/{updater.UPDATE_COMMAND}")
 
 
 def test_fetch_remote_versions_joins_sources_and_skips_bad_manifests(monkeypatch):
@@ -231,41 +232,49 @@ def test_a_repository_behind_its_plugins_is_unconverged(tmp_path, monkeypatch):
     assert not updater.unconverged(plugins, "/work/here")
 
 
-def test_the_notice_asks_for_an_update_before_a_convergence(
+def test_a_start_says_what_is_behind_to_the_person_and_to_the_agent(
     tmp_path, monkeypatch, capsys
 ):
-    """Behind the published versions, the update comes first — converging on a
-    version about to be replaced is wasted.  Once current, the repository is
-    told to converge; converged, the session starts in silence."""
+    """Behind the published versions, or only behind its own plugins, the
+    installation is brought up to date by one piece of work: the person's
+    line names its command, the agent is told in words — to say it once, do
+    it on the user's word, and leave it in an unattended run.  An
+    installation that is current starts in silence."""
     monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
-    monkeypatch.setattr(updater.sys, "stdin", io.StringIO(json.dumps({"cwd": "/work"})))
     monkeypatch.setattr(updater, "CONVERGED", tmp_path / "converged.json")
     monkeypatch.setattr(updater, "repository", lambda project_dir: "/work")
     monkeypatch.setattr(
         updater, "session_plugins", lambda project: [plugin_row("2026-12-03T03:00:00Z")]
     )
 
-    def notice(published: str) -> str:
+    def start(published: str) -> dict:
         monkeypatch.setattr(updater, "fetch_remote_versions", lambda: {"tx": published})
         monkeypatch.setattr(updater.sys, "stdin", io.StringIO("{}"))
         (tmp_path / "data" / updater.CACHE_FILENAME).unlink(missing_ok=True)
         updater.check_for_update()
-        return capsys.readouterr().out
+        out = capsys.readouterr().out
+        return json.loads(out) if out else {}
 
-    assert "/plugin" in notice("1.1.0") and "converge" not in notice("1.1.0")
-    assert f"/{updater.CONVERGE_COMMAND}" in notice("1.0.0")
+    for published, said in (("1.1.0", "[tx 1.0.0 > 1.1.0]"), ("1.0.0", "converged")):
+        told = start(published)
+        context = told["hookSpecificOutput"]["additionalContext"]
+        assert said in told["systemMessage"] and said in context
+        assert told["systemMessage"].endswith(f"/{updater.UPDATE_COMMAND}")
+        assert told["hookSpecificOutput"]["hookEventName"] == "SessionStart"
+        for part in ("once the user agrees", "unattended", updater.INSTALL_DOC):
+            assert part in context
     (tmp_path / "converged.json").write_text(
         json.dumps({"/work": "2026-12-03T05:00:00+00:00"})
     )
-    assert notice("1.0.0") == ""
+    assert start("1.0.0") == {}
 
 
-def test_the_convergence_is_delivered_with_the_command(monkeypatch, capsys):
+def test_the_work_is_delivered_with_the_command(monkeypatch, capsys):
     """The instruction rides the expansion a person typed, and names the one
     definition of the installed state."""
-    event = {"command_name": updater.CONVERGE_COMMAND}
+    event = {"command_name": updater.UPDATE_COMMAND}
     monkeypatch.setattr(updater.sys, "stdin", io.StringIO(json.dumps(event)))
-    updater.converge_command()
+    updater.update_command()
     delivered = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert delivered["hookEventName"] == "UserPromptExpansion"
     assert updater.INSTALL_DOC in delivered["additionalContext"]

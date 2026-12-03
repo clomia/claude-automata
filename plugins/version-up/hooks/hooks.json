@@ -16,14 +16,14 @@
     ],
     "UserPromptExpansion": [
       {
-        "matcher": "^version-up:converge$",
+        "matcher": "^version-up:update$",
         "hooks": [
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/version-up-hook",
-            "args": ["converge-command"],
+            "args": ["update-command"],
             "timeout": 30,
-            "statusMessage": "version-up: opening a convergence"
+            "statusMessage": "version-up: handing over the update"
           }
         ]
       }
