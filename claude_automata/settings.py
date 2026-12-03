@@ -12,6 +12,7 @@ PREREQUISITES = {
     "alwaysThinkingEnabled": True,
     "autoMemoryEnabled": False,
     "autoCompactEnabled": True,
+    "autoCompactWindow": 1_000_000,
     "model": "opus[1m]",
 }
 
