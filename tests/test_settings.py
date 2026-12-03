@@ -84,12 +84,12 @@ def test_overridden_flags_conflicting_local_settings():
     assert settings.overridden({"permissions": {"defaultMode": "plan"}}) == []
 
 
-def test_a_plugin_the_marketplace_no_longer_publishes_is_not_enabled():
-    """A retired plugin fails to load wherever it stays enabled.  Only the
-    named ones go: a plugin this init does not know may be newer than it."""
-    retired = f"{settings.RETIRED[0]}@claude-automata"
-    out = settings.merged(
-        {"enabledPlugins": {retired: True, "unknown@claude-automata": True}}
-    )
-    assert retired not in out["enabledPlugins"]
-    assert out["enabledPlugins"]["unknown@claude-automata"] is True
+def test_the_manifest_names_what_it_stopped_publishing():
+    """A plugin renamed away is recorded in the manifest's `renames`, which is
+    what makes Claude Code drop it from settings and switch it off on every
+    machine: no name vanishes from `plugins` without a line there."""
+    renames = REPO_MANIFEST.get("renames", {})
+    assert renames.get("version-up-alert", "absent") is None
+    published = {plugin["name"] for plugin in REPO_MANIFEST["plugins"]}
+    assert not published & set(renames)
+    assert all(target is None or target in published for target in renames.values())

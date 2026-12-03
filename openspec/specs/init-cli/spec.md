@@ -212,33 +212,6 @@ version을 읽지 못했을 때는 기록을 바꾸지 않아야 한다(MUST NOT
 - **WHEN** linked worktree에서 init이 수렴하면
 - **THEN** 기록의 key는 그 repository의 main working tree다
 
-### Requirement: 발행이 끝난 plugin의 회수
-
-`init`은 발행이 끝난 plugin — 이름이 바뀌었거나 거둬져 init이 이름으로 아는 것 — 을 거둬야 한다(SHALL): machine
-전역(user scope)의 설치본과 이 repository에 묶인 설치본을 uninstall하고, settings의 `enabledPlugins`에서 그
-key를 지운다. 다른 repository에 묶인 설치본과 init이 모르는 plugin은 건드리지 않아야 한다(MUST NOT) — 발행이
-끝난 plugin은 설치된 채 매 session에서 load에 실패하고, 낡은 init은 새 plugin을 그것으로 오인해서는 안 된다.
-
-#### Scenario: 이름이 바뀐 plugin
-
-- **WHEN** 옛 이름의 설치본이 user scope나 이 repository에 남은 machine에서 init이 실행되면
-- **THEN** 그 설치본이 uninstall되고 plugins 항목이 그것을 retired로 보고한다
-
-#### Scenario: 다른 repository의 설치본
-
-- **WHEN** 옛 이름의 설치본이 다른 repository에 묶여 있으면
-- **THEN** init은 그것을 건드리지 않는다
-
-#### Scenario: settings의 옛 key
-
-- **WHEN** settings의 `enabledPlugins`에 발행이 끝난 plugin의 key가 있으면
-- **THEN** init 뒤 그 key는 없다
-
-#### Scenario: init이 모르는 plugin
-
-- **WHEN** 이 marketplace의 plugin 가운데 init이 발행 중으로도 발행이 끝난 것으로도 알지 못하는 것이 설치돼 있으면
-- **THEN** init은 그 설치본과 그 key를 그대로 둔다
-
 ### Requirement: Python 판정
 
 `init`은 plugin의 hook runner가 uv에게서 받는 interpreter가 final release가 되게 해야 한다(SHALL): pre-release면
@@ -309,9 +282,9 @@ version으로 올려야 한다(SHALL): 뒤처졌거나 load에 실패하는 것�
 ### Requirement: machine만의 update
 
 `claude-automata update`는 machine의 것만 수렴해야 한다(SHALL): 도구, Claude Code 판정, machine의 모든
-설치본의 update, user scope에 남은 발행이 끝난 plugin의 회수. repository를 읽거나 쓰지 않아야 한다(MUST NOT) —
-settings를 쓰지 않고, plugin을 project scope로 설치하지 않고, 수렴을 기록하지 않는다. git repository 밖에서도
-돌아야 한다(MUST). 출력과 exit code는 init의 같은 항목들과 같다.
+설치본의 update. repository를 읽거나 쓰지 않아야 한다(MUST NOT) — settings를 쓰지 않고, plugin을 project
+scope로 설치하지 않고, 수렴을 기록하지 않는다. git repository 밖에서도 돌아야 한다(MUST). 출력과 exit code는
+init의 같은 항목들과 같다.
 
 #### Scenario: 채택하지 않은 repository에서
 

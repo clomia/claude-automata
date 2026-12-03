@@ -4,6 +4,7 @@ description: Describes the main agent's actions to the advisor in the advisor lo
 tools: Read, Write
 model: claude-sonnet-5[1m]
 effort: medium
+omitClaudeMd: true
 ---
 
 `round` 파일을 처음부터 끝까지 빠짐없이 모두 읽어라.

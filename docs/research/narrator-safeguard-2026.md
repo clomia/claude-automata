@@ -22,3 +22,8 @@
   "모든 생각·시도·결과를 나열"이 내부 추론 재현 요청으로 오분류된 것으로 본다.
 
 재측정은 대조군 arm만 다시 돌리면 된다 — 통과하면 pin을 alias로 되돌린다.
+
+- ✅ **재측정 2026-12-03 (Claude Code 2.1.335): 대조군 3/3 거부, 같은 category.** `claude -p`(main haiku)가 실제
+  round slice로 narrator를 `model="sonnet"`으로 세 번 호출 — 세 번 모두 "Sonnet 5.5's safeguards flagged this
+  message … [reasoning_extraction]". 2.1.312–2.1.319의 flagged message 처리 변경은 이 거부를 풀지 않았다.
+  pin은 그대로다.

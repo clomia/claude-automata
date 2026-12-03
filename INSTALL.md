@@ -29,8 +29,10 @@ When every line below holds, claude-automata is installed.
   prerequisites, so act on its notes instead of re-deriving them. Init also
   brings the plugins up, through the claude CLI — resolved from PATH or its
   standard install location: it updates every install of them on this
-  machine to the published versions, installs what this repository lacks
-  and uninstalls the retired ones, so the restart below loads them whole.
+  machine to the published versions and installs what this repository
+  lacks, so the restart below loads them whole. A plugin the marketplace
+  stopped publishing is switched off by Claude Code itself once the catalog
+  is refreshed; its name leaves the settings without anyone's edit.
   The update is machine-wide because the marketplace catalog is: once
   refreshed, an install left behind can stop loading. A Claude Code older
   than the plugins run on is reported first, and the plugins are then left
