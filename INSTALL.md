@@ -104,7 +104,14 @@ When every line below holds, claude-automata is installed.
   silently by you: the integration branch; the fate of pre-existing specs
   (keep and repair, or delete, but history is never transcribed into new
   specs); whether human review requirements coexist with agent self-merge
-  (all rulesets apply together, and the most restrictive wins).
+  (all rulesets apply together, and the most restrictive wins); which of the
+  repository's costly CI jobs carry the tx gate. A job that carries it runs
+  once when a series of transactions lands, on the series' top pull request,
+  and not at all for a change whose agent judged the job adds nothing to its
+  correctness; a job without it runs on every pull request, drafts included.
+  The gate and its wiring are the tx plugin's
+  [`references/ci-gate.md`](https://github.com/clomia/claude-automata/blob/main/plugins/tx/references/ci-gate.md),
+  and the workflows carry what the user chose.
 - After the adoption merged: open PRs from before it are rebased so the new
   checks can report, and — where the protection landed — a later `/tx:open`
   has reported it upgraded with required checks. Steady state: every seed
