@@ -1818,7 +1818,6 @@ def satisfy_prerequisites(
     *,
     depth="5",
     auto_compact=True,
-    idle_compaction=False,
     thinking=True,
 ):
     """Satisfy the arming prerequisites the environment holds; return the project dir.
@@ -1835,11 +1834,7 @@ def satisfy_prerequisites(
     (proj / ".claude").mkdir(parents=True, exist_ok=True)
     (proj / ".claude" / "settings.json").write_text(
         json.dumps(
-            {
-                "autoCompactEnabled": auto_compact,
-                "idleCompaction": idle_compaction,
-                "alwaysThinkingEnabled": thinking,
-            }
+            {"autoCompactEnabled": auto_compact, "alwaysThinkingEnabled": thinking}
         )
     )
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(proj))
@@ -2060,11 +2055,20 @@ class TestLaunch:
         assert (tmp_path / "s1_loop.log").read_text() == "old log"
         assert (tmp_path / "s1_advisor_running").exists()
 
-    def test_all_prerequisites_met_arms(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("idle_compaction", [None, True, False])
+    def test_all_prerequisites_met_arms(self, tmp_path, monkeypatch, idle_compaction):
         """With nesting (env >= 5), auto compaction, and thinking all satisfied,
-        the launch clears the assertion and arms the loop."""
+        the launch clears the assertion and arms the loop — whatever the
+        project says of idle compaction, or nothing: that is the operator's
+        setting, not a prerequisite."""
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
-        self.prereqs(tmp_path, monkeypatch)
+        settings = self.prereqs(tmp_path, monkeypatch) / ".claude" / "settings.json"
+        if idle_compaction is not None:
+            declared = {
+                **json.loads(settings.read_text()),
+                "idleCompaction": idle_compaction,
+            }
+            settings.write_text(json.dumps(declared))
         monkeypatch.setattr(
             "sys.stdin",
             self.make_stdin(
@@ -2089,7 +2093,6 @@ class TestLaunch:
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH",
             ),
             ({"auto_compact": False}, "bypassPermissions", "autoCompactEnabled"),
-            ({"idle_compaction": True}, "bypassPermissions", "idleCompaction"),
             ({"thinking": False}, "bypassPermissions", "alwaysThinkingEnabled"),
             ({}, "auto", "claude --permission-mode bypassPermissions"),
             ({}, None, "claude --permission-mode bypassPermissions"),
