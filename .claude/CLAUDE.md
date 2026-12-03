@@ -30,7 +30,7 @@
 
 ## Python
 
-**uv로 python 3.14를 사용해라. 3.14버전은 PEP 749, 750, 758, 765, 768가 적용되어 있다.**
+**uv로 python 3.15를 사용해라. 3.14부터 PEP 749, 750, 758, 765, 768가 적용되어 있다.**
 
 - PEP 758: except 구문 괄호 생략 `except TimeoutError, ConnectionError:`
 - PEP 749: 이제 `from __future__ import annotations` 필요 없음

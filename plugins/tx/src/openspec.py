@@ -20,7 +20,7 @@ from typing import NoReturn
 from src.repo import git
 
 PIN = "2.3.0"
-NPX_MISSING = "npx not found — openspec requires Node.js >= 22.20."
+NPX_MISSING = "npx not found — tx runs the OpenSpec CLI on Node.js >= 26."
 
 
 def main() -> NoReturn:

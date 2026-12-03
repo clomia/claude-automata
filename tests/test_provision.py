@@ -7,22 +7,22 @@ from claude_automata import provision
 
 def test_present_tools_are_ok(monkeypatch):
     monkeypatch.setattr(provision.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(provision, "node_version", lambda node: (22, 20))
+    monkeypatch.setattr(provision, "node_version", lambda node: (26, 0))
     assert provision.ensure_gh().status == "ok"
     assert provision.ensure_node().status == "ok"
     assert provision.ensure_repomix().status == "ok"
 
 
 def test_node_below_floor_is_replaced(monkeypatch, tmp_path):
-    # The floor is the pinned OpenSpec CLI's: a 22 older than 22.20 is replaced too.
+    # The floor is the newest LTS line: an LTS one line older is replaced too.
     monkeypatch.setattr(provision.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(provision, "node_version", lambda node: (22, 19))
-    monkeypatch.setattr(provision, "latest_node_lts", lambda: "v22.21.0")
+    monkeypatch.setattr(provision, "node_version", lambda node: (24, 23))
+    monkeypatch.setattr(provision, "latest_node_lts", lambda: "v26.14.0")
     monkeypatch.setattr(provision, "extract", lambda url, into: tmp_path)
     monkeypatch.setattr(provision, "link", lambda binary, name: None)
     outcome = provision.ensure_node()
     assert outcome.status == "installed"
-    assert "v22.19 on PATH is below 22.20" in outcome.note
+    assert "v24.23 on PATH is below 26" in outcome.note
 
 
 def test_npm_env_prefers_local_bin():
@@ -82,10 +82,10 @@ def test_unsupported_platform_fails_with_guidance(monkeypatch):
 
 def test_pick_lts_takes_newest_lts_at_or_above_the_floor():
     releases = [
-        {"version": "v23.1.0", "lts": False},
-        {"version": "v22.21.0", "lts": "Jod"},
-        {"version": "v20.18.0", "lts": "Iron"},
+        {"version": "v27.1.0", "lts": False},
+        {"version": "v26.14.0", "lts": "Lithium"},
+        {"version": "v24.23.0", "lts": "Krypton"},
     ]
-    assert provision.pick_lts(releases) == "v22.21.0"
+    assert provision.pick_lts(releases) == "v26.14.0"
     with pytest.raises(LookupError):
-        provision.pick_lts([{"version": "v20.18.0", "lts": "Iron"}])
+        provision.pick_lts([{"version": "v24.23.0", "lts": "Krypton"}])

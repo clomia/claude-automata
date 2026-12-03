@@ -1,7 +1,7 @@
 [project]
 name = "tx"
-version = "0.20.0"
-requires-python = ">=3.14"
+version = "0.21.0"
+requires-python = ">=3.15"
 dependencies = []
 
 [build-system]

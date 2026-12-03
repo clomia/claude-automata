@@ -14,10 +14,10 @@ set -e
 [ -n "$1" ] || exit 0
 
 if ! command -v uv >/dev/null 2>&1 ||
-    { ! uv python find ">=3.14" >/dev/null 2>&1 && ! uv python install 3.14 >/dev/null 2>&1; }; then
+    { ! uv python find ">=3.15" >/dev/null 2>&1 && ! uv python install 3.15 >/dev/null 2>&1; }; then
     exit 0
 fi
 
 plugin_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 0
 export PYTHONPATH="$plugin_root"
-exec uv run --no-project --python ">=3.14" python -P -B -s -m src "$@"
+exec uv run --no-project --python ">=3.15" python -P -B -s -m src "$@"
