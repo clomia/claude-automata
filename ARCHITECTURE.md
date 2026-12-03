@@ -123,7 +123,13 @@ hook 주입 message 조립).
   것이다** — 제 settings가 kit의 plugin을 켠 repository. user scope의 plugin은 machine의 모든 session에
   닿으므로, 이 구분이 없으면 채택한 적 없는 repository마다 뒤처졌다고 말하고 init — 곧 채택 — 을 처방하게
   된다(version-up 0.6.0의 결함, 실측). 그런 자리에서 뒤처질 수 있는 것은 machine뿐이고 답은 `update`다:
-  init에서 repository의 몫(settings, project scope 설치, 기록)을 뺀 것. **사람의 말 없이는 아무것도 바뀌지
+  init에서 repository에 쓰는 몫(settings, project scope 설치)을 뺀 것. **아무도 앉지 않는 machine은 관측으로
+  기록한다**: 기록의 writer가 init뿐이면 init을 돌릴 사람이 없는 machine — checkout이 그대로여야 하는 fleet
+  worker — 은 기록을 가질 길이 없어 매 session이 뒤처졌다고 듣는다(소비자 fleet의 지적, 2026-12). repository는
+  제 pull request로 수렴하고, 그 machine에서는 `update`가 init이 그 checkout에서 바꿀 것이 없음을 보고
+  기록한다 — 읽을 뿐 쓰지 않는다. 바꿀 것이 남은 동안은 기록이 없고, 그때의 "뒤처졌다"는 참이다.
+  **init은 marketplace entry의 `source`만 쓴다** — 그 entry의 다른 key(host가 고른 `autoUpdate`)는 host의
+  것이다: kit이 auto-update를 채택하지 않는다는 것은 쓰지 않는다는 뜻이지 지운다는 뜻이 아니다. **사람의 말 없이는 아무것도 바뀌지
   않는다**(auto-update 비채택과 같은 이유): session 시작에 plugin과 도구를 고치는 hook은 도는 환경을
   운영자 모르게 바꾼다 — 무인 run의 agent는 그대로 두고 보고한다. **init의 plugin update는 machine
   전체다**: catalog가 machine의 것이어서, 한 repository의 수렴이 그것을 최신화하면 다른 repository의 옛

@@ -43,7 +43,8 @@ def plugin_names() -> list[str]:
 
 def merged(current: dict) -> dict:
     """Return `current` with every prerequisite applied and an ignored
-    permission mode removed; unrelated keys survive."""
+    permission mode removed; unrelated keys survive — the marketplace entry's
+    own (a host's `autoUpdate`) among them: init owns its `source` alone."""
     out = copy.deepcopy(current)
     out.update(PREREQUISITES)
     permissions = out.get("permissions")
@@ -55,13 +56,24 @@ def merged(current: dict) -> dict:
         if not permissions:
             del out["permissions"]
     out.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = "5"
-    out.setdefault("extraKnownMarketplaces", {})[MARKETPLACE] = {
-        "source": {"source": "github", "repo": MARKETPLACE_REPO}
+    marketplaces = out.setdefault("extraKnownMarketplaces", {})
+    entry = marketplaces.get(MARKETPLACE)
+    marketplaces[MARKETPLACE] = {
+        **(entry if isinstance(entry, dict) else {}),
+        "source": {"source": "github", "repo": MARKETPLACE_REPO},
     }
     enabled = out.setdefault("enabledPlugins", {})
     for name in plugin_names():
         enabled[f"{name}@{MARKETPLACE}"] = True
     return out
+
+
+def adopted(current: dict) -> bool:
+    """True iff these settings enable a plugin of the marketplace."""
+    enabled = current.get("enabledPlugins")
+    return isinstance(enabled, dict) and any(
+        on and str(key).endswith(f"@{MARKETPLACE}") for key, on in enabled.items()
+    )
 
 
 def overridden(local: dict) -> list[str]:

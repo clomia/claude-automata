@@ -51,12 +51,13 @@ def home(root: Path) -> Path:
     return common.parent if common.name == ".git" else common
 
 
-def record_convergence(root: Path, versions: dict[str, str]) -> None:
+def record_convergence(root: Path, versions: dict[str, str]) -> bool:
     """Leave the fact version-up holds a session's plugins against: the
-    versions this repository converged at, on this machine.  With no versions
-    to name — the catalog could not be read — there is no fact to leave."""
+    versions this repository converged at, on this machine — True once it is
+    written.  With no versions to name — the catalog could not be read — there
+    is no fact to leave."""
     if not versions:
-        return
+        return False
     try:
         records = read_json(CONVERGED)
     except json.JSONDecodeError:
@@ -69,6 +70,8 @@ def record_convergence(root: Path, versions: dict[str, str]) -> None:
         scratch.replace(CONVERGED)
     except OSError:
         scratch.unlink(missing_ok=True)
+        return False
+    return True
 
 
 def own_version() -> str:
@@ -120,16 +123,16 @@ def init() -> int:
             f"settings.local.json overrides {', '.join(conflicts)} — remove them there, or init's values will not apply"
         )
 
-    statuses = machine(root, notes)
+    statuses = machine(root, notes, install=True)
     if not statuses & {"failed", "deferred"}:
         record_convergence(root, plugins.published(root))
     return 1 if "failed" in statuses else 0
 
 
-def machine(root: Path | None, notes: list[str]) -> set[str]:
+def machine(root: Path | None, notes: list[str], *, install: bool) -> set[str]:
     """Converge what is the machine's — the tools, Claude Code, the plugins —
-    and, where there is a repository, its plugins with them; print every line
-    and return the statuses."""
+    and, with `install`, the plugins the repository at `root` lacks; print
+    every line and return the statuses."""
     outcomes = provision.ensure_all()
     claude = plugins.ensure_claude()
     if claude is not None:
@@ -137,7 +140,7 @@ def machine(root: Path | None, notes: list[str]) -> set[str]:
     if claude is not None and claude.status == "failed":
         outcomes.append(provision.Outcome("plugins", "deferred", plugins.HELD_NOTE))
     else:
-        outcomes.append(plugins.ensure_plugins(root))
+        outcomes.append(plugins.ensure_plugins(root, install))
     for outcome in outcomes:
         print(f"{outcome.tool:<10} {outcome.status} {outcome.note}".rstrip())
     notes += [
@@ -152,10 +155,37 @@ def machine(root: Path | None, notes: list[str]) -> set[str]:
 
 def update() -> int:
     """The machine alone: its plugins and the tools they expect.  No
-    repository is read or written — the one a session sits in may never have
-    adopted claude-automata."""
+    repository is written — the one a session sits in may never have adopted
+    claude-automata.
+
+    Run inside a repository that already holds everything init writes, it
+    records that repository as converged on this machine: the repository
+    converged through its own pull request, and a machine nobody attends — a
+    fleet worker, whose checkout must stay as it is — takes its record by
+    observing."""
     print(f"claude-automata {own_version()}")
-    return 1 if "failed" in machine(None, []) else 0
+    root = git_root()
+    statuses = machine(root, [], install=False)
+    if root is not None and not statuses & {"failed", "deferred"}:
+        observe(root)
+    return 1 if "failed" in statuses else 0
+
+
+def observe(root: Path) -> None:
+    """Record the repository's convergence where init would change nothing in
+    it; where it adopted the plugins and init would, say so."""
+    try:
+        current = read_json(root / ".claude" / "settings.json")
+    except json.JSONDecodeError:
+        return
+    if settings.merged(current) == current:
+        if record_convergence(root, plugins.published(root)):
+            print(f"{'repository':<10} ok converged as it stands — recorded")
+    elif settings.adopted(current):
+        print(
+            f"{'repository':<10} behind its settings are not what init writes —"
+            " init converges it"
+        )
 
 
 def main() -> None:
@@ -170,7 +200,7 @@ def main() -> None:
     )
     commands.add_parser(
         "update",
-        help="bring this machine's plugins and tools up to date — touches no repository",
+        help="bring this machine's plugins and tools up to date — writes no repository",
     )
     command = parser.parse_args().command
     sys.exit({"init": init, "update": update}[command]())

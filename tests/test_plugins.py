@@ -74,7 +74,7 @@ def converge(monkeypatch, tmp_path, **fake_kwargs):
     monkeypatch.setattr(
         plugins, "run_claude", fake_run_claude(calls, tmp_path, **fake_kwargs)
     )
-    return plugins.ensure_plugins(tmp_path), calls
+    return plugins.ensure_plugins(tmp_path, True), calls
 
 
 def installs(calls):
@@ -116,7 +116,7 @@ def test_list_shape_drift_falls_through_to_full_install(monkeypatch, tmp_path):
         return drifted(args, cwd)
 
     monkeypatch.setattr(plugins, "run_claude", run)
-    outcome = plugins.ensure_plugins(tmp_path)
+    outcome = plugins.ensure_plugins(tmp_path, True)
     assert outcome.status == "installed"
     assert installs(calls) == plugin_names()
 
@@ -132,7 +132,7 @@ def test_partial_failure_continues_and_reports(monkeypatch, tmp_path):
 def test_missing_claude_cli_defers(monkeypatch, tmp_path):
     monkeypatch.setattr(plugins.shutil, "which", lambda name: None)
     monkeypatch.setattr(plugins, "CLAUDE_STANDARD_PATHS", ())
-    outcome = plugins.ensure_plugins(tmp_path)
+    outcome = plugins.ensure_plugins(tmp_path, True)
     assert outcome.status == "deferred"
     assert "re-run init" in outcome.note
 
@@ -148,7 +148,7 @@ def test_claude_off_path_resolves_from_standard_location(monkeypatch, tmp_path):
     monkeypatch.setattr(
         plugins, "run_claude", fake_run_claude(calls, tmp_path, listed=[])
     )
-    outcome = plugins.ensure_plugins(tmp_path)
+    outcome = plugins.ensure_plugins(tmp_path, True)
     assert outcome.status == "installed"
     assert installs(calls) == plugin_names()
 
@@ -156,7 +156,7 @@ def test_claude_off_path_resolves_from_standard_location(monkeypatch, tmp_path):
 def test_marketplace_failure_reports_reason(monkeypatch, tmp_path):
     monkeypatch.setattr(plugins.shutil, "which", lambda name: "/usr/bin/claude")
     monkeypatch.setattr(plugins, "run_claude", lambda args, cwd: (None, "no network"))
-    outcome = plugins.ensure_plugins(tmp_path)
+    outcome = plugins.ensure_plugins(tmp_path, True)
     assert outcome.status == "failed"
     assert "no network" in outcome.note
 
@@ -241,19 +241,32 @@ def test_an_update_the_cli_skipped_is_not_an_update(monkeypatch, tmp_path):
     assert outcome.status == "failed" and "folder in use" in outcome.note
 
 
-def test_with_no_repository_only_the_machine_is_converged(monkeypatch, tmp_path):
-    """`update` has no repository: installs are brought up wherever they sit,
-    and nothing is installed into the directory it runs from."""
+def test_update_installs_nothing_and_answers_for_the_repository_it_runs_in(
+    monkeypatch, tmp_path
+):
+    """`update` installs nothing into the directory it runs from, with or
+    without a repository.  Run inside one, it still answers for it: an install
+    of that repository's own which the CLI skipped fails the run, as it does
+    for init — whatever the run then recorded of the repository would be false."""
     monkeypatch.chdir(tmp_path)
     name = plugin_names()[0]
-    others = [{"id": f"{name}@{MARKETPLACE}", "scope": "user", "version": "0.9.0"}]
-    calls = []
-    monkeypatch.setattr(plugins.shutil, "which", lambda name: "/usr/bin/claude")
-    monkeypatch.setattr(
-        plugins,
-        "run_claude",
-        fake_run_claude(calls, tmp_path, listed=[], others=others),
-    )
-    outcome = plugins.ensure_plugins(None)
+    behind = {"id": f"{name}@{MARKETPLACE}", "version": "0.9.0"}
+
+    def run(root, others, skipped=frozenset()):
+        calls = []
+        monkeypatch.setattr(plugins.shutil, "which", lambda name: "/usr/bin/claude")
+        monkeypatch.setattr(
+            plugins,
+            "run_claude",
+            fake_run_claude(calls, tmp_path, listed=[], others=others, skipped=skipped),
+        )
+        return plugins.ensure_plugins(root, False), calls
+
+    outcome, calls = run(None, [{**behind, "scope": "user"}])
     assert installs(calls) == []
     assert outcome.note == f"updated: user ({name} 0.9.0 -> 1.0.0)"
+
+    own = [{**behind, "scope": "project", "projectPath": str(tmp_path)}]
+    outcome, calls = run(tmp_path, own, skipped={tmp_path})
+    assert installs(calls) == []
+    assert outcome.status == "failed" and "folder in use" in outcome.note
