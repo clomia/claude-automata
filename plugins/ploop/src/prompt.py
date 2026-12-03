@@ -204,24 +204,40 @@ def format_anchor_notice(
 def format_rebalance_brief(
     *, records: dict[str, Path], amend_command: str, focus: str = ""
 ) -> str:
-    """What a rebalance hands the main agent (decision 29): the review the user
-    asks for, the records to judge it from, and the one way the anchor is
-    amended.  It names the review's four objects and leaves the method open."""
+    """What a rebalance hands the main agent (decision 29): a place to review
+    from, one question to review by, the records, and what amending the anchor
+    sets off.  It gives no method.  The question — the loop as a launch of
+    today — is there because the agent that chose a course reviews it toward
+    confirming it, and because it yields the test of an amendment."""
     listed = "\n".join(f"{name}: {path}" for name, path in records.items())
     brief = (
-        "The user called a rebalance: a mid-course review of this loop, with the"
-        " authority to amend its anchor.\n\n"
-        "Review in depth — the path so far, the path ahead, the current strategy,"
-        " and whether the anchor still points at the best direction now known."
-        " The records are complete where your recollection is a summary:\n"
+        "The user called a rebalance: the loop leaves its course to examine the"
+        " course itself, with the authority to amend its anchor.\n\n"
+        "Step far back — out of the current round, out of the current strategy —"
+        " and see the whole: where the loop set out and what the launch took for"
+        " granted, the path it actually walked and what it passed over or assumed"
+        " without testing, where it stands, and how far things have moved since"
+        " launch — in the situation and in what is known. The records are"
+        " complete where your recollection is a summary:\n"
         f"{listed}\n\n"
-        "Then re-aim. Strategy lives in the loop memory: bring it in line with"
-        " what the review settled. The anchor states what the user wants in the"
-        " end: to amend it, write its whole new text to a file and run\n"
+        "Then hold the course open again: were this loop launched today by a"
+        " user who knew all of that, what would they ask for, and how would you"
+        " pursue it? The distance from there to the present course is what a"
+        " rebalance closes. Look for the better course, not for reasons the"
+        " present one is right, and reason it through to the end.\n\n"
+        "Re-aim. Strategy lives in the loop memory: bring it in line with what"
+        " the review settled. The anchor states what the user wants in the end,"
+        " and everything in this loop is judged against its text. Amend it where"
+        " that user would have asked differently — toward what they are after,"
+        " not toward what the loop has managed. An amendment re-judges whatever"
+        " stood on the old text — work finished and in flight, yours and"
+        " delegated, and the loop memory: trace what it sets off before you make"
+        " it, and carry it through after. To amend, write the anchor's whole new"
+        " text to a file — it replaces the old entire, and what it omits is no"
+        " longer asked of the loop — and run\n"
         f"{amend_command} <file>\n"
         "It applies one amendment, within this rebalance; the frontmatter's"
-        " `end:` stays as launched. From then on the loop is held to the amended"
-        " text.\n\n"
+        " `end:` stays as launched.\n\n"
         "Report to the user what holds, what changed, and why.\n"
     )
     return brief + (f"The user's focus: {focus}\n" if focus else "")

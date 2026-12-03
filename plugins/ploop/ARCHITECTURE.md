@@ -694,8 +694,15 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     방향을 알게 되기 때문이다. 종전에는 owner가 점검 요청을 손으로 쓰고 `anchor.md`를 직접 고쳤다.
     `/ploop:rebalance [focus]`가 둘을 한 번에 연다: main은 지나온 길·나아갈 길·현재 전략·anchor의 방향을
     기록(loop log·audit-history·memory)에서 검토하고 — 초기 round에 대한 main의 기억은 이미 요약이다 —
-    전략은 memory에, 방향은 anchor에 반영한 뒤 사용자에게 보고한다. brief는 그 네 대상과 기록의 경로만
-    주고 방법은 main에게 둔다. **anchor는 사용자의 의도다 — loop는 제 목표를 스스로 고쳐 쓰지 않는다.**
+    전략은 memory에, 방향은 anchor에 반영한 뒤 사용자에게 보고한다. **brief는 방법이 아니라 자리와 물음을
+    준다**: 자리는 진행 중인 round와 전략의 바깥 — launch가 당연시한 것, 실제로 걸은 길과 그 길이 지나친
+    것, 지금 선 곳, launch 이후 달라진 것을 한눈에 두는 곳이다. 물음은 하나다: 지금 아는 것을 다 아는
+    사용자가 이 loop를 오늘 launch한다면 무엇을 청하고 main은 어떻게 좇겠는가. 경로를 고른 agent의 자기
+    검토는 그 경로의 확인으로 기울므로 brief는 더 나은 경로를 찾으라고 말하고, 개정의 기준도 그 물음에서
+    나온다 — 그 사용자가 다르게 청했을 자리만, loop가 해낸 것 쪽이 아니라 사용자가 좇는 것 쪽으로. 기록의
+    경로와 개정의 파급은 사실로 적는다: 개정은 옛 text 위에 섰던 전부(끝난 일·진행 중인 일·위임한 일·
+    memory)를 다시 판정하고, 새 text는 옛 text를 통째로 대체한다(빠진 것은 더는 요구가 아니다).
+    **anchor는 사용자의 의도다 — loop는 제 목표를 스스로 고쳐 쓰지 않는다.**
     그래서 개정은 사람의 행위를 요구하고, 타이핑된 slash command가 그 행위다: UserPromptExpansion은 사람의
     command에만 fire하고 skill은 model이 부를 수 없으며, hook이 그때 남긴 token이 있어야 개정
     entry(`amend-anchor` — main이 Bash로 부르는 runner entry)가 듣는다. 권한은 그 turn의 것이다: 개정 한
