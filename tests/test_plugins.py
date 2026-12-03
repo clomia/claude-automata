@@ -260,3 +260,29 @@ def test_an_update_the_cli_skipped_is_not_an_update(monkeypatch, tmp_path):
         skipped={tmp_path},
     )
     assert outcome.status == "failed" and "folder in use" in outcome.note
+
+
+def test_with_no_repository_only_the_machine_is_converged(monkeypatch, tmp_path):
+    """`update` has no repository: installs are brought up wherever they sit
+    and the machine-wide retired one goes, but nothing is installed into the
+    directory it runs from and nothing pinned to a repository is uninstalled."""
+    monkeypatch.setattr(plugins, "RETIRED", ("gone",))
+    monkeypatch.chdir(tmp_path)
+    name = plugin_names()[0]
+    others = [
+        {"id": f"{name}@{MARKETPLACE}", "scope": "user", "version": "0.9.0"},
+        {"id": f"gone@{MARKETPLACE}", "scope": "user"},
+        {"id": f"gone@{MARKETPLACE}", "scope": "project", "projectPath": str(tmp_path)},
+    ]
+    calls = []
+    monkeypatch.setattr(plugins.shutil, "which", lambda name: "/usr/bin/claude")
+    monkeypatch.setattr(
+        plugins,
+        "run_claude",
+        fake_run_claude(calls, tmp_path, listed=[], others=others),
+    )
+    outcome = plugins.ensure_plugins(None)
+    assert installs(calls) == []
+    uninstalls = [args[2:] for args, _ in calls if args[:2] == ["plugin", "uninstall"]]
+    assert uninstalls == [[f"gone@{MARKETPLACE}", "--scope", "user"]]
+    assert outcome.note == f"updated: user ({name} 0.9.0 -> 1.0.0) | retired: gone"

@@ -111,11 +111,18 @@ hook 주입 message 조립).
   machine의 모든 설치본의 update, 빠진 것의 install, 발행이 끝난 것의 회수, 도구, settings. 판단이 드는
   부분 — init의 note, 기억의 재형성, repository의 결정 — 은 agent가 INSTALL.md를 따라 한다; 그 문서는
   절차가 아니라 상태라서 설치와 update가 같은 것을 읽는다. **계기는 사실에서 나온다**: init이 수렴을
-  마칠 때 machine에 시각을 남기고, version-up이 session 시작에 그것을 plugin의 마지막 변경에 댄다.
-  발행본보다 뒤이거나 그 기록보다 plugin이 새로우면 사람에게 한 줄(`/version-up:update`)을 보이고
-  agent에게 같은 사실을 말로 건넨다 — 줄을 읽지 않는 사람도, 다른 언어를 쓰는 사람도 agent에게서 듣고
-  동의만 하면 된다. 기록의 writer가 init인 까닭: 기록 없는 옛 repository는 전부 한 번 듣고, 새 설치는
-  기록과 함께 태어나 듣지 않으며, 손으로 돌린 init도 안내를 거둔다. **사람의 말 없이는 아무것도 바뀌지
+  마칠 때 그 repository가 수렴한 plugin version을 machine에 남기고, version-up이 session 시작에 session이
+  도는 version을 거기에 댄다. 발행본보다 뒤이거나 그 기록보다 plugin이 새로우면 사람에게 한
+  줄(`/version-up:update`)을 보이고 agent에게 같은 사실을 말로 건넨다 — 줄을 읽지 않는 사람도, 다른 언어를
+  쓰는 사람도 agent에게서 듣고 동의만 하면 된다. 기록의 writer가 init인 까닭: 기록 없는 옛 repository는
+  전부 한 번 듣고, 새 설치는 기록과 함께 태어나 듣지 않으며, 손으로 돌린 init도 안내를 거둔다. 기록이
+  시각이 아니라 version이고 key가 checkout이 아니라 repository(main working tree — linked worktree가 같이
+  쓴다)인 까닭: harness는 plugin을 켠 directory마다 설치본을 새로 만들고, 같은 version의 새 설치본은 변화가
+  아니다(시각을 대던 기록은 worktree마다 뒤처졌다고 말했다 — 실측). **수렴은 채택한 repository의
+  것이다** — 제 settings가 kit의 plugin을 켠 repository. user scope의 plugin은 machine의 모든 session에
+  닿으므로, 이 구분이 없으면 채택한 적 없는 repository마다 뒤처졌다고 말하고 init — 곧 채택 — 을 처방하게
+  된다(version-up 0.6.0의 결함, 실측). 그런 자리에서 뒤처질 수 있는 것은 machine뿐이고 답은 `update`다:
+  init에서 repository의 몫(settings, project scope 설치, 기록)을 뺀 것. **사람의 말 없이는 아무것도 바뀌지
   않는다**(auto-update 비채택과 같은 이유): session 시작에 plugin과 도구를 고치는 hook은 도는 환경을
   운영자 모르게 바꾼다 — 무인 run의 agent는 그대로 두고 보고한다. **init의 plugin update는 machine
   전체다**: catalog가 machine의 것이어서, 한 repository의 수렴이 그것을 최신화하면 다른 repository의 옛

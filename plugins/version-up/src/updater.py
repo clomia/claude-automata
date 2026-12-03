@@ -12,20 +12,25 @@ branch, fetched under a 6-hour cooldown.
 Two things can be behind.  The plugins themselves, when a newer release is
 published.  And what they expect of the machine and the repository — tools,
 settings, seeded files, the shape of the specs — which a plugin update leaves
-where it was: `init` records when it last converged a repository on this
-machine, and a plugin changed after that record (or no record) says the
-repository has yet to follow.
+where it was: `init` records the plugin versions a repository converged at
+on this machine, and a session running a newer one (or no record) says the
+repository has yet to follow.  That second thing is a repository's only if
+it adopted claude-automata — its own settings enable one of the plugins.  A
+session anywhere else carries them from the machine's scope and has nothing
+to converge: telling it otherwise would talk every repository on the machine
+into an installation.
 
 Either way the answer is one piece of work, and it is the agent's: `init`
 updates the plugins, the tools and the settings, and INSTALL.md defines the
-state to reach.  So the notice names one command for the person
-(`/version-up:update`), and the same start tells the agent in words — a person
-who never reads a status line, or reads another language, hears it from the
-agent and only has to agree.  Nothing is changed without that word: a session
-start that rewrote plugins and tools would change a running environment from
-under its operator, and an unattended run is told to leave it.  The command's
-instruction rides its expansion, as context, because a skill body comes back
-after every compaction.
+state to reach — or, where the repository never adopted the plugins, `update`
+brings the machine up and leaves the repository alone.  So the notice names
+one command for the person (`/version-up:update`), and the same start tells
+the agent in words — a person who never reads a status line, or reads another
+language, hears it from the agent and only has to agree.  Nothing is changed
+without that word: a session start that rewrote plugins and tools would
+change a running environment from under its operator, and an unattended run
+is told to leave it.  The command's instruction rides its expansion, as
+context, because a skill body comes back after every compaction.
 
 The notice re-emits on every fire (startup, resume, clear) until the
 installation is current; only the fetch is cooled.  `compact` is deliberately
@@ -43,7 +48,6 @@ import subprocess
 import sys
 import time
 import urllib.request
-from datetime import datetime
 from pathlib import Path
 
 MARKETPLACE = "claude-automata"
@@ -58,21 +62,31 @@ CONVERGED = Path.home() / ".local" / "share" / "claude-automata" / "converged.js
 INSTALL_DOC = "https://github.com/clomia/claude-automata/blob/main/INSTALL.md"
 UPDATE_COMMAND = "version-up:update"
 UNCONVERGED = "its plugins changed since this repository last converged"
-# The work itself, worded once: the command a person types hands it over as
-# asked for, the session start as waiting for the user's word.
-WORK = (
+# The work itself, worded once for each of two places a session can sit in.
+# A repository that adopted claude-automata converges whole; one that did not
+# — the plugins reach the session from the machine's own scope — has nothing
+# to converge, and only the machine is brought up.
+WORK_HERE = (
     "`uvx claude-automata@latest init` does the mechanical part — it updates the"
     " plugins on this machine, the tools and this repository's settings — and"
     " its output says what is left. INSTALL.md defines the state to reach and"
     f" is written to be re-read: {INSTALL_DOC}\n"
-    "Make every line of it hold again, by the oracles it names. It ends with a"
-    " restart of Claude Code, which is the user's: report what changed and what"
-    " is left for them.\n"
+    "Make every line of it hold again, by the oracles it names."
 )
-UPDATE_DIRECTIVE = (
-    "The user asked to bring claude-automata up to date here — this repository"
-    " and this machine.\n" + WORK
+WORK_MACHINE = (
+    "`uvx claude-automata@latest update` does it: it updates the plugins on"
+    " this machine and the tools they expect, and its output says what is left."
+    " This place has not adopted claude-automata — no settings of its own"
+    " enable the plugins — and stays as it is."
 )
+CLOSING = (
+    " It ends with a restart of Claude Code, which is the user's: report what"
+    " changed and what is left for them.\n"
+)
+
+
+def work(here: bool) -> str:
+    return (WORK_HERE if here else WORK_MACHINE) + CLOSING
 
 
 def http_json(url: str) -> object | None:
@@ -165,22 +179,24 @@ def versions_of(plugins: list[dict]) -> dict[str, str]:
     return versions
 
 
-def moment(value: object) -> datetime | None:
-    """An ISO 8601 instant with its offset, or None."""
-    try:
-        parsed = datetime.fromisoformat(value) if isinstance(value, str) else None
-    except ValueError:
-        return None
-    return parsed if parsed and parsed.tzinfo else None
-
-
-def repository(project_dir: str | None) -> str | None:
-    """The key `init` records a convergence under: the repository's root."""
+def repository(project_dir: str | None) -> tuple[str, str] | None:
+    """(root, home) of the repository this session sits in.  The root holds
+    its settings.  The home is the key `init` records a convergence under:
+    the main working tree, which its linked worktrees share — or the git
+    directory, where there is none."""
     if not project_dir:
         return None
     try:
         result = subprocess.run(
-            ["git", "-C", project_dir, "rev-parse", "--show-toplevel"],
+            [
+                "git",
+                "-C",
+                project_dir,
+                "rev-parse",
+                "--path-format=absolute",
+                "--show-toplevel",
+                "--git-common-dir",
+            ],
             capture_output=True,
             text=True,
             timeout=CLI_TIMEOUT,
@@ -188,20 +204,38 @@ def repository(project_dir: str | None) -> str | None:
         )
     except OSError, subprocess.TimeoutExpired:
         return None
-    root = result.stdout.strip()
-    return os.path.realpath(root) if result.returncode == 0 and root else None
+    paths = result.stdout.splitlines()
+    if result.returncode != 0 or len(paths) != 2 or not all(paths):
+        return None
+    root, common = (os.path.realpath(path) for path in paths)
+    in_tree = os.path.basename(common) == ".git"
+    return root, os.path.dirname(common) if in_tree else common
 
 
-def unconverged(plugins: list[dict], project_dir: str | None) -> bool:
-    """True iff a plugin of this session changed after `init` last converged
-    this repository on this machine — or it never did.  Whatever cannot be
-    read as that says nothing: an unknown never raises the notice."""
-    changes = [at for plugin in plugins if (at := moment(plugin.get("lastUpdated")))]
-    root = repository(project_dir)
-    if not changes or root is None:
-        return False
-    converged = moment(load_cache(CONVERGED).get(root))
-    return converged is None or converged < max(changes)
+def adopted(root: str) -> bool:
+    """True iff the repository took claude-automata in: its own settings
+    enable a plugin of the marketplace — what `init` writes, and what an
+    install at project or local scope writes.  Plugins that reach the session
+    from the user's scope alone are the machine's, not the repository's."""
+    for name in ("settings.json", "settings.local.json"):
+        enabled = load_cache(Path(root) / ".claude" / name).get("enabledPlugins")
+        if isinstance(enabled, dict) and any(
+            on and str(key).endswith(f"@{MARKETPLACE}") for key, on in enabled.items()
+        ):
+            return True
+    return False
+
+
+def unconverged(versions: dict[str, str], home: str) -> bool:
+    """True iff this session runs a plugin newer than the version `init` last
+    converged the repository at on this machine — or one it has no record of."""
+    record = load_cache(CONVERGED).get(home)
+    if not isinstance(record, dict):
+        return bool(versions)
+    return any(
+        not isinstance(record.get(name), str) or is_newer(version, record[name])
+        for name, version in versions.items()
+    )
 
 
 def parse_version(v: str) -> tuple[int, ...]:
@@ -242,7 +276,7 @@ def build_message(rows: list[str]) -> str:
     return f"{name} {behind} — /{UPDATE_COMMAND}"
 
 
-def build_context(rows: list[str]) -> str:
+def build_context(rows: list[str], here: bool) -> str:
     """The agent's words for the same fact.  The person was shown one line and
     may not have read it, so the agent says it once — and does the work once
     they agree.  An unattended run has nobody to agree."""
@@ -251,8 +285,8 @@ def build_context(rows: list[str]) -> str:
         f"claude-automata is behind on this machine: {what}.\n"
         "Bringing it up to date is yours to do once the user agrees. They were"
         " shown a one-line notice and may not have read it: tell them once, in"
-        " their language.\n" + WORK + "In an unattended run nobody can agree:"
-        " leave it, and say so in your report.\n"
+        " their language.\n" + work(here) + "In an unattended run nobody can"
+        " agree: leave it, and say so in your report.\n"
     )
 
 
@@ -331,8 +365,11 @@ def check_for_update() -> None:
 
     project = session_project(event)
     plugins = session_plugins(project)
-    rows = outdated(remote, versions_of(plugins))
-    if not rows and not unconverged(plugins, project):
+    versions = versions_of(plugins)
+    rows = outdated(remote, versions)
+    place = repository(project)
+    here = place is not None and adopted(place[0])
+    if not rows and not (here and unconverged(versions, place[1])):
         return
     sys.stdout.write(
         json.dumps(
@@ -340,7 +377,7 @@ def check_for_update() -> None:
                 "systemMessage": build_message(rows),
                 "hookSpecificOutput": {
                     "hookEventName": "SessionStart",
-                    "additionalContext": build_context(rows),
+                    "additionalContext": build_context(rows, here),
                 },
             }
         )
@@ -350,14 +387,23 @@ def check_for_update() -> None:
 def update_command() -> None:
     """UserPromptExpansion hook (matcher: version-up:update): hand the main
     agent the work a person called for."""
-    if read_event().get("command_name") != UPDATE_COMMAND:
+    event = read_event()
+    if event.get("command_name") != UPDATE_COMMAND:
         return
+    place = repository(session_project(event))
+    here = place is not None and adopted(place[0])
+    asked = (
+        "The user asked to bring claude-automata up to date here — this"
+        " repository and this machine.\n"
+        if here
+        else "The user asked to bring claude-automata up to date on this machine.\n"
+    )
     sys.stdout.write(
         json.dumps(
             {
                 "hookSpecificOutput": {
                     "hookEventName": "UserPromptExpansion",
-                    "additionalContext": UPDATE_DIRECTIVE,
+                    "additionalContext": asked + work(here),
                 }
             }
         )

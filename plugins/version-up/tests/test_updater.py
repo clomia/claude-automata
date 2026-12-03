@@ -3,6 +3,7 @@ and the end-to-end emit/cooldown/clear behavior of the hook entry point."""
 
 import io
 import json
+import subprocess
 import time
 from types import SimpleNamespace
 
@@ -200,52 +201,66 @@ class TestCheckForUpdate:
         assert json.loads(cache_file.read_text())["last_check_ts"] > 0
 
 
-def plugin_row(changed: str) -> dict:
-    return {
-        "id": "tx@claude-automata",
-        "version": "1.0.0",
-        "enabled": True,
-        "scope": "user",
-        "lastUpdated": changed,
-    }
-
-
-def test_a_repository_behind_its_plugins_is_unconverged(tmp_path, monkeypatch):
-    """`init` records when it converged a repository on this machine.  A plugin
-    changed after that — or no record at all — is a repository to converge;
-    what cannot be read says nothing."""
+def test_a_session_ahead_of_its_repositorys_record_is_unconverged(
+    tmp_path, monkeypatch
+):
+    """`init` records the plugin versions a repository converged at on this
+    machine.  A session running a newer one — or a plugin, or a repository,
+    the record does not hold — has yet to follow; a reinstall at the same
+    version changes nothing."""
     record = tmp_path / "converged.json"
     monkeypatch.setattr(updater, "CONVERGED", record)
-    monkeypatch.setattr(updater, "repository", lambda project_dir: "/work/here")
-    plugins = [plugin_row("2026-12-03T03:22:29.736Z")]
+    versions = {"tx": "1.2.0", "ploop": "0.9.0"}
 
-    assert updater.unconverged(plugins, "/work/here")  # never converged
-    record.write_text(json.dumps({"/work/here": "2026-12-01T00:00:00+00:00"}))
-    assert updater.unconverged(plugins, "/work/here")  # converged before the change
-    record.write_text(json.dumps({"/work/here": "2026-12-03T04:00:00+00:00"}))
-    assert not updater.unconverged(plugins, "/work/here")
-    record.write_text(json.dumps({"/work/elsewhere": "2026-12-03T04:00:00+00:00"}))
-    assert updater.unconverged(plugins, "/work/here")  # another repository's record
+    assert updater.unconverged(versions, "/work/here")  # never converged
+    record.write_text(json.dumps({"/work/here": {"tx": "1.1.0", "ploop": "0.9.0"}}))
+    assert updater.unconverged(versions, "/work/here")  # tx moved since
+    record.write_text(json.dumps({"/work/here": {"tx": "1.2.0", "ploop": "0.9.0"}}))
+    assert not updater.unconverged(versions, "/work/here")
+    assert not updater.unconverged({"tx": "1.1.0"}, "/work/here")  # older: outdated's
+    assert updater.unconverged({**versions, "refine": "0.1.0"}, "/work/here")
+    assert updater.unconverged(versions, "/work/elsewhere")
+    record.write_text(json.dumps({"/work/here": "2026-12-03T05:00:00+00:00"}))
+    assert updater.unconverged(versions, "/work/here")  # not a record of versions
+    assert not updater.unconverged({}, "/work/here")  # no plugin, nothing to follow
 
-    assert not updater.unconverged([plugin_row("not a time")], "/work/here")
-    monkeypatch.setattr(updater, "repository", lambda project_dir: None)
-    assert not updater.unconverged(plugins, "/work/here")
+
+def test_linked_worktrees_share_their_repositorys_home(tmp_path):
+    """The record is the repository's, not a checkout's: a linked worktree
+    answers with its own root — where its settings are — and the home of the
+    main working tree.  Outside a repository there is neither."""
+    main, linked = tmp_path / "main", tmp_path / "linked"
+    main.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], cwd=main, check=True)
+    subprocess.run(
+        [*git, "commit", "-q", "--allow-empty", "-m", "c"], cwd=main, check=True
+    )
+    subprocess.run(
+        [*git, "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True
+    )
+    (main / "sub").mkdir()
+    home = str(main.resolve())
+    assert updater.repository(str(main / "sub")) == (home, home)
+    assert updater.repository(str(linked)) == (str(linked.resolve()), home)
+    assert updater.repository(str(tmp_path)) is None
+    assert updater.repository(None) is None
 
 
 def test_a_start_says_what_is_behind_to_the_person_and_to_the_agent(
     tmp_path, monkeypatch, capsys
 ):
-    """Behind the published versions, or only behind its own plugins, the
-    installation is brought up to date by one piece of work: the person's
-    line names its command, the agent is told in words — to say it once, do
-    it on the user's word, and leave it in an unattended run.  An
-    installation that is current starts in silence."""
+    """Behind the published versions, or only ahead of what its repository
+    converged at, the installation is brought up to date by one piece of
+    work: the person's line names its command, the agent is told in words —
+    to say it once, do it on the user's word, and leave it in an unattended
+    run.  An installation that is current starts in silence."""
     monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
     monkeypatch.setattr(updater, "CONVERGED", tmp_path / "converged.json")
-    monkeypatch.setattr(updater, "repository", lambda project_dir: "/work")
-    monkeypatch.setattr(
-        updater, "session_plugins", lambda project: [plugin_row("2026-12-03T03:00:00Z")]
-    )
+    monkeypatch.setattr(updater, "repository", lambda project_dir: ("/work", "/home"))
+    monkeypatch.setattr(updater, "adopted", lambda root: root == "/work")
+    row = {"id": f"tx@{updater.MARKETPLACE}", "scope": "user", "version": "1.0.0"}
+    monkeypatch.setattr(updater, "session_plugins", lambda project: [row])
 
     def start(published: str) -> dict:
         monkeypatch.setattr(updater, "fetch_remote_versions", lambda: {"tx": published})
@@ -261,20 +276,56 @@ def test_a_start_says_what_is_behind_to_the_person_and_to_the_agent(
         assert said in told["systemMessage"] and said in context
         assert told["systemMessage"].endswith(f"/{updater.UPDATE_COMMAND}")
         assert told["hookSpecificOutput"]["hookEventName"] == "SessionStart"
-        for part in ("once the user agrees", "unattended", updater.INSTALL_DOC):
+        for part in ("once the user agrees", "unattended", "init", updater.INSTALL_DOC):
             assert part in context
-    (tmp_path / "converged.json").write_text(
-        json.dumps({"/work": "2026-12-03T05:00:00+00:00"})
-    )
+    (tmp_path / "converged.json").write_text(json.dumps({"/home": {"tx": "1.0.0"}}))
     assert start("1.0.0") == {}
+
+    # A repository that never adopted the plugins has nothing to converge:
+    # current, it hears nothing; behind, only the machine is brought up.
+    (tmp_path / "converged.json").unlink()
+    monkeypatch.setattr(updater, "adopted", lambda root: False)
+    assert start("1.0.0") == {}
+    context = start("1.1.0")["hookSpecificOutput"]["additionalContext"]
+    assert "claude-automata@latest update" in context
+    assert "stays as it is" in context and updater.INSTALL_DOC not in context
+    # ... and so has a session outside any repository
+    monkeypatch.setattr(updater, "repository", lambda project_dir: None)
+    assert "claude-automata@latest update" in str(start("1.1.0"))
+
+
+def test_a_repository_adopted_the_plugins_when_its_own_settings_enable_one(tmp_path):
+    """What `init` writes, and what an install at project or local scope
+    writes.  The user's own scope enabling them says nothing of a repository."""
+    root = str(tmp_path)
+    assert not updater.adopted(root)
+    (tmp_path / ".claude").mkdir()
+    settings = tmp_path / ".claude" / "settings.json"
+    settings.write_text(json.dumps({"enabledPlugins": {"x@elsewhere": True}}))
+    assert not updater.adopted(root)
+    settings.write_text(json.dumps({"enabledPlugins": {"tx@claude-automata": False}}))
+    assert not updater.adopted(root)
+    local = tmp_path / ".claude" / "settings.local.json"
+    local.write_text(json.dumps({"enabledPlugins": {"tx@claude-automata": True}}))
+    assert updater.adopted(root)
 
 
 def test_the_work_is_delivered_with_the_command(monkeypatch, capsys):
-    """The instruction rides the expansion a person typed, and names the one
-    definition of the installed state."""
-    event = {"command_name": updater.UPDATE_COMMAND}
-    monkeypatch.setattr(updater.sys, "stdin", io.StringIO(json.dumps(event)))
-    updater.update_command()
-    delivered = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-    assert delivered["hookEventName"] == "UserPromptExpansion"
-    assert updater.INSTALL_DOC in delivered["additionalContext"]
+    """The instruction rides the expansion a person typed: the whole
+    convergence where the repository adopted the plugins, the machine alone
+    where it did not."""
+
+    def typed(here: bool) -> str:
+        monkeypatch.setattr(
+            updater, "repository", lambda project_dir: ("/work", "/work")
+        )
+        monkeypatch.setattr(updater, "adopted", lambda root: here)
+        event = {"command_name": updater.UPDATE_COMMAND, "cwd": "/work"}
+        monkeypatch.setattr(updater.sys, "stdin", io.StringIO(json.dumps(event)))
+        updater.update_command()
+        delivered = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+        assert delivered["hookEventName"] == "UserPromptExpansion"
+        return delivered["additionalContext"]
+
+    assert updater.INSTALL_DOC in typed(True) and "latest init" in typed(True)
+    assert "latest update" in typed(False) and updater.INSTALL_DOC not in typed(False)

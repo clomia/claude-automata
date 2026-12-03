@@ -9,7 +9,11 @@ one who can see it.
 An update converges on the same state. When a session start says the
 installation is behind, or the plugins stopped loading after the marketplace
 changed, this is the document you re-read: lines that already hold stay as
-they are.
+they are. That is for a repository that adopted claude-automata — its own
+settings enable the plugins. Where they reach a session from the machine's
+scope alone, an update is not the moment a repository adopts them:
+`uvx claude-automata@latest update` brings the machine's plugins and tools up
+to date and leaves the repository as it is.
 
 ## Installed state
 

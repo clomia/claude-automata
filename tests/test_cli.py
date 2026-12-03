@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import subprocess
 from pathlib import Path
@@ -29,6 +30,7 @@ def test_init_writes_settings_and_reports(
         "ensure_plugins",
         lambda root: provision.Outcome("plugins", "ok", "all installed"),
     )
+    monkeypatch.setattr(cli.plugins, "published", lambda root: {"tx": "1.0.0"})
 
     assert cli.init() == 0
     data = json.loads((tmp_path / ".claude" / "settings.json").read_text())
@@ -43,8 +45,13 @@ def test_init_writes_settings_and_reports(
     assert cli.init() == 0
     assert (tmp_path / ".claude" / "settings.json").read_text() == before
 
-    # a converged init leaves its record for this repository, on this machine
-    assert list(json.loads(convergence_record.read_text())) == [str(tmp_path.resolve())]
+    # a converged init leaves, for this repository on this machine, the versions
+    # it converged at; where the catalog names none there is no fact to leave
+    record = {str(tmp_path.resolve()): {"tx": "1.0.0"}}
+    assert json.loads(convergence_record.read_text()) == record
+    convergence_record.unlink()
+    monkeypatch.setattr(cli.plugins, "published", lambda root: {})
+    assert cli.init() == 0 and not convergence_record.exists()
 
 
 def test_init_fails_when_provisioning_fails(
@@ -113,16 +120,34 @@ def test_init_succeeds_when_plugins_deferred(
     assert not convergence_record.exists()  # nothing was installed to converge on
 
 
-def test_the_alert_reads_the_record_where_init_writes_it():
-    """Two components, one file: init's record of a convergence and
-    version-up's reading of it."""
+def test_the_watch_reads_the_record_where_and_as_init_writes_it(tmp_path):
+    """Two components, one fact: init's record of a convergence and
+    version-up's reading of it — the same file, and the same key for one
+    repository, which a linked worktree shares with its main working tree."""
     record = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"
     assert provision.SHARE / "converged.json" == record
-    alert = Path(__file__).parents[1] / "plugins/version-up/src/updater.py"
+    source = Path(__file__).parents[1] / "plugins/version-up/src/updater.py"
     assert (
         'CONVERGED = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"'
-        in alert.read_text()
+        in source.read_text()
     )
+    spec = importlib.util.spec_from_file_location("version_up_updater", source)
+    watch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(watch)
+
+    main, linked = tmp_path / "main", tmp_path / "linked"
+    main.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], cwd=main, check=True)
+    subprocess.run(
+        [*git, "commit", "-q", "--allow-empty", "-m", "c"], cwd=main, check=True
+    )
+    subprocess.run(
+        [*git, "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True
+    )
+    for checkout in (main, linked):
+        assert str(cli.home(checkout)) == watch.repository(str(checkout))[1]
+    assert cli.home(linked) == main.resolve()
 
 
 def test_an_old_claude_code_holds_the_plugins_as_they_are(
@@ -149,3 +174,26 @@ def test_an_old_claude_code_holds_the_plugins_as_they_are(
     assert cli.init() == 1
     assert "left as they are" in capsys.readouterr().out
     assert not convergence_record.exists()
+
+
+def test_update_converges_the_machine_and_touches_no_repository(
+    tmp_path, monkeypatch, capsys, convergence_record
+):
+    """A session can sit in a repository that never adopted the plugins:
+    `update` brings the machine's plugins and tools up and neither writes
+    settings there nor records a convergence — and needs no repository at all."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.provision, "ensure_all", list)
+    monkeypatch.setattr(cli.provision, "gh_auth_note", lambda: None)
+    monkeypatch.setattr(cli.provision, "path_note", lambda outcomes: None)
+    reached = []
+
+    def machine_only(root):
+        reached.append(root)
+        return provision.Outcome("plugins", "ok", "all current")
+
+    monkeypatch.setattr(cli.plugins, "ensure_plugins", machine_only)
+    assert cli.update() == 0
+    assert reached == [None]
+    assert not (tmp_path / ".claude").exists() and not convergence_record.exists()
+    assert capsys.readouterr().out.splitlines()[0].startswith("claude-automata ")
