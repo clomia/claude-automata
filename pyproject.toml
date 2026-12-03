@@ -1,6 +1,6 @@
 [project]
 name = "claude-automata"
-version = "0.7.0"
+version = "0.7.1"
 description = "One-command setup for the claude-automata ecosystem — Claude Code settings, marketplace, plugins, external CLIs"
 readme = "README.md"
 license = "Apache-2.0"
@@ -39,7 +39,7 @@ packages = ["claude_automata"]
 include = ["claude_automata", ".claude-plugin/marketplace.json"]
 
 [dependency-groups]
-dev = ["pytest>=9.0.2", "ruff>=0.15.9"]
+dev = ["pytest>=9.2.0", "ruff>=0.17.6"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

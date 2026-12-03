@@ -54,8 +54,10 @@ def build_messages(branch: str, base: str, paused: bool) -> list[str]:
         rebasing = rebase_in_progress_branch()
         if rebasing:
             return [
-                f"[branch-state-warn] A rebase on '{rebasing}' is paused mid-conflict — "
-                "resolve and `git rebase --continue`, or `git rebase --abort`."
+                (
+                    f"[branch-state-warn] A rebase on '{rebasing}' is paused mid-conflict — "
+                    "resolve and `git rebase --continue`, or `git rebase --abort`."
+                )
             ]
         return []  # plain detached is an investigation state — tx prescriptions do not apply
     if branch == base:

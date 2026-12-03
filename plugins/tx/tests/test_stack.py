@@ -3,12 +3,14 @@ played by a small in-memory stand-in that applies the CI gate the plugin
 documents (references/ci-gate.md): the gated check runs for a pull request that
 is not a draft, not labelled light, and alone or on top of its stack."""
 
+import itertools
 import json
 import re
 import sys
 
 import pytest
 from conftest import run
+
 from src import open_tx, stack
 from src.repo import is_parked, rebase_cmd
 
@@ -93,7 +95,7 @@ class GitHub:
             ]
             return json.dumps(found), ""
         if args[:2] == ["pr", "create"]:
-            option = lambda name: args[args.index(name) + 1]  # noqa: E731
+            option = lambda name: args[args.index(name) + 1]
             assert "--draft" in args, "every pull request is born a draft"
             for earlier in self.pulls.values():
                 earlier.setdefault("opening", "pass")  # time has passed for them
@@ -148,7 +150,7 @@ class GitHub:
                 return json.dumps(shaped), ""
             if path == "repos/o/r/stacks":
                 numbers = json.loads(payload)["pull_requests"]
-                for below, above in zip(numbers, numbers[1:]):
+                for below, above in itertools.pairwise(numbers):
                     assert self.pulls[above]["base"] == self.pulls[below]["head"]
                 self.stacks.append(numbers)
                 return "{}", ""
@@ -409,7 +411,7 @@ def test_closing_needs_a_synced_clean_transaction(world, monkeypatch, capsys):
 
 def test_the_sync_remedy_moves_the_whole_stack(world, monkeypatch, capsys):
     """One rebase from the top carries the parked transactions under it."""
-    repo, github = world
+    repo, _github = world
     work(repo, monkeypatch, capsys, "a")
     close(monkeypatch, capsys, stack.park, "a")
     work(repo, monkeypatch, capsys, "b")

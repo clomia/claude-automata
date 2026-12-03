@@ -60,7 +60,7 @@ class Workspace:
     session_id: str
 
     @classmethod
-    def from_env(cls, session_id: str) -> "Workspace":
+    def from_env(cls, session_id: str) -> Workspace:
         return cls(Path(os.environ["CLAUDE_PLUGIN_DATA"]), session_id)
 
     def path(self, name: str) -> Path:

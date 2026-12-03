@@ -67,7 +67,7 @@ def test_plugin_convergence_runs_after_settings_write(tmp_path, monkeypatch):
     first so the final file is the union of both."""
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cli.provision, "ensure_all", lambda: [])
+    monkeypatch.setattr(cli.provision, "ensure_all", list)
     monkeypatch.setattr(cli.provision, "gh_auth_note", lambda: None)
     monkeypatch.setattr(cli.provision, "path_note", lambda outcomes: None)
     settings_path = tmp_path / ".claude" / "settings.json"
@@ -89,7 +89,7 @@ def test_plugin_convergence_runs_after_settings_write(tmp_path, monkeypatch):
 def test_init_succeeds_when_plugins_deferred(tmp_path, monkeypatch, capsys):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cli.provision, "ensure_all", lambda: [])
+    monkeypatch.setattr(cli.provision, "ensure_all", list)
     monkeypatch.setattr(cli.provision, "gh_auth_note", lambda: None)
     monkeypatch.setattr(cli.provision, "path_note", lambda outcomes: None)
     monkeypatch.setattr(

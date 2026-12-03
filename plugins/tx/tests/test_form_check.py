@@ -39,6 +39,7 @@ def form_check(repo: Path) -> subprocess.CompletedProcess:
         text=True,
         cwd=repo,
         env=env,
+        check=False,
     )
 
 
