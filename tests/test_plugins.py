@@ -4,9 +4,10 @@ from claude_automata import plugins
 from claude_automata.settings import MARKETPLACE, plugin_names
 
 
-def fake_run_claude(calls, root, listed=None, fail_install=()):
+def fake_run_claude(calls, root, listed=None, fail_install=(), others=()):
     """run_claude stand-in — `listed` names appear installed at project scope
-    (None = the list probe itself fails); installs in `fail_install` error."""
+    (None = the list probe itself fails); installs in `fail_install` error;
+    `others` are further rows of the list, as the CLI gives them."""
 
     def run(args, cwd):
         calls.append(args)
@@ -21,7 +22,7 @@ def fake_run_claude(calls, root, listed=None, fail_install=()):
                 }
                 for name in listed
             ]
-            return json.dumps(entries), ""
+            return json.dumps([*entries, *others]), ""
         if args[:2] == ["plugin", "install"]:
             name = args[2].split("@")[0]
             return (None, "HTTP 500") if name in fail_install else ("ok", "")
@@ -121,3 +122,24 @@ def test_marketplace_failure_reports_reason(monkeypatch, tmp_path):
     outcome = plugins.ensure_plugins(tmp_path)
     assert outcome.status == "failed"
     assert "no network" in outcome.note
+
+
+def test_what_the_marketplace_no_longer_publishes_is_retired(monkeypatch, tmp_path):
+    """A renamed plugin stays installed under its old name and fails to load.
+    init uninstalls it where this run reaches — machine-wide and in this
+    repository — and leaves alone another repository's, and a plugin it does
+    not know: an older init must not take a newer plugin for a retired one."""
+    monkeypatch.setattr(plugins, "RETIRED", ("gone",))
+    gone = f"gone@{MARKETPLACE}"
+    others = [
+        {"id": gone, "scope": "user"},
+        {"id": gone, "scope": "project", "projectPath": str(tmp_path)},
+        {"id": gone, "scope": "project", "projectPath": "/another/repository"},
+        {"id": f"newer-than-this-init@{MARKETPLACE}", "scope": "user"},
+    ]
+    outcome, calls = converge(
+        monkeypatch, tmp_path, listed=plugin_names(), others=others
+    )
+    uninstalls = [args[2:] for args in calls if args[:2] == ["plugin", "uninstall"]]
+    assert uninstalls == [[gone, "--scope", "user"], [gone, "--scope", "project"]]
+    assert outcome.status == "installed" and "gone retired" in outcome.note

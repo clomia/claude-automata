@@ -58,7 +58,7 @@ README·사이트·INSTALL.md로 완결된다.
 
 사이트의 default page(`/`)는 English 단일 서사여야 하며(SHALL) 다음을 실어야 한다(SHALL): 기억 system 시각화(작업기억 → 응고 gate → 장기기억 → 재접지
 주기), advisor의 정지-차단·재소집 기제를 보여주는 show-don't-tell 표현, plugin 3종(ploop·tx·refine) 각각의 소개, 모든 기여가 이 환경을 돌리는
-Claude Code agent에 의해 작성된다는 자기개발(재귀적 자기개선) 표기. version-up-alert는 기억 이론 밖의 add-on이므로 방문자 표면에서 다루지 않는다(MUST
+Claude Code agent에 의해 작성된다는 자기개발(재귀적 자기개선) 표기. version-up는 기억 이론 밖의 add-on이므로 방문자 표면에서 다루지 않는다(MUST
 NOT). 기억 시각화는 hero의 서술 산문에 선행해야 한다(MUST). 반응형이어야 한다(MUST).
 
 #### Scenario: 그래픽 우선
@@ -95,7 +95,7 @@ page의 repo link들은 전부 repo root와 INSTALL.md 두 곳으로만 수렴�
 
 - **WHEN** 방문자가 외부 link를 하나도 열지 않고 page를 끝까지 스크롤하면
 - **THEN** 무엇인지·advisor 기제·기억 구조·시작법이 전부 전달되고, module 절에 정본
-  link가 없으며, version-up-alert가 등장하지 않는다
+  link가 없으며, version-up가 등장하지 않는다
 
 #### Scenario: 한국어 page
 
@@ -176,3 +176,14 @@ init이 기록하는 settings가 세션 재시작으로만 발효하고 plugin�
 - **THEN** installed state가 init 이후의 세션 재시작을 요구하고(재시작 전에는 plugin·tx
   skill이 없다), agent는 스스로 재시작할 수 없으므로 재시작과 재개 방법(재시작 후 같은 요청을
   다시 보내면 돌아온 세션이 이 문서를 다시 읽어 마저 수렴)을 사용자에게 표면화한다
+
+### Requirement: INSTALL.md는 update의 수렴 대상이다
+
+`INSTALL.md`가 서술하는 installed state는 update가 다시 수렴하는 상태이기도 해야 한다(SHALL): 문서는 plugin이
+바뀐 뒤 다시 읽히는 것임을 밝히고, 설치된 plugin이 marketplace가 발행한 version이라는 술어 — 그 교체는 사람의
+행위다 — 를 포함해야 한다(MUST).
+
+#### Scenario: update 뒤의 재독
+
+- **WHEN** plugin이 바뀐 뒤 agent가 `INSTALL.md`를 다시 읽으면
+- **THEN** 이미 참인 술어는 그대로 두고, 참이 아닌 것만 다시 참으로 만든다

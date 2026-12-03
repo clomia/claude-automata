@@ -8,7 +8,7 @@
 # resolution to it (-P), so neither the caller's env nor its cwd can reach the
 # interpreter. git-sync-off/on block when uv cannot run so their skill bodies
 # never announce a toggle that didn't happen; every other entry stays silent —
-# the session-start uv notice is version-up-alert's job.
+# the session-start uv notice is version-up's job.
 
 set -e
 

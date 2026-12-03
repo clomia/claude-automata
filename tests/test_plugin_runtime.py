@@ -32,8 +32,8 @@ CASES = {
         "usage: bootstrap",
     ),
     "tx": ("bin/tx-hook", lambda tmp: ["base"], "origin"),
-    "version-up-alert": (
-        "bin/version-up-alert-hook",
+    "version-up": (
+        "bin/version-up-hook",
         lambda tmp: ["update-check"],
         "",
     ),
@@ -81,6 +81,17 @@ def test_runner_is_hermetic(plugin, tmp_path):
     else:
         assert result.returncode == 0 and result.stdout == "", output
     assert tree() == before, "runner wrote into the plugin tree"
+
+
+def test_runners_ask_uv_for_the_python_init_provisions():
+    """Enforcement and provisioning ask for one interpreter: what each runner
+    hands uv is what init looks at and installs."""
+    from claude_automata import provision
+
+    for plugin, (runner, _, _) in CASES.items():
+        text = (REPO / "plugins" / plugin / runner).read_text()
+        assert f'uv run --no-project --python "{provision.PYTHON_REQUEST}"' in text
+        assert f"uv python install {provision.PYTHON_FLOOR}" in text
 
 
 def test_plugins_carry_no_install_step():

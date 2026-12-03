@@ -22,8 +22,8 @@
       "source": "./plugins/tx"
     },
     {
-      "name": "version-up-alert",
-      "source": "./plugins/version-up-alert"
+      "name": "version-up",
+      "source": "./plugins/version-up"
     }
   ]
 }

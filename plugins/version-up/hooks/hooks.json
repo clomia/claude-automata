@@ -1,0 +1,32 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/version-up-hook",
+            "args": ["update-check"],
+            "timeout": 30,
+            "statusMessage": "version-up: checking plugin versions"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "^version-up:converge$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/version-up-hook",
+            "args": ["converge-command"],
+            "timeout": 30,
+            "statusMessage": "version-up: opening a convergence"
+          }
+        ]
+      }
+    ]
+  }
+}

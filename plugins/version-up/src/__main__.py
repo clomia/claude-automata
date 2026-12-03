@@ -7,6 +7,7 @@ from . import updater
 
 ENTRIES = {
     "update-check": updater.check_for_update,
+    "converge-command": updater.converge_command,
 }
 
 sys.argv = sys.argv[1:]

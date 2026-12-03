@@ -1,5 +1,6 @@
 import json
 import subprocess
+from pathlib import Path
 
 from claude_automata import cli, provision
 
@@ -11,7 +12,9 @@ def test_init_outside_git_repo_writes_nothing(tmp_path, monkeypatch, capsys):
     assert "not inside a git repository" in capsys.readouterr().err
 
 
-def test_init_writes_settings_and_reports(tmp_path, monkeypatch, capsys):
+def test_init_writes_settings_and_reports(
+    tmp_path, monkeypatch, capsys, convergence_record
+):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
@@ -40,8 +43,13 @@ def test_init_writes_settings_and_reports(tmp_path, monkeypatch, capsys):
     assert cli.init() == 0
     assert (tmp_path / ".claude" / "settings.json").read_text() == before
 
+    # a converged init leaves its record for this repository, on this machine
+    assert list(json.loads(convergence_record.read_text())) == [str(tmp_path.resolve())]
 
-def test_init_fails_when_provisioning_fails(tmp_path, monkeypatch, capsys):
+
+def test_init_fails_when_provisioning_fails(
+    tmp_path, monkeypatch, capsys, convergence_record
+):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
@@ -57,6 +65,7 @@ def test_init_fails_when_provisioning_fails(tmp_path, monkeypatch, capsys):
         lambda root: provision.Outcome("plugins", "deferred", plugins_note),
     )
     assert cli.init() == 1
+    assert not convergence_record.exists()
 
 
 plugins_note = "claude CLI not on PATH"
@@ -86,7 +95,9 @@ def test_plugin_convergence_runs_after_settings_write(tmp_path, monkeypatch):
     assert final["model"] == "opus[1m]"
 
 
-def test_init_succeeds_when_plugins_deferred(tmp_path, monkeypatch, capsys):
+def test_init_succeeds_when_plugins_deferred(
+    tmp_path, monkeypatch, capsys, convergence_record
+):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.provision, "ensure_all", list)
@@ -99,3 +110,16 @@ def test_init_succeeds_when_plugins_deferred(tmp_path, monkeypatch, capsys):
     )
     assert cli.init() == 0
     assert "deferred" in capsys.readouterr().out
+    assert not convergence_record.exists()  # nothing was installed to converge on
+
+
+def test_the_alert_reads_the_record_where_init_writes_it():
+    """Two components, one file: init's record of a convergence and
+    version-up's reading of it."""
+    record = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"
+    assert provision.SHARE / "converged.json" == record
+    alert = Path(__file__).parents[1] / "plugins/version-up/src/updater.py"
+    assert (
+        'CONVERGED = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"'
+        in alert.read_text()
+    )

@@ -81,3 +81,14 @@ def test_overridden_flags_conflicting_local_settings():
         "model"
     ]
     assert settings.overridden({"permissions": {"defaultMode": "plan"}}) == []
+
+
+def test_a_plugin_the_marketplace_no_longer_publishes_is_not_enabled():
+    """A retired plugin fails to load wherever it stays enabled.  Only the
+    named ones go: a plugin this init does not know may be newer than it."""
+    retired = f"{settings.RETIRED[0]}@claude-automata"
+    out = settings.merged(
+        {"enabledPlugins": {retired: True, "unknown@claude-automata": True}}
+    )
+    assert retired not in out["enabledPlugins"]
+    assert out["enabledPlugins"]["unknown@claude-automata"] is True

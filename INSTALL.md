@@ -6,6 +6,10 @@ memory. This document defines the **installed state**, not the procedure. The
 path there is yours to derive: it depends on this repository, and you are the
 one who can see it.
 
+An update converges on the same state. When the plugins have moved and a
+session start says this repository has not converged since, this is the
+document you re-read: lines that already hold stay as they are.
+
 ## Installed state
 
 When every line below holds, claude-automata is installed.
@@ -18,12 +22,17 @@ When every line below holds, claude-automata is installed.
   line is its own version: output that doesn't start with a version line is
   the stale cache talking, not init. Its output is the oracle for
   prerequisites, so act on its notes instead of re-deriving them. Init also
-  installs the marketplace and every plugin into the local plugin cache
+  installs the marketplace and every plugin into the local plugin cache —
+  and uninstalls what the marketplace no longer publishes —
   through the claude CLI — resolved from PATH or its standard install
   location — so the restart below loads them whole; when claude cannot be
   found at all the plugins line reads `deferred`, init writes only the
   settings declaration, and the cache converges once you put claude on PATH
   and re-run init.
+- The plugins this repository runs are the versions the marketplace
+  publishes: a session start carries no claude-automata update notice.
+  Updating them is a person's act, in `/plugin` — say so and wait; it is not
+  yours to do.
 - The repository's `.claude/settings.json` carries the environment this
   autonomy needs: `model` is `"opus[1m]"`, `alwaysThinkingEnabled` `true`,
   `autoCompactEnabled` `true`, `autoCompactWindow` `1000000`,
@@ -64,7 +73,12 @@ When every line below holds, claude-automata is installed.
     pointed at the tracked source that defines each path (a config key, an
     env var name) instead of the path literal.
   - `openspec validate --strict` under the plugin's pinned version passes
-    for whatever specs this repository keeps.
+    for whatever specs this repository keeps. Where an update moved the
+    validator's rules, specs written under the old ones take the new shape
+    with their meaning intact: statements and scenarios are redistributed,
+    none rewritten or dropped. The validator's own messages say what shape it
+    asks for. That reshaping is one transaction of its own, ahead of other
+    work — every later pull request is checked by the same rules.
   - Exactly one CI job reports the `openspec-validate` context. If this
     repository already validated openspec on its own, that job is gone and
     the seeded memory-check workflow carries the context name onward, so

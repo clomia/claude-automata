@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# version-up-alert-hook — run the update check with no virtualenv.
+# version-up-hook — run a bundled entry with no virtualenv.
 #
 # Stdlib-only: entries run straight off the source Claude Code copied into the
 # plugin cache, and nothing is ever written there (-B) — that directory is
@@ -15,12 +15,20 @@ set -e
 [ -n "$1" ] || exit 0
 
 if ! command -v uv >/dev/null 2>&1; then
-    printf '%s' '{"systemMessage":"claude-automata plugins require uv (Python package manager). Install it from https://docs.astral.sh/uv/getting-started/installation/ — without uv, no plugin hooks can run."}'
+    if [ "$1" = converge-command ]; then
+        printf '%s' '{"decision":"block","reason":"uv is not installed — claude-automata cannot run, and nothing was delivered. https://docs.astral.sh/uv/getting-started/installation/"}'
+    else
+        printf '%s' '{"systemMessage":"claude-automata plugins require uv (Python package manager). Install it from https://docs.astral.sh/uv/getting-started/installation/ — without uv, no plugin hooks can run."}'
+    fi
     exit 0
 fi
 
 if ! uv python find ">=3.15" >/dev/null 2>&1 && ! uv python install 3.15 >/dev/null 2>&1; then
-    printf '%s' '{"systemMessage":"uv cannot provision Python >= 3.15 (it needs a download, or a newer uv: uv self update) — claude-automata hooks are off this session."}'
+    if [ "$1" = converge-command ]; then
+        printf '%s' '{"decision":"block","reason":"uv cannot provision Python >= 3.15 (it needs a download, or a newer uv: uv self update) — nothing was delivered."}'
+    else
+        printf '%s' '{"systemMessage":"uv cannot provision Python >= 3.15 (it needs a download, or a newer uv: uv self update) — claude-automata hooks are off this session."}'
+    fi
     exit 0
 fi
 

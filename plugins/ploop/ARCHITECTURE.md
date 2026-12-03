@@ -314,7 +314,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
 
 **Graceful degradation.** uv가 없거나 환경을 provision하지 못하면 wrapper가 launch·off·on expansion을
 사유와 함께 차단하고(선언 없는 상태 변화 방지) 그 외 hook은 무음 exit 0이다 — session은 깨지지 않고, 안내는
-모든 claude-automata plugin이 의존하는 version-up-alert가 session 시작에 맡는다.
+모든 claude-automata plugin이 의존하는 version-up가 session 시작에 맡는다.
 
 ---
 

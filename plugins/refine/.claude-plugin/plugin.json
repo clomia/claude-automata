@@ -1,6 +1,6 @@
 {
   "name": "refine",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "engines": { "claude-code": ">=2.1.334" },
   "description": "Repository debt elimination — heavyweight multi-agent workflows that cross-examine findings into consensus, then apply only the highest-ROI fixes: code, docs",
   "author": {
@@ -21,5 +21,5 @@
     "code-quality",
     "autonomy"
   ],
-  "dependencies": ["version-up-alert"]
+  "dependencies": ["version-up"]
 }

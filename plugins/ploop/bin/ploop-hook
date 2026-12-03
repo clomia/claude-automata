@@ -9,7 +9,7 @@
 # interpreter. launch/off/on and the skill whose brief a hook delivers block
 # when uv cannot run, so their bodies never announce what was not reached;
 # every other entry stays silent — the session-start uv notice is
-# version-up-alert's job.
+# version-up's job.
 
 set -e
 

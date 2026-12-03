@@ -4,6 +4,7 @@ import argparse
 import json
 import subprocess
 import sys
+from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -22,6 +23,26 @@ def git_root() -> Path | None:
 
 def read_json(path: Path) -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
+
+
+CONVERGED = provision.SHARE / "converged.json"
+
+
+def record_convergence(root: Path) -> None:
+    """Leave the fact the plugins hold against their own last change
+    (version-up): init converged this repository on this machine, now."""
+    try:
+        records = read_json(CONVERGED)
+    except json.JSONDecodeError:
+        records = {}
+    records[str(root.resolve())] = datetime.now(UTC).isoformat()
+    scratch = CONVERGED.with_name(CONVERGED.name + ".tmp")
+    try:
+        CONVERGED.parent.mkdir(parents=True, exist_ok=True)
+        scratch.write_text(json.dumps(records, indent=2) + "\n")
+        scratch.replace(CONVERGED)
+    except OSError:
+        scratch.unlink(missing_ok=True)
 
 
 def own_version() -> str:
@@ -84,7 +105,10 @@ def init() -> int:
     ]
     for note in notes:
         print(f"{'note':<10} {note}")
-    return 1 if any(outcome.status == "failed" for outcome in outcomes) else 0
+    statuses = {outcome.status for outcome in outcomes}
+    if not statuses & {"failed", "deferred"}:
+        record_convergence(root)
+    return 1 if "failed" in statuses else 0
 
 
 def main() -> None:

@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [ploop, tx, refine, version-up-alert]
+        plugin: [ploop, tx, refine, version-up]
     defaults:
       run:
         working-directory: plugins/${{ matrix.plugin }}
