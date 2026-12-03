@@ -1,8 +1,8 @@
 {
   "name": "version-up",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "engines": { "claude-code": ">=2.1.334" },
-  "description": "Marketplace-wide version watch — a SessionStart notice naming every claude-automata plugin with a newer release (applied interactively in /plugin), then the repository that has yet to converge on what the updated plugins expect (/version-up:converge). Installed automatically as a dependency of each plugin",
+  "description": "Marketplace-wide version watch — a session start says when a newer release is published or the repository has yet to follow its plugins, and /version-up:update hands the agent the whole update: plugins, tools, settings. Installed automatically as a dependency of each plugin",
   "author": {
     "name": "clomia",
     "email": "clomia.sig@gmail.com",

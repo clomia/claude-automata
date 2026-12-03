@@ -11,6 +11,9 @@ MARKETPLACE_REPO = "clomia/claude-automata"
 # init uninstalls them: an init older than a newly published plugin must not
 # take that plugin for one of these.
 RETIRED = ("version-up-alert",)
+# The Claude Code release the plugins run on, as their manifests state it
+# (`engines`) — bound to them by the repository's tests.
+CLAUDE_CODE_FLOOR = (2, 1, 334)
 
 PREREQUISITES = {
     "alwaysThinkingEnabled": True,

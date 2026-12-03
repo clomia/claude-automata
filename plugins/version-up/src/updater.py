@@ -4,28 +4,32 @@ Installed as a dependency of every plugin in the marketplace, so a single hook
 watches them all.  Installed versions come from the documented CLI
 (`claude plugin list --json`), scoped to the plugins this session actually
 loaded — user scope plus the current project — and read fresh on every fire so
-the notice clears the moment the user updates.  A stale copy pinned in an
-unrelated project never leaks into this session's notice.  Published versions
-come from the plugin manifests on the repository's main branch, fetched under a
-6-hour cooldown.  When any of this session's plugins is behind, one user-visible
-systemMessage names them all — updates are applied interactively in /plugin, so
-the notice points there and nowhere else.
+the notice clears the moment the installation is brought up to date.  A stale
+copy pinned in an unrelated project never leaks into this session's notice.
+Published versions come from the plugin manifests on the repository's main
+branch, fetched under a 6-hour cooldown.
 
-The notice re-emits on every fire (startup, resume, clear) until the user
-updates; only the fetch is cooled.  `compact` is deliberately excluded from
-the matcher: long-running loops compact often and would spam it.  Alert-only
-by design: a running session is never mutated from under itself — the user
-chooses when to update.
+Two things can be behind.  The plugins themselves, when a newer release is
+published.  And what they expect of the machine and the repository — tools,
+settings, seeded files, the shape of the specs — which a plugin update leaves
+where it was: `init` records when it last converged a repository on this
+machine, and a plugin changed after that record (or no record) says the
+repository has yet to follow.
 
-An update moves the plugins alone.  What they expect of the machine and the
-repository — tools, settings, seeded files, the shape of the specs — is
-brought up by converging on the installed state again, and `init` records
-when it last did that for a repository on this machine.  When this session's
-plugins changed after that record (or there is none), the notice names the
-skill a person calls for it; the skill's instruction rides its expansion, as
-context, because a skill body comes back after every compaction.  Nothing here
-converges by itself: a session start that rewrote settings and tools would
-change a running environment from under its operator.
+Either way the answer is one piece of work, and it is the agent's: `init`
+updates the plugins, the tools and the settings, and INSTALL.md defines the
+state to reach.  So the notice names one command for the person
+(`/version-up:update`), and the same start tells the agent in words — a person
+who never reads a status line, or reads another language, hears it from the
+agent and only has to agree.  Nothing is changed without that word: a session
+start that rewrote plugins and tools would change a running environment from
+under its operator, and an unattended run is told to leave it.  The command's
+instruction rides its expansion, as context, because a skill body comes back
+after every compaction.
+
+The notice re-emits on every fire (startup, resume, clear) until the
+installation is current; only the fetch is cooled.  `compact` is deliberately
+excluded from the matcher: long-running loops compact often and would spam it.
 
 Fails silently on every error path — missing env, network, CLI, parse — to
 guarantee session startup is never delayed or disrupted.
@@ -52,18 +56,22 @@ CACHE_FILENAME = "update_cache.json"
 # machine (claude_automata/cli.py) — bound to it by the repository's tests.
 CONVERGED = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"
 INSTALL_DOC = "https://github.com/clomia/claude-automata/blob/main/INSTALL.md"
-CONVERGE_COMMAND = "version-up:converge"
-CONVERGE_NOTICE = (
-    f"{MARKETPLACE.capitalize()} changed here since this repository last"
-    f" converged — /{CONVERGE_COMMAND}"
+UPDATE_COMMAND = "version-up:update"
+UNCONVERGED = "its plugins changed since this repository last converged"
+# The work itself, worded once: the command a person types hands it over as
+# asked for, the session start as waiting for the user's word.
+WORK = (
+    "`uvx claude-automata@latest init` does the mechanical part — it updates the"
+    " plugins on this machine, the tools and this repository's settings — and"
+    " its output says what is left. INSTALL.md defines the state to reach and"
+    f" is written to be re-read: {INSTALL_DOC}\n"
+    "Make every line of it hold again, by the oracles it names. It ends with a"
+    " restart of Claude Code, which is the user's: report what changed and what"
+    " is left for them.\n"
 )
-CONVERGE_DIRECTIVE = (
-    "The user asked to converge this repository and this machine on"
-    " claude-automata's installed state: what its plugins, as installed now,"
-    " expect of both.\n"
-    f"INSTALL.md defines that state and is written to be re-read: {INSTALL_DOC}\n"
-    "Make every line of it hold again, by the oracles it names. Report what"
-    " changed, and what is left for a person to do.\n"
+UPDATE_DIRECTIVE = (
+    "The user asked to bring claude-automata up to date here — this repository"
+    " and this machine.\n" + WORK
 )
 
 
@@ -218,9 +226,34 @@ def outdated(remote: dict[str, str], local: dict[str, str]) -> list[str]:
     ]
 
 
+def bracketed(rows: list[str]) -> str:
+    return " ".join(f"[{row}]" for row in rows)
+
+
 def build_message(rows: list[str]) -> str:
-    bracketed = " ".join(f"[{row}]" for row in rows)
-    return f"{MARKETPLACE.capitalize()} can now be updated. {bracketed} — /plugin"
+    """The person's line.  One command whatever is behind: the plugins (rows)
+    or only what they expect of this repository."""
+    name = MARKETPLACE.capitalize()
+    behind = (
+        f"can now be updated. {bracketed(rows)}"
+        if rows
+        else f"is behind: {UNCONVERGED}"
+    )
+    return f"{name} {behind} — /{UPDATE_COMMAND}"
+
+
+def build_context(rows: list[str]) -> str:
+    """The agent's words for the same fact.  The person was shown one line and
+    may not have read it, so the agent says it once — and does the work once
+    they agree.  An unattended run has nobody to agree."""
+    what = f"newer plugins are published ({bracketed(rows)})" if rows else UNCONVERGED
+    return (
+        f"claude-automata is behind on this machine: {what}.\n"
+        "Bringing it up to date is yours to do once the user agrees. They were"
+        " shown a one-line notice and may not have read it: tell them once, in"
+        " their language.\n" + WORK + "In an unattended run nobody can agree:"
+        " leave it, and say so in your report.\n"
+    )
 
 
 def load_cache(cache_file: Path) -> dict:
@@ -299,23 +332,32 @@ def check_for_update() -> None:
     project = session_project(event)
     plugins = session_plugins(project)
     rows = outdated(remote, versions_of(plugins))
-    if rows:
-        sys.stdout.write(json.dumps({"systemMessage": build_message(rows)}))
-    elif unconverged(plugins, project):
-        sys.stdout.write(json.dumps({"systemMessage": CONVERGE_NOTICE}))
+    if not rows and not unconverged(plugins, project):
+        return
+    sys.stdout.write(
+        json.dumps(
+            {
+                "systemMessage": build_message(rows),
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": build_context(rows),
+                },
+            }
+        )
+    )
 
 
-def converge_command() -> None:
-    """UserPromptExpansion hook (matcher: version-up:converge): hand the
-    main agent the convergence a person called for."""
-    if read_event().get("command_name") != CONVERGE_COMMAND:
+def update_command() -> None:
+    """UserPromptExpansion hook (matcher: version-up:update): hand the main
+    agent the work a person called for."""
+    if read_event().get("command_name") != UPDATE_COMMAND:
         return
     sys.stdout.write(
         json.dumps(
             {
                 "hookSpecificOutput": {
                     "hookEventName": "UserPromptExpansion",
-                    "additionalContext": CONVERGE_DIRECTIVE,
+                    "additionalContext": UPDATE_DIRECTIVE,
                 }
             }
         )

@@ -104,18 +104,30 @@ hook 주입 message 조립).
   swap해 anchor에 정박된 loop의 행동을 운영자 모르게 바꾼다. version-up의 alert-only가
   도구 교체를 인간 몫으로 유지한다. uv 부재 안내도 같은 곳으로 중앙화한다 — wrapper들의 차단
   message는 기능적 사실만 나른다.
-- **update는 두 행위다 — plugin 교체와 수렴.** plugin update는 강제(plugin)만 옮긴다. 그것이 기대하는
-  공급 — machine의 도구, repository의 settings와 seed 산출물, 기억의 형태 — 은 그대로 남는다(2026-12:
-  요구 하나가 공급 없이 나가, head를 자동 추종하던 소비자의 loop가 전부 멈췄다). 수렴의 정의는
-  INSTALL.md 하나다 — 절차가 아니라 상태라서 update 뒤에도 그대로 다시 읽힌다. 계기는 사실에서
-  나온다: init이 수렴을 마칠 때 그 machine에 시각을 남기고, version-up가 session 시작에 그것을
-  plugin의 마지막 변경 시각에 대어 뒤처진 repository에 `/version-up:converge`를 알린다. 기록의
-  writer가 init인 까닭이다 — 기록 없는 옛 repository는 전부 한 번 듣고, 새 설치는 기록과 함께 태어나 듣지
-  않으며, 손으로 돌린 init도 안내를 거둔다. 수렴은 사람이 부른다: session 시작에 settings와 도구를 고치는
-  hook은 운영자 모르게 도는 환경을 바꾸고 plugin 등록부의 동시 쓰기와 경합한다. uv의 낡음도 init이 본다 —
-  kit의 Python 하한을 pre-release로만 아는 uv는 그 pre-release 위에서 전부를 돌린다. 발행이 끝난 plugin도
-  수렴이 거둔다: 이름이 바뀐 plugin(version-up은 2026-12까지 version-up-alert였다)의 옛 설치본은 남아서
-  매 session load에 실패한다.
+- **update는 사람에게 한마디, agent에게 한 덩어리의 일이다.** release는 네 자리의 기대를 바꾼다 — plugin
+  code, machine의 도구, repository의 settings와 seed 산출물, 기억의 형태 — 그리고 plugin만 올리면 나머지는
+  그대로 남는다(2026-12: 요구 하나가 공급 없이 나가, head를 자동 추종하던 소비자의 loop가 전부 멈췄다).
+  그래서 따라잡는 일을 하나로 묶는다. 결정론적인 부분은 전부 init이다: Claude Code의 release 확인,
+  machine의 모든 설치본의 update, 빠진 것의 install, 발행이 끝난 것의 회수, 도구, settings. 판단이 드는
+  부분 — init의 note, 기억의 재형성, repository의 결정 — 은 agent가 INSTALL.md를 따라 한다; 그 문서는
+  절차가 아니라 상태라서 설치와 update가 같은 것을 읽는다. **계기는 사실에서 나온다**: init이 수렴을
+  마칠 때 machine에 시각을 남기고, version-up이 session 시작에 그것을 plugin의 마지막 변경에 댄다.
+  발행본보다 뒤이거나 그 기록보다 plugin이 새로우면 사람에게 한 줄(`/version-up:update`)을 보이고
+  agent에게 같은 사실을 말로 건넨다 — 줄을 읽지 않는 사람도, 다른 언어를 쓰는 사람도 agent에게서 듣고
+  동의만 하면 된다. 기록의 writer가 init인 까닭: 기록 없는 옛 repository는 전부 한 번 듣고, 새 설치는
+  기록과 함께 태어나 듣지 않으며, 손으로 돌린 init도 안내를 거둔다. **사람의 말 없이는 아무것도 바뀌지
+  않는다**(auto-update 비채택과 같은 이유): session 시작에 plugin과 도구를 고치는 hook은 도는 환경을
+  운영자 모르게 바꾼다 — 무인 run의 agent는 그대로 두고 보고한다. **init의 plugin update는 machine
+  전체다**: catalog가 machine의 것이어서, 한 repository의 수렴이 그것을 최신화하면 다른 repository의 옛
+  설치본이 load에 실패한다(실측: 이름이 바뀐 dependency). settings·seed·기억은 repository마다의 것이라
+  각자의 수렴이 맡고, 그 session 시작이 알린다. 종전의 init은 `claude plugin update`를 쓰지 않았다(scope를
+  못 찾고 실패에도 exit 0이었다) — 2.1.335에서 `--scope`·`--json`·exit code를 실측하고 뒤집었다. **순서가
+  안전이다**: Claude Code가 plugin이 도는 release보다 낮으면 catalog를 건드리지 않는다 — 올릴 수 없는
+  설치본만 load 불가로 남기 때문이다. uv의 낡음도 init이 본다 — kit의 Python 하한을 pre-release로만 아는
+  uv는 그 pre-release 위에서 전부를 돌린다. 발행이 끝난 plugin도 수렴이 거둔다: 이름이 바뀐
+  plugin(version-up은 2026-12까지 version-up-alert였다)의 옛 설치본은 남아서 매 session load에 실패한다.
+  옛 이름을 빈 plugin으로 남기지 않는다(owner 결정) — 그것이 legacy이고, 올리는 것은 쓰는 쪽의 일이다;
+  kit의 몫은 그 일이 한마디로 되게 하는 것이다.
 - **init은 permission mode를 쓰지 않는다 (2026-09 실측)** — harness는 project·local settings의
   `bypassPermissions`·`auto`를 무시하고, 그 무시된 값이 user scope mode를 가린다 — `bypassPermissions`는
   session을 Manual로, `auto`는 built-in default로 떨어뜨린다(2.1.283 — "only policy/user/flag settings

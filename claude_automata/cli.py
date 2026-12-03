@@ -95,7 +95,13 @@ def init() -> int:
         )
 
     outcomes = provision.ensure_all()
-    outcomes.append(plugins.ensure_plugins(root))
+    claude = plugins.ensure_claude()
+    if claude is not None:
+        outcomes.append(claude)
+    if claude is not None and claude.status == "failed":
+        outcomes.append(provision.Outcome("plugins", "deferred", plugins.HELD_NOTE))
+    else:
+        outcomes.append(plugins.ensure_plugins(root))
     for outcome in outcomes:
         print(f"{outcome.tool:<10} {outcome.status} {outcome.note}".rstrip())
     notes += [

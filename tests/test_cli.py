@@ -123,3 +123,29 @@ def test_the_alert_reads_the_record_where_init_writes_it():
         'CONVERGED = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"'
         in alert.read_text()
     )
+
+
+def test_an_old_claude_code_holds_the_plugins_as_they_are(
+    tmp_path, monkeypatch, capsys, convergence_record
+):
+    """Refreshing the marketplace under a Claude Code the plugins do not run
+    on can leave them unable to load, with no update to take.  init says what
+    to update first and touches neither the catalog nor the installs."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.provision, "ensure_all", list)
+    monkeypatch.setattr(cli.provision, "gh_auth_note", lambda: None)
+    monkeypatch.setattr(cli.provision, "path_note", lambda outcomes: None)
+    monkeypatch.setattr(
+        cli.plugins,
+        "ensure_claude",
+        lambda: provision.Outcome("claude", "failed", "2.1.317 is older"),
+    )
+
+    def touched(root):
+        raise AssertionError("the plugins must be left as they are")
+
+    monkeypatch.setattr(cli.plugins, "ensure_plugins", touched)
+    assert cli.init() == 1
+    assert "left as they are" in capsys.readouterr().out
+    assert not convergence_record.exists()
