@@ -373,8 +373,9 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    narrator는 원본 slice를 해석해 서술하므로 Sonnet/`medium`이다(`[1m]`은 대형 round slice 수용).
    `claude-sonnet-5[1m]`로 pin한다 — alias `sonnet`이 resolve되는 Sonnet 5.5는 narrator 호출을 첫
    요청에서 `reasoning_extraction` safeguard 오탐으로 거부한다(`docs/research/narrator-safeguard-2026.md`).
-   Claude Code 측 해소가 재측정되면 alias로 되돌린다(2026-12-03, 2.1.335 재측정: 여전히 거부). main은 session model이라 사용자가 `opus[1m]`
-   실행을 권장한다.
+   Claude Code 측 해소가 재측정되면 alias로 되돌린다. 2026-12 재측정(2.1.335): 여전히 거부하고 지시문의 표현을
+   바꿔도 풀리지 않는다 — pin을 유지한다(owner 결정; `docs/research/narrator-safeguard-2026-12.md`). main은
+   session model이라 사용자가 `opus[1m]` 실행을 권장한다.
 9. **advisor 호출은 round당 1회(PreToolUse token gating).** 소집 시점은 main의 판단이지만, 구문을
    벗어난 호출 — directive의 5-section verbatim 대신 main 자기 말이 가거나 한 round에 감사가 중복되는
    것 — 은 `advice.md` channel을 오염시킨다. 매 armed 정지가 1회용 token을 세우고 PreToolUse(matcher
