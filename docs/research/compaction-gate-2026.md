@@ -1,9 +1,10 @@
 # compaction gate — hook이 자동 compaction을 미뤄도 되는가, 그 앞에서 지시를 전달할 수 있는가
 
-- Date: 2026-12-02
+- Date: 2026-12-02 (hooks module 실측을 2026-12-03에 더했다)
 - Question: armed loop의 agent가 compaction으로 context를 잃기 전에 memory를 최신화하게 하려면 —
   (1) hook이 자동 compaction을 미룰 수 있는가, 미뤄도 안전한가. (2) compaction을 앞둔 agent(main·subagent)에게
-  hook이 지시를 전달할 수 있는가. (3) hook이 auto-compact 지점을 알 수 있는가. ploop 결정 28의 전제.
+  hook이 지시를 전달할 수 있는가. (3) hook이 auto-compact 지점을 알 수 있는가. (4) 그 지점을 harness에게
+  직접 물을 수 있는가, 물어도 안전한가. ploop 결정 28의 전제.
 - Method: Claude Code 2.1.334(Haiku 5.5, Claude Ultra). ① 설치된 번들(bun-compiled ELF)의 JS source 영역을
   binary grep + context dump로 정적 분석. ② live canary — 사설 tmux socket의 scratch project(system temp
   아래)에서 `claude --permission-mode bypassPermissions --settings <overlay> --debug-file <log>`로 대화형
@@ -15,6 +16,11 @@
   main·subagent file 130개)에 있는 `compact_boundary` row 33개 전수 집계. ⑤ 구현된 ploop을 `--plugin-dir`로
   실은 session의 live 검증(window 200000, main과 background subagent 하나, 각자 약 22K token씩 읽으며 진행).
   ⑥ 공식 문서(hooks·model-config·settings-reference·monitoring-usage·changelog, 2026-12-02 fetch) 대조.
+  ⑦ hooks module 실측(2026-12-03, 2.1.334·2.1.335, Haiku 5.5): `turn.step`·`session.compact`에 기록 hook을 건
+  module을 `--plugin-dir`로 실어 main 2회·subagent 2회의 compaction을 관측하고(window 200000), 구현된
+  gauge를 실은 ploop loop와 gauge가 없는 call을 하도록 고친 사본을 같은 anchor로 돌려 transcript의 row
+  순서를 견줬다. 공식 문서의 mods 장(overview·reference·events·admin·troubleshoot)과 CHANGELOG를 같은 날
+  fetch해 대조했고, 엔진이 쓰는 타입 정의(`claude-code.d.ts`)의 머리말을 읽었다.
 
 ## 발견
 
@@ -107,6 +113,45 @@
   fire하지 않았다. 공식 문서는 그 compaction이 PreCompact의 `auto` matcher로 오고, 마지막 request 약 54분
   뒤(한 시간 prompt cache가 만료되기 전)에 온다고 적는다.
 
+### harness에게 물을 수 있는가
+
+- ✅ **hooks module(mod)은 공식 기능이고, 그 interface는 안정을 약속하지 않는다.** 공식 문서
+  (code.claude.com/docs/en/plugins/mods/overview): "A mod is a plugin that changes how Claude Code looks and
+  behaves. It's made of JavaScript or TypeScript event handlers" · "Mods are on by default. In the terminal,
+  use Claude Code v2.1.287 or later." 문서에는 안정성 등급도 변경 정책도 없다. 엔진이 쓰는 타입 정의의
+  머리말: "EARLY ACCESS: this surface may change between releases without notice." troubleshoot 문서:
+  "`hooks modules are turned off in this process: the rollout switch served off` | Anthropic has turned
+  installed mods off remotely." 관리 설정 `disableAllHooks`·`allowManagedModsOnly`도 막는다(admin 문서).
+  CHANGELOG는 mod를 깨는 변경을 한 번 적었다(2.1.333).
+- ✅ **엔진은 compaction 지점을 수치로 준다.** `$.session.usage({ breakdown: 'summary' })`의
+  `context.breakdown.autoCompactThreshold` — 타입 정의: "The token count at which auto-compaction runs;
+  absent when it is off." window를 환경변수로 200000에 두면 167,000(`autocompactSource` `env`), 설정
+  `autoCompactWindow` 1000000이면 967,000(`settings`). 그 출처의 타입은 일곱이다: `env`·`settings`·
+  `clientdata`(계정)·`experiment`·`model-default`·`unknown-model`·`auto` — 계정과 experiment는 어떤 설정
+  파일에도 없다.
+- ✅ **엔진은 마지막 `usage`에 그 뒤 더해진 것의 추정을 얹은 크기가 그 값에 닿을 때 compact한다.**
+  기준 167,000에서 네 번: 마지막 답 157,281 → compaction 168,738 · 158,892 → 170,349 · 171,095 → 182,552 ·
+  171,484 → 182,941(`session.compact`의 `tokensBefore`). 44KB tool result의 추정은 약 11.4K, 실제는 32.5K였다
+  — 그래서 기준을 넘는 request 하나가 나갈 수 있다. main과 같은 model의 subagent는 같은 지점에서
+  compact됐다. `$.session.usage()`는 session의 것이다: subagent의 step에서도 main의 수치를 낸다.
+- ✅ **`turn.step`은 main과 subagent의 매 request에 fire하고 그 응답의 `usage`를 준다**(`e.agentId` — hook
+  input의 `agent_id`와 같은 값). `session.compact`는 미리 계산(`precompute`)과 실제 compaction(`auto`)을
+  별개로 알린다; classic PreCompact는 앞의 것에만, 그 hook 약 15ms 뒤에 온다.
+- ✅ **module의 실패는 command hook에 닿지 않는다.** register에서 throw하는 module과 한 plugin에 둔
+  PostToolBatch command hook은 23회 중 23회 돌았고, 화면에는 `hooks module did not load` 한 줄이 떴다.
+  매 step throw하는 hook(없는 call)은 24회 모두 엔진이 건너뛰었다 — debug log: `hook failed: … (turn.step;
+  skipped; its last next() run's result stands)`. 그 session의 loop는 launch·compaction·재정박을 정상으로
+  마쳤다.
+- ✅ **비용은 request당 약 9ms다.** 31 step의 중앙값: `$.process.hookEnv()` 0.7ms · `$.session.id()` 0.15ms ·
+  `$.fs.exists()` 1.0ms · `$.session.usage({ breakdown: 'summary' })` 7.2ms(최대 20.6ms).
+- ✅ **gauge가 있으면 session의 첫 cycle부터 지시가 앞서 닿는다.** 같은 anchor(tool batch 하나가 32K token),
+  window 200000, 지시 → compaction(`preTokens`):
+  - gauge: main 139,411 → 172,922(엔진의 요약 계산은 지시 5초 뒤 172,849에서 시작) · 둘째 cycle 110,146.
+    subagent 124,835 → 170,095(계산 시작 157,707) · 둘째 cycle 128,008. 두 agent 모두 지시와 compaction
+    사이에 memory를 썼다.
+  - gauge 없음: main 171,885 → 183,449(계산이 시작된 그 batch — 사이에 request가 없었다) · 둘째 cycle
+    175,563(disk의 답이 한 request 뒤진다). subagent 157,126 → 168,690.
+
 ### 판단
 
 - 🔶 **compaction을 막지 않는다.** 막아서 버는 시간은 window를 한계에 맞춘 session에서 request 실패와
@@ -119,9 +164,14 @@
   compaction까지 6%가 남았을 때 시킨 정비가 가장 좋았다는 owner의 경험. PreCompact가 남기는 표시는
   두 번째 조건이다 — 기준이 없는 첫 cycle의 유일한 예고이나, 여유는 요약이 얼마나 일찍 계산되기
   시작하느냐에 달렸다.
-- 🔶 mods API(`$.session.usage()`)는 context 크기와 `autoCompactThreshold`를 공식 수치로 주지만
-  채택하지 않았다 — 새 구성요소(JS module)와 조직 guard 아래의 제약을 들이는 비용이, 실패 방향이 "지시
-  없음"인 transcript reading보다 크다고 봤다.
+- 🔶 **지점은 harness에게 묻되, 그 답 위에 서지는 않는다.** gauge(hooks module)가 매 request 뒤 엔진의
+  수치로 "6만 token 안"을 판정해 hook이 이미 읽는 표시를 남긴다 — 첫 cycle의 공백과 transcript의 한
+  request 지연이 사라진다. 관측(기준 학습·PreCompact의 표시)은 지우지 않는다: interface가 early access라
+  어느 release에서든 gauge가 말을 멈출 수 있고, 그때의 동작이 gauge 이전과 같아야 한다. 2026-12-02의
+  판단(새 구성요소의 비용이 더 크다)은 첫 cycle의 공백을 가볍게 본 것이었다 — 기준이 session마다
+  다시 배워지므로 그 공백은 모든 session의 첫 compaction이다.
+- ❌ 설정을 해석해 지점을 계산하는 길 — 출처 일곱 중 둘이 server의 것이고 기본값은 release가 옮긴다
+  (2.1.334). 틀려도 오류가 나지 않는다.
 
 재측정 방법: 이 문서의 Method 그대로 — 기록 hook과 scratch project는 5분 안에 재구성된다. 번들 근거는
 `requestCannotGoOut`·`FLUSH_INTERVAL_MS`·`precomputed compact: started` 문자열 주변을 dump해 다시 읽고,

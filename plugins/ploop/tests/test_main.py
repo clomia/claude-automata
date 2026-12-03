@@ -1114,13 +1114,29 @@ class TestCompactionPreparation:
         assert str(ws.memory_path) in brief_of(out)
         assert run_hook(post_tool_batch, monkeypatch, capsys, **main) == (0, "", "")
 
+    def test_the_gauge_leaves_the_mark_the_hooks_brief_on(self, tmp_path, monkeypatch):
+        """The gauge module is the other half of that mark, in another
+        language: it writes it for an armed session's agent at the same margin.
+        A name or a figure changed on one side alone silences it."""
+        ws, _, _ = self.arm(tmp_path, monkeypatch)
+        hooks = Path(__file__).parents[1] / "hooks"
+        gauge = (hooks / "gauge.ts").read_text()
+        for path in (ws.active_path, ws.compacting_path("${agent}")):
+            assert "${session}" + path.name.removeprefix(ws.session_id) in gauge
+        assert "[^A-Za-z0-9_-]" in gauge
+        assert f"const MARGIN = {PREPARE_MARGIN_TOKENS:_}\n" in gauge
+        assert json.loads((hooks / "hooks.json").read_text())["modules"] == [
+            "./gauge.ts"
+        ]
+
     def test_only_the_windows_compaction_moves_the_mark(
         self, tmp_path, monkeypatch, capsys
     ):
         """An idle conversation is compacted far below the window, a person's
         /compact anywhere: both get the note, neither says where the window is
         or that it is compacting — and a person's /compact withdraws the mark
-        the window left."""
+        the window left, on the loop's own agents too: the gauge marks an agent
+        without knowing its kind."""
         ws, transcript, main = self.arm(tmp_path, monkeypatch)
         answered(transcript, 210_000)
         an_hour_ago = time.time() - 3_600
@@ -1132,6 +1148,12 @@ class TestCompactionPreparation:
         run_hook(compact_note, monkeypatch, capsys, **main, trigger="auto")
         manual, _ = compact(monkeypatch, capsys, transcript, main, trigger="manual")
         assert manual[0] == 0 and str(ws.memory_path) in manual[1]
+
+        advisor = {**main, "agent_id": "x", "agent_type": "ploop:advisor"}
+        audit = tmp_path / "s1" / "subagents" / "agent-x.jsonl"
+        answered(audit, 950_000)
+        ws.compacting_path("x").touch()
+        compact(monkeypatch, capsys, audit, advisor, trigger="manual")
 
         assert not ws.thresholds_path.exists()
         assert run_hook(post_tool_batch, monkeypatch, capsys, **main) == (0, "", "")
