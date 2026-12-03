@@ -192,9 +192,11 @@ LOOP_AGENT_TYPES = (*ADVISOR_TYPES, "narrator", "ploop:narrator")
 # back: a PreCompact block is honored even when the request can no longer go
 # out uncompacted, and that request then fails (2.1.334 bundle and the hooks
 # reference — docs/research/compaction-gate-2026.md).  So the brief is sent
-# ahead instead: once an agent's context comes within the margin of the size
-# at which its model last compacted in this session.  The margin is an
-# operating figure, not a derived one: 6% of a 1M window.
+# ahead instead: once an agent's context comes within the margin of where it
+# will be compacted — the engine's own figure where the gauge reads it
+# (hooks/gauge.ts leaves the mark), else the size at which its model last
+# compacted in this session.  The margin is an operating figure, not a derived
+# one: 6% of a 1M window — the gauge holds the same.
 PREPARE_MARGIN_TOKENS = 60_000
 # An idle conversation is compacted about 54 minutes after its last request,
 # before its one-hour prompt cache expires (changelog 2.1.299), far below the
@@ -1039,12 +1041,14 @@ def compact_note() -> None:
     harness's channel into the summary: whatever no brief reached is asked to
     survive there.  The mark says the window is compacting this agent:
     post_tool_batch briefs it if it was not briefed yet, and close_cycle reads
-    where the window compacted it.  Outside an armed loop, and in the loop's
-    own agents, the hook is silent.
+    where the window compacted it.  This event has the last word on the mark,
+    for every agent: the gauge leaves it ahead without knowing what compaction
+    will come, or what kind of agent it marks.  Outside an armed loop the hook
+    is silent, and the loop's own agents get no note.
     """
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
-    if not ws.active_path.exists() or loop_agent(event):
+    if not ws.active_path.exists():
         sys.exit(0)
     mark = ws.compacting_path(agent_key(event))
     try:
@@ -1054,6 +1058,8 @@ def compact_note() -> None:
             mark.unlink(missing_ok=True)
     except OSError:
         pass
+    if loop_agent(event):
+        sys.exit(0)
     sys.stdout.write(format_summary_note(ws.memory_path))
 
 
@@ -1067,13 +1073,13 @@ def post_tool_batch() -> None:
 
     Every tool batch of the main agent and of each subagent ends here, ahead of
     the agent's next request, so the brief rides additionalContext into the
-    context that is about to be summarized.  It is due when the agent's context
-    has come within the margin of the size its model last compacted at
-    (close_cycle), or when the window is already compacting the agent
-    (compact_note's mark) — the only notice a model's first compaction in the
-    session gives, and one that leaves room only when the summary is prepared
-    in the background.  The runner ends this entry before python for a session
-    with no armed loop.
+    context that is about to be summarized.  It is due when the agent's mark
+    stands — left by the gauge once the engine's own figures put the agent
+    within the margin, or by compact_note when the window is already
+    compacting it — or when its context has come within the margin of the size
+    its model last compacted at (close_cycle): the measure where the gauge does
+    not speak.  The runner ends this entry before python for a session with no
+    armed loop.
     """
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))

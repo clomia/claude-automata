@@ -219,7 +219,7 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `{session}_amended` | `amend-anchor` | anchor가 launch 이후 개정됐다는 marker — 재정박과 자기감사의 문구가 따른다. launch가 지움(결정 29) |
 | `{session}_tool_batch` | hook (PostToolBatch) | main의 마지막 tool batch 시각(mtime) — 정지가 audit token의 mtime과 견줘 working과 bare를 가른다(결정 24) |
 | `{session}_thresholds.json` | hook (SessionStart `compact`) | model별로 이 session에서 window가 일으킨 마지막 compaction이 가져간 context 크기 — 다음 compaction이 올 자리(결정 28) |
-| `{session}_compacting_{agent}` | hook (PreCompact) | window가 그 agent(`main` 또는 subagent id)를 compact하는 중이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
+| `{session}_compacting_{agent}` | gauge · hook (PreCompact) | 그 agent(`main` 또는 subagent id)의 compaction이 가깝거나(gauge) 진행 중(PreCompact)이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
 | `{session}_briefed_{agent}` | hook (PostToolBatch) | 그 agent가 이번 cycle의 정비 지시를 받았다는 marker — 그 agent의 compaction과 launch가 지움(결정 28) |
 | `{session}_heartbeat_nonce` | hook (heartbeat) | 마지막 armed stop의 heartbeat nonce — fire 시점에 이 값과 다르면 timer가 자멸(더 새 stop이 감시를 소유), 같으면 3h 침묵이므로 wake (launch가 지움) |
 
@@ -297,6 +297,7 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
 | **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
 | **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop에서: main의 batch면 tool-batch marker를 찍고(결정 24), agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
+| **gauge** (hooks module) | `turn.step` | 한 request 직후 (main·subagent) | armed loop에서: 그 agent의 context가 엔진의 compaction 지점 6만 token 안이면 표시를 남긴다(결정 28) — 관찰만 하고, 어긋나면 아무것도 남기지 않는다 |
 | **PreToolUse** | `Agent` | main이 Agent 호출 | `advisor` 호출이면 1회용 token 검사 → 허용(소비 + `advisor_running` set) 또는 `exit 2` deny(round당 audit 1회 rate limit) · 제 끝을 선언한 anchor의 armed loop면 advisor·narrator 모두 `exit 2` deny(결정 26) |
 | **PreToolUse** | `EnterPlanMode` | plan mode 진입 시도 | **guard**(결정 25): 무인 session이면 진입 전 deny — 비무인 session은 무음 |
 | **PermissionRequest** | (전체) | harness가 사람에게 물으려 할 때 | **guard**: 무인 session이면 tool별 사유로 deny(질문·plan 승인 포함) — 비무인 session은 무음 |
@@ -665,16 +666,31 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     `docs/research/compaction-gate-2026.md`). threshold와 window 사이는 약 33K token뿐이라, window를 model
     한계에 맞춘 session에서는 붙든 동안의 Read 하나가 벽을 넘긴다. 정비를 얻자고 session을 걸지 않는다 —
     runner도 두 compaction entry의 exit를 0으로 고정한다(`uv`의 자체 실패가 exit 2, 곧 차단이다).
-    **지점은 설정이 아니라 관측으로 안다**: window는 flag·환경변수·model별 설정·전역 설정·Anthropic이
-    조정하는 기본값 순으로 harness가 해석하므로 hook이 그 해석을 따라 하면 매 release의 부채다. 대신
-    compaction이 끝난 자리에서 읽는다: PreCompact는 window가 일으킨 compaction(자동이고 transcript가 방금
+    **지점은 harness에게 묻고, 답이 없으면 관측으로 안다.** 설정을 해석하지는 않는다: window는 환경변수·
+    설정(한 파일 안에서 model별 값이 전역 값을 대체한다)·계정·experiment·model 기본값 순으로 harness가
+    정하는데, 계정과 experiment는 server의 것이라 hook이 볼 수 없고 기본값은 release가 옮긴다(2.1.334:
+    1M model의 `auto`가 400K). **gauge**(`hooks/gauge.ts` — harness 안에서 도는 hooks module)는 harness
+    자신의 수치를 읽는다: armed loop의 agent가 request를 마칠 때마다 그 응답의 `usage`를
+    `$.session.usage()`의 `autoCompactThreshold`에 대고, 6만 token 안이면 그 agent의 표시를 남긴다. 엔진은
+    마지막 `usage`에 그 뒤 더해진 것의 추정을 얹은 크기가 이 값에 닿을 때 compact하고, main과 같은 model의
+    subagent도 같은 지점에서 compact된다(실측 2026-12-03, 2.1.334·2.1.335 —
+    `docs/research/compaction-gate-2026.md`). 그래서 session의 첫 cycle부터 맞고 transcript의 지연도 없다.
+    **gauge는 얹힌 것이지 받치는 것이 아니다**: 그 interface는 early access다 — 타입 정의가 release 사이의
+    무예고 변경을 적고, Anthropic이 원격으로 끌 수 있고, `disableAllHooks`·`allowManagedModsOnly`가 막는다.
+    그래서 gauge는 hook이 이미 읽는 표시 하나를 남길 뿐이고, 표시가 없는 자리에서는 아래의 관측이 그대로
+    일한다 — module이 load되지 않아도, 그 hook이 throw해도(엔진은 그 hook만 건너뛰고 request의 결과를
+    둔다) command hook은 전부 돈다(실측). session의 수치는 main의 model 것이라, 다른 model의 subagent에는
+    gauge가 말하지 않는다. gauge는 agent의 종류도 올 compaction의 종류도 모른 채 표시를 남기므로, 표시를
+    확정하는 것은 PreCompact다 — loop agent의 것까지 세우거나 거둔다(지시와 요약 지시는 여전히 그들의 것이
+    아니다). 관측은 compaction이 끝난 자리에서 읽는다: PreCompact는 window가 일으킨 compaction(자동이고 transcript가 방금
     쓰였다 — idle compaction은 마지막 request 54분 뒤에 온다)에 표시를 남기고, 그 뒤의
     SessionStart(`compact`)가 표시를 보고 transcript의 마지막 답을 그 model의 기준으로 적는다. PreCompact의
     시점은 기준이 못 된다: harness가 요약을 배경에서 미리 계산하면 PreCompact는 그 계산이 시작될 때 한
     번 오고, 그 지점은 compaction의 수만 token 앞부터 compaction 그 자리까지 움직인다. **지시는 기준의
     6만 token 앞에서 한 번 나간다**: PostToolBatch가 매 tool batch 뒤 그 agent의 reading을 기준에 댄다.
-    폭은 owner의 운영 수치다 — 1M window에서 compaction까지 6%가 남았을 때. PreCompact의 표시가 서 있으면
-    기준 없이도 보낸다: 그 model의 첫 compaction이 주는 유일한 예고다. reading은 그 agent transcript의
+    폭은 owner의 운영 수치다 — 1M window에서 compaction까지 6%가 남았을 때. 표시가 서 있으면 기준 없이도
+    보낸다 — gauge가 남긴 것이든 PreCompact가 남긴 것이든. gauge가 말하지 않는 자리에서는 PreCompact의
+    표시가 그 model의 첫 compaction이 주는 유일한 예고다. reading은 그 agent transcript의
     마지막 assistant row의 `usage`다 — hook이 message row를 읽는 유일한 자리이고(결정 4의 금지선 밖:
     slice는 여전히 line cut이다), compaction boundary를 먼저 만나면 reading은 없다(그 앞의 답은 사라진
     context의 것이다). 읽히지 않으면 아무것도 보내지 않는다. subagent도 같다 — event는 `agent_id`를 싣고
@@ -686,9 +702,10 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     말한다 — subagent에게는 그 요약이 memory의 주소를 되찾는 유일한 길이다. **skill 본문은 지시를 싣지
     않는다**: 호출된 skill 본문은 compaction마다 다시 붙으므로, 지시는 hook의 context로 가서 compaction과
     함께 요약된다. **재정박은 main의 것만**: subagent가 compact될 때도 SessionStart(`compact`)가 그
-    `agent_id`로 fire한다(2.1.323) — anchor를 받은 worker는 자신을 loop의 main으로 읽는다. 기각: mods
-    API(`$.session.usage()`가 context와 threshold를 공식 수치로 준다) — 새 구성요소와 조직 guard 아래의
-    제약이, 실패 방향이 "지시 없음"인 transcript reading보다 비싸다.
+    `agent_id`로 fire한다(2.1.323) — anchor를 받은 worker는 자신을 loop의 main으로 읽는다. 기각: gauge로
+    관측을 대체하는 것 — interface가 바뀐 release에서 모든 cycle이 PreCompact의 예고(여유 0–5만 token)로
+    내려앉는다; 관측을 남기면 그 release의 동작은 gauge 이전과 같다. interface가 안정을 약속하면 관측
+    (transcript reading·기준 학습)을 지운다. gauge가 지시까지 전달하는 것 — 문구와 상태의 home이 둘이 된다.
 29. **rebalance — 사람이 부르는 중간 점검, anchor 개정의 유일한 문.** 몇 주짜리 loop는 두 가지를 겪는다:
     지나온 길과 전략을 따져 볼 때가 오고, anchor가 낡는다 — 시도를 거듭하며 anchor가 가리키던 것보다 나은
     방향을 알게 되기 때문이다. 종전에는 owner가 점검 요청을 손으로 쓰고 `anchor.md`를 직접 고쳤다.
@@ -751,6 +768,11 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    이 repo의 실측은 bare(`advisor`)도 기록한 바 있어 2형 matching으로 관용한다(PreToolUse의
    `subagent_type`은 scoped 정확 일치). 표류하면 in-flight marker가 leak해 stuck-active가 되고
    `/ploop:on`이 복구한다(결정 13의 수용 trade-off와 동일 경로).
+6. **gauge의 interface는 early access다** — hooks module의 표면(`turn.step`이 주는 응답의 `usage`,
+   `$.session.usage()`의 `autoCompactThreshold`, `$.process.hookEnv()`, `$.session.id()`, `$.fs`)은 release
+   사이에 예고 없이 바뀔 수 있고 원격·정책으로 꺼질 수 있다. 어긋나면 gauge는 표시를 남기지 않고 정비
+   지시는 관측으로 degrade한다 — 첫 cycle의 지시가 요약 계산이 시작된 뒤로 밀리고, 그 뒤 cycle은 한
+   request 늦는다. loop의 정지·감사·재정박은 command hook의 것이라 닿지 않는다(결정 28).
 
 
 ---
@@ -836,7 +858,9 @@ ploop/
 ├── skills/on/SKILL.md                # /ploop:on — 재개 확인 고지 (재개·정규화는 on_command hook)
 ├── skills/prepare-compact/SKILL.md   # /ploop:prepare-compact — compaction 앞 memory 정비 (지시는 prepare_command hook이 배달)
 ├── skills/rebalance/SKILL.md         # /ploop:rebalance — 중간 점검과 anchor 개정 (brief는 rebalance_command hook이 배달)
-├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact·rebalance) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop
+├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact·rebalance) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop · `modules`(gauge.ts)
+├── hooks/gauge.ts                    # hooks module — 엔진의 compaction 지점에 다가선 agent에 표시를 남긴다 (early access interface, 결정 28)
+├── tsconfig.json                     # gauge.ts의 type check — 엔진이 plugin folder에 까는 타입을 가리킨다
 ├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 잔다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
 ├── src/                              # hook 구현 (runtime 의존성 없음)
 │   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·post_tool_batch·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor)

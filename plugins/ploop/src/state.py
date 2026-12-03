@@ -194,9 +194,10 @@ class Workspace:
         return self.path(f"briefed_{agent}")
 
     def compacting_path(self, agent: str) -> Path:
-        """Set while the auto-compact window is compacting `agent`: from the
-        harness starting on the summary until the compaction lands (decision
-        28)."""
+        """Set when a compaction of `agent` is near or under way — by the gauge
+        (hooks/gauge.ts) once the engine's figures put its context within the
+        margin, by PreCompact when the harness starts on the summary — until
+        the compaction lands (decision 28)."""
         return self.path(f"compacting_{agent}")
 
     @property

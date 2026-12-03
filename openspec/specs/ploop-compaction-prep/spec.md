@@ -24,11 +24,17 @@ reason. The brief SHALL NOT ride the skill body, which the harness re-attaches a
 
 ### Requirement: An automatic compaction is announced ahead, never held
 
-In an armed loop, an agent — the main agent or a subagent other than the loop's own advisor and narrator —
-SHALL receive the same brief once between two of its compactions, at its first tool batch after either holds:
-its context has come within 60,000 tokens of its model's mark, or the harness has announced a compaction of
-the agent that the auto-compact window causes. The loop SHALL never block or delay a compaction. Where neither
-holds, nothing SHALL be sent.
+In an armed loop, an agent — the main agent or a subagent other than the loop's advisor and narrator — SHALL
+get the same brief once between two of its compactions, at its first tool batch after any of these holds, and
+otherwise never: the harness's own figures put its context within 60,000 tokens of its compaction point; its
+context is within 60,000 tokens of its model's mark; or the harness has announced a window-caused compaction
+of the agent. The loop SHALL never block or delay a compaction.
+
+#### Scenario: Context nears the harness's compaction point
+
+- **WHEN** a request of the agent ends with its context within 60,000 tokens of the size at which the harness
+  reports it will compact — in the agent's first cycle of a session as in any later one
+- **THEN** the brief reaches that agent after the tool batch of that request, once
 
 #### Scenario: Context nears the mark
 
@@ -98,4 +104,22 @@ compaction SHALL deliver nothing.
 
 - **WHEN** a subagent of an armed loop's session is compacted
 - **THEN** no anchor and no loop notice enter that subagent's context
+
+### Requirement: The loop stands without the harness's figures
+
+The harness's figures SHALL be read through its hooks-module interface, which is early access, and only for
+the main agent and subagents on the main agent's model. Where that interface gives nothing — turned off,
+failing, changed, or silent for the agent — briefs SHALL be sent on the mark and the announcement alone, and
+no other behavior of the loop SHALL change.
+
+#### Scenario: The interface gives nothing
+
+- **WHEN** the module does not load, its hook fails, or the figure is absent
+- **THEN** briefs go out on the mark and the announcement, and the loop's stops, audits and re-anchoring run
+  as before
+
+#### Scenario: A subagent on another model
+
+- **WHEN** a subagent runs a model other than the main agent's
+- **THEN** the harness's figure is not applied to it
 
