@@ -124,7 +124,12 @@ def emit(context: str) -> None:
 
 
 def main() -> None:
-    sys.stdin.read()  # drain — payload unused
+    try:
+        event = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        event = {}
+    if isinstance(event, dict) and event.get("agent_id"):
+        return  # a subagent's compaction — the branch is the main agent's to keep
 
     branch = current_branch()
     if not branch or not has_origin():

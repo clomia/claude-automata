@@ -42,12 +42,23 @@ class GitHub:
         pull = self.pulls[number]
 
         def check(name, verdict, run):
-            conclusions = {"pass": "SUCCESS", "skipping": "SKIPPED", "fail": "FAILURE"}
+            """A check run as the rollup shows it (sampled 2026-12): unfinished,
+            it has no conclusion; `lagging` is the finished job GitHub still
+            reports as in progress."""
+            conclusions = {
+                "pass": "SUCCESS",
+                "lagging": "SUCCESS",
+                "skipping": "SKIPPED",
+                "fail": "FAILURE",
+                "pending": "",
+            }
             return {
                 "__typename": "CheckRun",
                 "name": name,
                 "workflowName": "ci",
-                "status": "IN_PROGRESS" if verdict == "pending" else "COMPLETED",
+                "status": (
+                    "IN_PROGRESS" if verdict in ("pending", "lagging") else "COMPLETED"
+                ),
                 "conclusion": conclusions.get(verdict, "CANCELLED"),
                 "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/7",
             }
@@ -333,7 +344,8 @@ def test_the_top_is_light_only_when_the_whole_stack_is(
 
 def test_landing_waits_for_the_checks_and_refuses_a_failure(world, monkeypatch, capsys):
     """Checks still running leave everything in place for the next call —
-    which opens no second pull request; a failed check is refused."""
+    which opens no second pull request; a failed check is refused.  A check
+    that carries its conclusion is decided, whatever its status still reads."""
     repo, github = world
     work(repo, monkeypatch, capsys, "a")
     github.gated_outcome = "pending"
@@ -345,7 +357,7 @@ def test_landing_waits_for_the_checks_and_refuses_a_failure(world, monkeypatch, 
     code, _, err = entry(monkeypatch, capsys, stack.land)
     assert code == 1 and "gated" in err and github.merged() == []
 
-    github.pulls[1]["gated"] = "pass"
+    github.pulls[1]["gated"] = "lagging"
     github.pulls[1]["app"] = "PENDING"
     assert entry(monkeypatch, capsys, stack.land)[0] == 3
     github.pulls[1]["app"] = "SUCCESS"
