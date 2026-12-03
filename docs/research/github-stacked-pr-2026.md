@@ -37,6 +37,11 @@
   `skipping`을 보고했다. 다른 PR에서는 skipped가 09:32:36, 실패한 job이 09:32:39라 `fail`이 보고됐다. 순서는
   timing에 달렸다. workflow run id는 뒤의 event일수록 크다 — workflow마다 run id가 가장 큰 run의 job만
   보면 실제 결과다.
+- ✅ **끝난 job의 `status`가 뒤처져 보고될 수 있다.** 2026-12-03, 한 PR의 rollup이 job 하나를 `status:
+  IN_PROGRESS`·`conclusion: SUCCESS`로 계속 보고했다 — 그 workflow run 자체는 completed/success였고, `gh run
+  rerun`으로 run을 다시 돌린 뒤에야 풀렸다. 끝나지 않은 check의 `conclusion`은 빈 문자열이다(같은 날 표본:
+  `QUEUED`·`""`). conclusion은 완료만이 쓴다 — status가 아니라 conclusion으로 판정하면 이 불일치에 묶이지
+  않는다.
 - ✅ **`opened`의 run은 몇 초 뒤에 만들어지고, 그때 PR이 이미 ready면 gate가 열린다.** draft로 연 직후 곧바로
   ready로 바꾼 PR 아홉 중 하나에서 두 run이 모두 gate된 job을 실행했다: timeline의 `ready_for_review`가
   09:43:09, 두 run의 생성이 09:43:12와 09:43:15였다. 나머지 여덟은 `opened` run이 skipped였다. draft를 끝내기

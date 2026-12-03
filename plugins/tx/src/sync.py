@@ -165,8 +165,9 @@ def is_stop_hook_active(data: dict[str, object] | None) -> bool:
 # flight the harness stops the session but wakes it again on completion (their
 # specs promise a notification/re-invoke), so the rebase nudge is deferred until
 # the tree is genuinely idle — a mid-flight rebase would rewrite tracked files
-# under that work, the exact hazard /tx:git-sync-off guards against.  monitor,
-# teammate, and cron never complete, so they never gate.
+# under that work, the exact hazard /tx:git-sync-off guards against.  monitor
+# and teammate never complete, so they never gate; an MCP task and a cloud
+# session hold no part of this working tree.
 WORKTREE_BACKGROUND_TYPES = ("shell", "subagent", "workflow")
 
 

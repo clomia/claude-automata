@@ -95,3 +95,18 @@ def test_silent_without_origin_remote(gitrepo, monkeypatch, capsys):
     feed(monkeypatch)
     state.main()
     assert capsys.readouterr().out == ""
+
+
+def test_a_subagents_compaction_is_not_answered(gitrepo, monkeypatch, capsys):
+    """SessionStart(compact) also fires when a subagent compacts, carrying its
+    agent_id.  The branch is the main agent's to keep: a worker told to rebase
+    or to open a transaction would act on it in the middle of a round."""
+    run(gitrepo, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+    run(gitrepo, "remote", "add", "origin", str(gitrepo / "nonexistent.git"))
+    main_event = '{"hook_event_name": "SessionStart", "source": "compact"}'
+    feed(monkeypatch, main_event)
+    state.main()
+    assert "[branch-state-warn]" in capsys.readouterr().out
+    feed(monkeypatch, main_event[:-1] + ', "agent_id": "a1", "agent_type": "worker"}')
+    state.main()
+    assert capsys.readouterr().out == ""

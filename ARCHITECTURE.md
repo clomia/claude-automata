@@ -35,7 +35,8 @@ loop·main·anchor·advice)는 ploop 정본이 소유한다 — 여기 재정의
   아니라 계약이다**(이 절이 그 계약의 기록이다). 체인 **진입 정지**(launch 후 첫
   정지·background 대기 후 재개 정지)에서는 두 hook이 함께 fire해 ploop의 지침(round directive·hold)과
   rebase nudge가 같이 주입되고 수행 순서는 main이 정한다. 장기 loop의 remote 정합 인지는 이 진입 정지들과
-  auto-compaction마다 fire하는 branch-state-warn(SessionStart `compact` matcher)이 유지하고,
+  main의 auto-compaction마다 fire하는 branch-state-warn(SessionStart `compact` matcher — subagent의
+  compaction에도 오는 event라 main에게만 답한다: worker가 round 한가운데서 rebase를 권유받지 않게)이 유지하고,
   정합의 보증 자체는 close의 강제 fetch·rebase·CI가 소유한다 — loop 중 nudge는 신선도
   최적화이지 무결성 요건이 아니다.
 - **잔여 책임 분할 — ploop은 잠을 상한하고, tx는 land에 청산한다.** 작업이 machine에 남기는

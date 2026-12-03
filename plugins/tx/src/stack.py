@@ -225,6 +225,11 @@ def checks(slug: str, pr: dict) -> list[tuple[str, str]]:
     whole and ordered by run id.  Nothing reported reads as an empty list —
     and so do a head GitHub does not show yet (what it reports then belongs to
     the head before the push) and a query that failed: the caller waits.
+
+    A check run is decided by its conclusion, whatever its status reads: only
+    completion writes one, and GitHub was seen reporting a finished job as
+    still in progress with its conclusion set — a landing that read the status
+    waited on it for good (measured 2026-12, same record).
     """
     fields = "headRefOid,statusCheckRollup"
     out, _ = run_gh(["pr", "view", str(pr["number"]), "--repo", slug, "--json", fields])
@@ -251,10 +256,10 @@ def checks(slug: str, pr: dict) -> list[tuple[str, str]]:
                 if state in ("FAILURE", "ERROR")
                 else "pending"
             )
-        elif row.get("status") != "COMPLETED":
+        elif not (conclusion := row.get("conclusion")):
             verdict = "pending"
         else:
-            verdict = "pass" if row.get("conclusion") in PASSING else "fail"
+            verdict = "pass" if conclusion in PASSING else "fail"
         out.append((str(row.get("name") or row.get("context") or "?"), verdict))
     return out
 

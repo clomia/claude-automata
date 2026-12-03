@@ -4,7 +4,9 @@
 A transaction is an integrity boundary, not a unit of CI. This capability lets a series of closed transactions
 wait and land together — each still its own pull request and its own squash commit — so the checks a
 repository gates run once per landing, and lets a transaction declare that those checks add nothing to it.
+
 ## Requirements
+
 ### Requirement: A closed transaction lands or parks
 
 Closing SHALL end one of two ways. Landed, the transaction is squash-merged into the base and no trace of it
@@ -157,3 +159,18 @@ The seed SHALL report, in one line, each workflow that gates on `tx-light` witho
 - **WHEN** a workflow mentions `tx-light` and not `ready_for_review`
 - **THEN** the seed's report names that workflow
 
+### Requirement: A check run is judged by its conclusion
+
+Landing SHALL take a check run's verdict from its conclusion, whatever its status reads, and SHALL treat a
+check run without a conclusion as pending. Only completion writes a conclusion, and GitHub can report a
+finished job as still in progress.
+
+#### Scenario: A conclusion ahead of its status
+
+- **WHEN** GitHub reports a check run with a conclusion while its status still reads in progress
+- **THEN** landing judges it by the conclusion instead of waiting on the status
+
+#### Scenario: An unfinished check
+
+- **WHEN** a check run has no conclusion yet
+- **THEN** landing waits for it
