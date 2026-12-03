@@ -130,7 +130,7 @@ def ensure_gh() -> Outcome:
         root = extract(url, SHARE)
         link(root / "bin" / "gh", "gh")
         return Outcome("gh", "installed", f"v{version} -> {LOCAL_BIN / 'gh'}")
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 — whatever fails is this step's outcome
         return Outcome(
             "gh",
             "failed",
@@ -166,7 +166,7 @@ def ensure_node() -> Outcome:
         if replaced:
             note += f" — ensure {LOCAL_BIN} precedes the old node on PATH"
         return Outcome("node", "installed", note)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 — whatever fails is this step's outcome
         return Outcome(
             "node",
             "failed",
@@ -188,9 +188,12 @@ def ensure_repomix() -> Outcome:
         # An explicit user-area prefix keeps the install sudo-free even when npm
         # is a system Node whose global prefix is root-owned.
         prefix = SHARE / "npm"
-        run = {"check": True, "capture_output": True, "text": True, "env": npm_env()}
         subprocess.run(
-            [npm, "install", "-g", "--prefix", str(prefix), "repomix"], **run
+            [npm, "install", "-g", "--prefix", str(prefix), "repomix"],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=npm_env(),
         )
         link(prefix / "bin" / "repomix", "repomix")
         return Outcome("repomix", "installed", str(LOCAL_BIN / "repomix"))
@@ -213,7 +216,12 @@ def gh_auth_note() -> str | None:
     gh = shutil.which("gh") or str(LOCAL_BIN / "gh")
     if not Path(gh).exists():
         return None
-    if subprocess.run([gh, "auth", "status"], capture_output=True).returncode != 0:
+    if (
+        subprocess.run(
+            [gh, "auth", "status"], capture_output=True, check=False
+        ).returncode
+        != 0
+    ):
         return "GitHub CLI is not authenticated — run `gh auth login`"
     return None
 

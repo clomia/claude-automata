@@ -42,7 +42,7 @@ import re
 import sys
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from src.prompt import (
@@ -498,7 +498,7 @@ def unmet_prerequisites(event: dict) -> list[str]:
 def append_log_entry(log_path: Path, header: str, body: str) -> None:
     """The loop log's one entry shape — every entry kind renders through it, so
     they can never drift apart."""
-    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     with open(log_path, "a") as f:
         f.write(f"[[ {header} - {timestamp} ]]\n\n{body}\n\n")
 

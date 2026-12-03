@@ -57,6 +57,7 @@ def answer(plugin: str, data: Path, event: dict) -> dict:
         capture_output=True,
         text=True,
         timeout=180,
+        check=False,
     )
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)

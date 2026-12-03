@@ -45,7 +45,7 @@ def main() -> None:
         raise SystemExit(1)
 
     status = subprocess.run(
-        ["git", "status", "--porcelain"], capture_output=True, text=True
+        ["git", "status", "--porcelain"], capture_output=True, text=True, check=False
     )
     if status.returncode != 0 or status.stdout.strip():
         print(
@@ -66,6 +66,7 @@ def main() -> None:
         ["git", "switch", "-c", f"tx-{slug}", start],
         capture_output=True,
         text=True,
+        check=False,
     )
     if switch.returncode != 0:
         sys.stderr.write(switch.stderr)

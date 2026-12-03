@@ -71,6 +71,7 @@ def test_runner_is_hermetic(plugin, tmp_path):
         capture_output=True,
         text=True,
         timeout=180,
+        check=False,
     )
 
     output = result.stdout + result.stderr

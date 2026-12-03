@@ -37,7 +37,7 @@ Output is English (code-emitted lane).
 import argparse
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from src.prompt import split_frontmatter
@@ -115,7 +115,7 @@ def last_activity(ws: Workspace) -> float:
 
 
 def iso(mtime: float) -> str:
-    return datetime.fromtimestamp(mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(mtime, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def human_size(n: float) -> str:
@@ -164,11 +164,13 @@ def render_session(ws: Workspace) -> str:
     ledger = load_ledger(ws.ledger_path)
     active = ws.active_path.exists()
     lines = [
-        f"session {ws.session_id}  [{'ACTIVE' if active else 'inactive'}]"
-        f"  phase={ledger['phase']}  round={ledger['round']}"
-        f"  audits={len(ledger['advice_history'])}"
-        f"  round_start_line={ledger['round_start_line']}"
-        f"  last_activity={iso(last_activity(ws))}",
+        (
+            f"session {ws.session_id}  [{'ACTIVE' if active else 'inactive'}]"
+            f"  phase={ledger['phase']}  round={ledger['round']}"
+            f"  audits={len(ledger['advice_history'])}"
+            f"  round_start_line={ledger['round_start_line']}"
+            f"  last_activity={iso(last_activity(ws))}"
+        ),
         f"  anchor head:     {anchor_head(ws.anchor_path)}",
         f"  anchor:          {describe(ws.anchor_path)}",
         f"  loop log:        {describe(ws.log_path)}",

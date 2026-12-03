@@ -18,6 +18,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -1207,7 +1208,7 @@ class TestCompactionPreparation:
         """Whatever does not read as an answered request of a model seen
         compacting sends nothing — never a brief on a guess — and hides no
         answer behind it."""
-        ws, transcript, main = self.arm(tmp_path, monkeypatch)
+        _ws, transcript, main = self.arm(tmp_path, monkeypatch)
         answered(transcript, WINDOW)
         compact(monkeypatch, capsys, transcript, main)
 
@@ -1283,7 +1284,11 @@ class TestCompactionPreparation:
         }
         for entry in ("compact-note", "post-tool-batch"):
             done = subprocess.run(
-                [str(root / "bin/ploop-hook"), entry], input="{}", env=env, text=True
+                [str(root / "bin/ploop-hook"), entry],
+                input="{}",
+                env=env,
+                text=True,
+                check=False,
             )
             assert done.returncode == 0
         assert reached.read_text().splitlines() == ["run", "run"]
@@ -1296,8 +1301,8 @@ class TestRebalance:
     """Decision 29: a person calls a rebalance; within it, and only within it,
     the main agent may amend the anchor — never the kind of loop it declares."""
 
-    CALL = {"session_id": "s1", "command_name": "ploop:rebalance"}
-    STOP = {"session_id": "s1", "transcript_path": "/t.jsonl"}
+    CALL: ClassVar[dict] = {"session_id": "s1", "command_name": "ploop:rebalance"}
+    STOP: ClassVar[dict] = {"session_id": "s1", "transcript_path": "/t.jsonl"}
 
     def amend(self, tmp_path, monkeypatch, capsys, text):
         draft = tmp_path / "draft.md"
@@ -1457,6 +1462,7 @@ class TestRebalance:
             [str(root / "bin/ploop-hook"), *entry, str(draft)],
             capture_output=True,
             text=True,
+            check=False,
         )
         assert (done.returncode, done.stdout) == (0, "The anchor is amended.\n")
         assert (tmp_path / "s1_anchor.md").read_text() == "build the better thing"
@@ -1464,6 +1470,7 @@ class TestRebalance:
             [str(root / "bin/ploop-hook"), *entry, str(draft)],
             capture_output=True,
             text=True,
+            check=False,
         )
         assert again.returncode == 1 and "/ploop:rebalance" in again.stderr
 

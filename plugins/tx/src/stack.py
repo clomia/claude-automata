@@ -99,6 +99,7 @@ def publish(branch: str, remote: str) -> None:
         ["git", "push", "--quiet", *lease, "origin", f"{branch}:refs/heads/{remote}"],
         capture_output=True,
         text=True,
+        check=False,
     )
     if push.returncode != 0:
         refuse(f"git push to {remote} failed: {push.stderr.strip()}")

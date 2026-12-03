@@ -12,7 +12,10 @@ from claude_automata import plugins, provision, settings
 
 def git_root() -> Path | None:
     result = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return Path(result.stdout.strip()) if result.returncode == 0 else None
 
