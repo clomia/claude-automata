@@ -56,7 +56,7 @@ def cli_result(payload: object, returncode: int = 0) -> SimpleNamespace:
     return SimpleNamespace(returncode=returncode, stdout=json.dumps(payload))
 
 
-def test_installed_versions_scopes_to_session_and_keeps_oldest(monkeypatch):
+def test_versions_come_from_the_sessions_plugins_and_keep_the_oldest(monkeypatch):
     here = "/work/here"
     listing = [
         {
@@ -117,7 +117,7 @@ def test_installed_versions_scopes_to_session_and_keeps_oldest(monkeypatch):
         },
     ]
     monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: cli_result(listing))
-    assert updater.installed_versions(here) == {
+    assert updater.versions_of(updater.session_plugins(here)) == {
         "ploop": "0.4.0",
         "user": "2.0.0",
         "managed": "3.0.0",
@@ -134,17 +134,17 @@ def test_session_project_prefers_env_over_payload_cwd(monkeypatch):
     assert updater.session_project({}) is None
 
 
-def test_installed_versions_empty_on_cli_failure(monkeypatch):
+def test_no_plugins_when_the_cli_fails(monkeypatch):
     monkeypatch.setattr(
         updater.subprocess, "run", lambda *a, **k: cli_result([], returncode=1)
     )
-    assert updater.installed_versions("/work/here") == {}
+    assert updater.session_plugins("/work/here") == []
     monkeypatch.setattr(
         updater.subprocess,
         "run",
         lambda *a, **k: (_ for _ in ()).throw(OSError("no claude")),
     )
-    assert updater.installed_versions("/work/here") == {}
+    assert updater.session_plugins("/work/here") == []
 
 
 class TestCheckForUpdate:
@@ -153,7 +153,12 @@ class TestCheckForUpdate:
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(data))
         monkeypatch.setattr("sys.stdin", io.StringIO(""))
         monkeypatch.setattr(
-            updater, "installed_versions", lambda project_dir=None: installed
+            updater,
+            "session_plugins",
+            lambda project_dir=None: [
+                {"id": f"{name}@claude-automata", "version": version}
+                for name, version in installed.items()
+            ],
         )
         return data / updater.CACHE_FILENAME
 
@@ -192,3 +197,75 @@ class TestCheckForUpdate:
         updater.check_for_update()
         assert capsys.readouterr().out == ""
         assert json.loads(cache_file.read_text())["last_check_ts"] > 0
+
+
+def plugin_row(changed: str) -> dict:
+    return {
+        "id": "tx@claude-automata",
+        "version": "1.0.0",
+        "enabled": True,
+        "scope": "user",
+        "lastUpdated": changed,
+    }
+
+
+def test_a_repository_behind_its_plugins_is_unconverged(tmp_path, monkeypatch):
+    """`init` records when it converged a repository on this machine.  A plugin
+    changed after that — or no record at all — is a repository to converge;
+    what cannot be read says nothing."""
+    record = tmp_path / "converged.json"
+    monkeypatch.setattr(updater, "CONVERGED", record)
+    monkeypatch.setattr(updater, "repository", lambda project_dir: "/work/here")
+    plugins = [plugin_row("2026-12-03T03:22:29.736Z")]
+
+    assert updater.unconverged(plugins, "/work/here")  # never converged
+    record.write_text(json.dumps({"/work/here": "2026-12-01T00:00:00+00:00"}))
+    assert updater.unconverged(plugins, "/work/here")  # converged before the change
+    record.write_text(json.dumps({"/work/here": "2026-12-03T04:00:00+00:00"}))
+    assert not updater.unconverged(plugins, "/work/here")
+    record.write_text(json.dumps({"/work/elsewhere": "2026-12-03T04:00:00+00:00"}))
+    assert updater.unconverged(plugins, "/work/here")  # another repository's record
+
+    assert not updater.unconverged([plugin_row("not a time")], "/work/here")
+    monkeypatch.setattr(updater, "repository", lambda project_dir: None)
+    assert not updater.unconverged(plugins, "/work/here")
+
+
+def test_the_notice_asks_for_an_update_before_a_convergence(
+    tmp_path, monkeypatch, capsys
+):
+    """Behind the published versions, the update comes first — converging on a
+    version about to be replaced is wasted.  Once current, the repository is
+    told to converge; converged, the session starts in silence."""
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path / "data"))
+    monkeypatch.setattr(updater.sys, "stdin", io.StringIO(json.dumps({"cwd": "/work"})))
+    monkeypatch.setattr(updater, "CONVERGED", tmp_path / "converged.json")
+    monkeypatch.setattr(updater, "repository", lambda project_dir: "/work")
+    monkeypatch.setattr(
+        updater, "session_plugins", lambda project: [plugin_row("2026-12-03T03:00:00Z")]
+    )
+
+    def notice(published: str) -> str:
+        monkeypatch.setattr(updater, "fetch_remote_versions", lambda: {"tx": published})
+        monkeypatch.setattr(updater.sys, "stdin", io.StringIO("{}"))
+        (tmp_path / "data" / updater.CACHE_FILENAME).unlink(missing_ok=True)
+        updater.check_for_update()
+        return capsys.readouterr().out
+
+    assert "/plugin" in notice("1.1.0") and "converge" not in notice("1.1.0")
+    assert f"/{updater.CONVERGE_COMMAND}" in notice("1.0.0")
+    (tmp_path / "converged.json").write_text(
+        json.dumps({"/work": "2026-12-03T05:00:00+00:00"})
+    )
+    assert notice("1.0.0") == ""
+
+
+def test_the_convergence_is_delivered_with_the_command(monkeypatch, capsys):
+    """The instruction rides the expansion a person typed, and names the one
+    definition of the installed state."""
+    event = {"command_name": updater.CONVERGE_COMMAND}
+    monkeypatch.setattr(updater.sys, "stdin", io.StringIO(json.dumps(event)))
+    updater.converge_command()
+    delivered = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert delivered["hookEventName"] == "UserPromptExpansion"
+    assert updater.INSTALL_DOC in delivered["additionalContext"]

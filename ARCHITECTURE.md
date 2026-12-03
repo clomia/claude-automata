@@ -101,9 +101,21 @@ hook 주입 message 조립).
   기계(plan·verify·docs gate)보다 앞서, change artifact 없이 병합되었다(2026-07).
   이후 구조 변경의 예외는 0이다.
 - **marketplace auto-update 비채택** — 자동 update는 mission 중간의 새 session에 plugin을 무인
-  swap해 anchor에 정박된 loop의 행동을 운영자 모르게 바꾼다. version-up-alert의 alert-only가
+  swap해 anchor에 정박된 loop의 행동을 운영자 모르게 바꾼다. version-up의 alert-only가
   도구 교체를 인간 몫으로 유지한다. uv 부재 안내도 같은 곳으로 중앙화한다 — wrapper들의 차단
   message는 기능적 사실만 나른다.
+- **update는 두 행위다 — plugin 교체와 수렴.** plugin update는 강제(plugin)만 옮긴다. 그것이 기대하는
+  공급 — machine의 도구, repository의 settings와 seed 산출물, 기억의 형태 — 은 그대로 남는다(2026-12:
+  요구 하나가 공급 없이 나가, head를 자동 추종하던 소비자의 loop가 전부 멈췄다). 수렴의 정의는
+  INSTALL.md 하나다 — 절차가 아니라 상태라서 update 뒤에도 그대로 다시 읽힌다. 계기는 사실에서
+  나온다: init이 수렴을 마칠 때 그 machine에 시각을 남기고, version-up가 session 시작에 그것을
+  plugin의 마지막 변경 시각에 대어 뒤처진 repository에 `/version-up:converge`를 알린다. 기록의
+  writer가 init인 까닭이다 — 기록 없는 옛 repository는 전부 한 번 듣고, 새 설치는 기록과 함께 태어나 듣지
+  않으며, 손으로 돌린 init도 안내를 거둔다. 수렴은 사람이 부른다: session 시작에 settings와 도구를 고치는
+  hook은 운영자 모르게 도는 환경을 바꾸고 plugin 등록부의 동시 쓰기와 경합한다. uv의 낡음도 init이 본다 —
+  kit의 Python 하한을 pre-release로만 아는 uv는 그 pre-release 위에서 전부를 돌린다. 발행이 끝난 plugin도
+  수렴이 거둔다: 이름이 바뀐 plugin(version-up은 2026-12까지 version-up-alert였다)의 옛 설치본은 남아서
+  매 session load에 실패한다.
 - **init은 permission mode를 쓰지 않는다 (2026-09 실측)** — harness는 project·local settings의
   `bypassPermissions`·`auto`를 무시하고, 그 무시된 값이 user scope mode를 가린다 — `bypassPermissions`는
   session을 Manual로, `auto`는 built-in default로 떨어뜨린다(2.1.283 — "only policy/user/flag settings

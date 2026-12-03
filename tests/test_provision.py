@@ -89,3 +89,29 @@ def test_pick_lts_takes_newest_lts_at_or_above_the_floor():
     assert provision.pick_lts(releases) == "v26.14.0"
     with pytest.raises(LookupError):
         provision.pick_lts([{"version": "v24.23.0", "lts": "Krypton"}])
+
+
+@pytest.mark.parametrize(
+    ("found", "status", "said", "installs"),
+    [
+        ([("3.15.2", "final")], "ok", "3.15.2", 0),
+        ([("3.15.0b1", "beta"), ("3.15.2", "final")], "ok", "3.15.2", 1),
+        ([("3.15.0b1", "beta"), ("3.15.0b1", "beta")], "failed", "uv self update", 1),
+    ],
+)
+def test_python_is_the_final_release_the_runners_get(
+    monkeypatch, found, status, said, installs
+):
+    """A pre-release left by an outdated uv stays uv's pick until a final
+    release stands beside it: init installs one, and only a uv that still
+    cannot is reported — with a remedy that works."""
+    monkeypatch.setattr(provision.shutil, "which", lambda name: f"/usr/bin/{name}")
+    answers = iter(found)
+    monkeypatch.setattr(provision, "runner_python", lambda uv: next(answers))
+    installed = []
+    monkeypatch.setattr(
+        provision.subprocess, "run", lambda cmd, **kwargs: installed.append(cmd)
+    )
+    outcome = provision.ensure_python()
+    assert (outcome.status, len(installed)) == (status, installs)
+    assert said in outcome.note

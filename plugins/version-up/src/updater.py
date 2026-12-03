@@ -1,4 +1,4 @@
-"""Marketplace-wide update alert — one SessionStart notice for every claude-automata plugin.
+"""Marketplace-wide version watch — one SessionStart notice for every claude-automata plugin.
 
 Installed as a dependency of every plugin in the marketplace, so a single hook
 watches them all.  Installed versions come from the documented CLI
@@ -17,6 +17,16 @@ the matcher: long-running loops compact often and would spam it.  Alert-only
 by design: a running session is never mutated from under itself — the user
 chooses when to update.
 
+An update moves the plugins alone.  What they expect of the machine and the
+repository — tools, settings, seeded files, the shape of the specs — is
+brought up by converging on the installed state again, and `init` records
+when it last did that for a repository on this machine.  When this session's
+plugins changed after that record (or there is none), the notice names the
+skill a person calls for it; the skill's instruction rides its expansion, as
+context, because a skill body comes back after every compaction.  Nothing here
+converges by itself: a session start that rewrote settings and tools would
+change a running environment from under its operator.
+
 Fails silently on every error path — missing env, network, CLI, parse — to
 guarantee session startup is never delayed or disrupted.
 
@@ -29,6 +39,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 MARKETPLACE = "claude-automata"
@@ -37,11 +48,28 @@ COOLDOWN_SECONDS = 6 * 60 * 60
 HTTP_TIMEOUT = 3.0
 CLI_TIMEOUT = 10.0
 CACHE_FILENAME = "update_cache.json"
+# Where `claude-automata init` records each repository it converged on this
+# machine (claude_automata/cli.py) — bound to it by the repository's tests.
+CONVERGED = Path.home() / ".local" / "share" / "claude-automata" / "converged.json"
+INSTALL_DOC = "https://github.com/clomia/claude-automata/blob/main/INSTALL.md"
+CONVERGE_COMMAND = "version-up:converge"
+CONVERGE_NOTICE = (
+    f"{MARKETPLACE.capitalize()} changed here since this repository last"
+    f" converged — /{CONVERGE_COMMAND}"
+)
+CONVERGE_DIRECTIVE = (
+    "The user asked to converge this repository and this machine on"
+    " claude-automata's installed state: what its plugins, as installed now,"
+    " expect of both.\n"
+    f"INSTALL.md defines that state and is written to be re-read: {INSTALL_DOC}\n"
+    "Make every line of it hold again, by the oracles it names. Report what"
+    " changed, and what is left for a person to do.\n"
+)
 
 
 def http_json(url: str) -> object | None:
     """GET a JSON document; None on any network or parse failure."""
-    request = urllib.request.Request(url, headers={"User-Agent": "version-up-alert"})
+    request = urllib.request.Request(url, headers={"User-Agent": "version-up"})
     try:
         with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
             return json.loads(response.read())
@@ -82,14 +110,14 @@ def is_here(candidate: object, project_dir: str | None) -> bool:
     return os.path.realpath(candidate) == os.path.realpath(project_dir)
 
 
-def installed_versions(project_dir: str | None) -> dict[str, str]:
-    """Versions of this marketplace's plugins active in the current session.
+def session_plugins(project_dir: str | None) -> list[dict]:
+    """This marketplace's plugins active in the current session, as the CLI
+    lists them.
 
     `claude plugin list --json` reports every install on the machine; only the
     machine-wide scopes (user, managed) and the entries pinned to project_dir
     belong to this session — an unrelated project's stale copy is ignored so
-    updating here can clear the notice.  A plugin present at several of this
-    session's scopes keeps its oldest version.  {} on any failure.
+    updating here can clear the notice.  [] on any failure.
     """
     try:
         result = subprocess.run(
@@ -101,24 +129,71 @@ def installed_versions(project_dir: str | None) -> dict[str, str]:
         )
         plugins = json.loads(result.stdout) if result.returncode == 0 else None
     except OSError, subprocess.TimeoutExpired, json.JSONDecodeError:
-        return {}
+        return []
+    return [
+        plugin
+        for plugin in (plugins if isinstance(plugins, list) else [])
+        if isinstance(plugin, dict)
+        and plugin.get("enabled", True)
+        and isinstance(plugin.get("id"), str)
+        and plugin["id"].rpartition("@")[2] == MARKETPLACE
+        and (
+            plugin.get("scope") in ("user", "managed")
+            or is_here(plugin.get("projectPath"), project_dir)
+        )
+    ]
+
+
+def versions_of(plugins: list[dict]) -> dict[str, str]:
+    """name → version; a plugin present at several of the session's scopes
+    keeps its oldest."""
     versions: dict[str, str] = {}
-    for plugin in plugins if isinstance(plugins, list) else []:
-        if not isinstance(plugin, dict) or not plugin.get("enabled", True):
-            continue
-        if plugin.get("scope") not in ("user", "managed") and not is_here(
-            plugin.get("projectPath"), project_dir
-        ):
-            continue
-        plugin_id, version = plugin.get("id"), plugin.get("version")
-        if not isinstance(plugin_id, str) or not isinstance(version, str):
-            continue
-        name, _, marketplace = plugin_id.rpartition("@")
-        if marketplace != MARKETPLACE:
+    for plugin in plugins:
+        name, version = plugin["id"].rpartition("@")[0], plugin.get("version")
+        if not isinstance(version, str):
             continue
         if name not in versions or is_newer(versions[name], version):
             versions[name] = version
     return versions
+
+
+def moment(value: object) -> datetime | None:
+    """An ISO 8601 instant with its offset, or None."""
+    try:
+        parsed = datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+    return parsed if parsed and parsed.tzinfo else None
+
+
+def repository(project_dir: str | None) -> str | None:
+    """The key `init` records a convergence under: the repository's root."""
+    if not project_dir:
+        return None
+    try:
+        result = subprocess.run(
+            ["git", "-C", project_dir, "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=CLI_TIMEOUT,
+            check=False,
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return None
+    root = result.stdout.strip()
+    return os.path.realpath(root) if result.returncode == 0 and root else None
+
+
+def unconverged(plugins: list[dict], project_dir: str | None) -> bool:
+    """True iff a plugin of this session changed after `init` last converged
+    this repository on this machine — or it never did.  Whatever cannot be
+    read as that says nothing: an unknown never raises the notice."""
+    changes = [at for plugin in plugins if (at := moment(plugin.get("lastUpdated")))]
+    root = repository(project_dir)
+    if not changes or root is None:
+        return False
+    converged = moment(load_cache(CONVERGED).get(root))
+    return converged is None or converged < max(changes)
 
 
 def parse_version(v: str) -> tuple[int, ...]:
@@ -221,9 +296,27 @@ def check_for_update() -> None:
             remote = fetched
             save_cache(cache_file, {"last_check_ts": now, "remote_versions": remote})
 
-    if not remote:
-        return
-
-    rows = outdated(remote, installed_versions(session_project(event)))
+    project = session_project(event)
+    plugins = session_plugins(project)
+    rows = outdated(remote, versions_of(plugins))
     if rows:
         sys.stdout.write(json.dumps({"systemMessage": build_message(rows)}))
+    elif unconverged(plugins, project):
+        sys.stdout.write(json.dumps({"systemMessage": CONVERGE_NOTICE}))
+
+
+def converge_command() -> None:
+    """UserPromptExpansion hook (matcher: version-up:converge): hand the
+    main agent the convergence a person called for."""
+    if read_event().get("command_name") != CONVERGE_COMMAND:
+        return
+    sys.stdout.write(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptExpansion",
+                    "additionalContext": CONVERGE_DIRECTIVE,
+                }
+            }
+        )
+    )

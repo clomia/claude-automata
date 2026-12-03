@@ -21,6 +21,10 @@ from pathlib import Path
 LOCAL_BIN = Path.home() / ".local" / "bin"
 SHARE = Path.home() / ".local" / "share" / "claude-automata"
 NODE_TOOLS = ("node", "npm", "npx")
+# What the plugins' hook runners ask uv for (plugins/*/bin/*-hook).
+PYTHON_FLOOR = "3.15"
+PYTHON_REQUEST = f">={PYTHON_FLOOR}"
+PROBE = "import platform, sys; print(platform.python_version(), sys.version_info.releaselevel)"
 # The newest LTS line: the kit is verified on the latest only.  The OpenSpec CLI
 # tx pins (plugins/tx/src/openspec.py) itself runs from 22.20.
 NODE_FLOOR = (26,)
@@ -215,8 +219,59 @@ def ensure_repomix() -> Outcome:
         )
 
 
+def runner_python(uv: str) -> tuple[str, str]:
+    """(release, release level) of the interpreter uv hands the plugins' hook
+    runners — asked for as they ask (plugins/*/bin/*-hook), outside the
+    environment init itself runs in."""
+    env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
+    out = subprocess.run(
+        [uv, "run", "--no-project", "--python", PYTHON_REQUEST, "python", "-c", PROBE],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    ).stdout.split()
+    return out[0], out[1]
+
+
+def ensure_python() -> Outcome:
+    """A uv that knows the kit's Python only as a pre-release installs that
+    pre-release, and it stays the one uv picks until a final release is
+    installed beside it — which only a current uv can do.  So: install, look
+    again, and whatever is still not final says uv itself is outdated."""
+    uv = shutil.which("uv")
+    if uv is None:
+        return Outcome("python", "failed", "uv not found on PATH")
+    try:
+        release, level = runner_python(uv)
+        if level != "final":
+            subprocess.run(
+                [uv, "python", "install", PYTHON_FLOOR],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            release, level = runner_python(uv)
+    except (subprocess.CalledProcessError, OSError, IndexError) as error:
+        detail = (getattr(error, "stderr", "") or str(error)).strip()
+        return Outcome(
+            "python",
+            "failed",
+            f"uv cannot provide Python {PYTHON_REQUEST}: {detail} —"
+            " update uv (uv self update) and run init again",
+        )
+    if level != "final":
+        return Outcome(
+            "python",
+            "failed",
+            f"uv knows Python {PYTHON_FLOOR} only as the pre-release {release} —"
+            " update uv (uv self update) and run init again",
+        )
+    return Outcome("python", "ok", release)
+
+
 def ensure_all() -> list[Outcome]:
-    outcomes = [ensure_gh(), ensure_node()]
+    outcomes = [ensure_python(), ensure_gh(), ensure_node()]
     outcomes.append(ensure_repomix())  # needs npm — after node
     return outcomes
 

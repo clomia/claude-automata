@@ -7,6 +7,10 @@ from pathlib import Path
 
 MARKETPLACE = "claude-automata"
 MARKETPLACE_REPO = "clomia/claude-automata"
+# Plugins this marketplace published once and no longer does — named, because
+# init uninstalls them: an init older than a newly published plugin must not
+# take that plugin for one of these.
+RETIRED = ("version-up-alert",)
 
 PREREQUISITES = {
     "alwaysThinkingEnabled": True,
@@ -37,8 +41,8 @@ def plugin_names() -> list[str]:
 
 
 def merged(current: dict) -> dict:
-    """Return `current` with every prerequisite applied and an ignored permission
-    mode removed; unrelated keys survive."""
+    """Return `current` with every prerequisite applied, an ignored permission
+    mode removed, and no retired plugin enabled; unrelated keys survive."""
     out = copy.deepcopy(current)
     out.update(PREREQUISITES)
     permissions = out.get("permissions")
@@ -54,6 +58,8 @@ def merged(current: dict) -> dict:
         "source": {"source": "github", "repo": MARKETPLACE_REPO}
     }
     enabled = out.setdefault("enabledPlugins", {})
+    for name in RETIRED:
+        enabled.pop(f"{name}@{MARKETPLACE}", None)
     for name in plugin_names():
         enabled[f"{name}@{MARKETPLACE}"] = True
     return out

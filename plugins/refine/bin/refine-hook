@@ -7,7 +7,7 @@
 # version bump. The runner locates its own root from $0 and pins module
 # resolution to it (-P), so neither the caller's env nor its cwd can reach the
 # interpreter. When uv cannot run, exit 0 silently — the session-start uv
-# notice is version-up-alert's job.
+# notice is version-up's job.
 
 set -e
 
