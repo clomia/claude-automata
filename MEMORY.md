@@ -124,8 +124,10 @@ loop의 도구이지 장기기억이 아니고, 추적 text는 그것을 가리�
 
 - format 채택은 문법 채택이다(SHALL 요구사항·Scenario 구조). 이 구조가 validate와
   verify(요구사항→구현 증거 탐색)를 가능하게 하는 대가다.
-- Node.js >= 22 runtime 의존이 추가된다 (uv·gh에 더해).
-- upstream은 활발히 재설계 중이다(store·workset·initiatives 진행형) — HEAD를 쫓지 않는다.
+- Node.js >= 22.20 runtime 의존이 추가된다 (uv·gh에 더해) — 하한은 pin된 CLI의 것이다.
+- upstream은 활발히 재설계 중이다(store·workset·initiatives 진행형) — HEAD를 쫓지 않는다. archive의
+  결정론적 spec merge는 upstream에서 maintenance mode다(2.3.0) — tx가 딛는 자리이므로, major를 넘는 pin
+  이동은 그 귀결을 확인한 뒤다.
 
 ### seam 계약
 
@@ -134,19 +136,22 @@ tx의 OpenSpec 의존은 다음이 전부다:
 - **파일 format** — pin version 기준으로 동결: `specs/`·`changes/`·`changes/archive/` layout,
   delta 대수(ADDED/MODIFIED/REMOVED/RENAMED), 요구사항 문법.
 - **CLI command** — 판정 입력은 `--json`으로, action(init·new·archive)은 exit code로만 소비한다.
-  사용 command는 tx skill 본문에 열거된 것이 전부여야 한다. `instructions apply`는 **change가
-  미완인 상태로 소비하지 않는다** — 미완 분기의 출력만 upstream skill 참조 문자열을 싣고(pin 실측:
-  ready 상태 출력은 청정), 그 문자열은 CLI 소유라 schema fork로도 지워지지 않는다. apply skill의
-  gate(artifacts 전부 done 후 소비)가 오염 분기를 차단한다. **schema fork 기각**이 이 실측의
-  배제 기록이다: artifact instructions 4종에 개입 유도 0, 유일한 오염 문자열은 gate 순서로
-  회피된다.
+  사용 command는 tx skill 본문에 열거된 것이 전부여야 한다. `instructions apply`의 `state`가 apply의
+  gate다 — `blocked`의 출력은 빠진 artifact와 CLI command만 싣는다(2.3.0 실측; 1.7.0의 미완 분기는
+  upstream skill 이름을 실어, 그때는 `status`로 gate를 먼저 판정했다). **schema fork 기각**: artifact
+  instructions 4종에 개입 유도 0.
+- **strict validate의 규칙이 기억의 형태를 정한다** — requirement 본문 500자 상한, placeholder Purpose
+  거부, scenario를 떨구는 MODIFIED 거부(2.3.0 실측). 그래서 긴 requirement는 행동 단위로 나누고, 나눌
+  때는 옛 것을 REMOVED하고 새 이름들로 ADDED한다 — 한 이름은 한 delta의 ADDED와 REMOVED에 함께 설 수
+  없다. archive가 새로 만든 capability의 Purpose는 placeholder로 오므로 그 자리에서 쓴다.
 - **validate의 1차 소비자는 CI다** — 각 repo의 required check로 실행해 tx:close의 CI 대기가
   문서 무결성까지 지키게 한다. agent 측 CLI 표면은 최소로 유지한다.
 - **결합은 `npx --yes @fission-ai/openspec@<pin>` 호출이다** — 설치가 아니다. pin의 정본은 tx이고
   tx release와 함께 version된다(global 설치·repo별 package.json 없음). 업그레이드는 release note 검토 +
   skill 표면 재감사를 거친 의도적 tx release다(audit-harness-deps pattern).
 - **scaffold는 `openspec init --tools none`이다** — 산출물은 `specs/`·`changes/archive/`·
-  `config.yaml`뿐이다(1.7.0 실측, 비대화식). upstream prompt는 어떤 repo에도 배포되지 않는다.
+  `config.yaml`뿐이다(2.3.0 실측, 비대화식 — 빈 directory를 지키는 `.gitkeep` 둘이 따라온다). upstream
+  prompt는 어떤 repo에도 배포되지 않는다.
 - **fork하지 않는다** — fork는 validate 유지보수를 떠안아 채택의 이유를 소멸시키고, 기억 문법을
   agent의 수정 권한 안으로 들여 외부 고정점을 파괴한다. npm version 불변성으로 pin이 동결을 이미
   보장한다.

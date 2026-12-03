@@ -12,7 +12,6 @@ another scaffolded repository still resolves there (no session-repo
 reference exists in the Bash env); every other stray class fails loud.
 """
 
-import datetime
 import os
 import sys
 from pathlib import Path
@@ -20,8 +19,8 @@ from typing import NoReturn
 
 from src.repo import git
 
-PIN = "1.7.0"
-NPX_MISSING = "npx not found — openspec requires Node.js >= 22."
+PIN = "2.3.0"
+NPX_MISSING = "npx not found — openspec requires Node.js >= 22.20."
 
 
 def main() -> NoReturn:
@@ -40,20 +39,6 @@ def main() -> NoReturn:
             file=sys.stderr,
         )
         sys.exit(1)
-    args = sys.argv[1:]
-    if len(args) >= 2 and args[0] == "archive" and not args[1].startswith("-"):
-        clash = (
-            Path("openspec/changes/archive")
-            / f"{datetime.date.today().isoformat()}-{args[1]}"
-        )
-        if clash.exists():
-            print(
-                f"archive '{clash.name}' already exists — the CLI would merge specs "
-                "then fail midway. Rename the change to a fresh id "
-                f"(mv openspec/changes/{args[1]} …) and retry.",
-                file=sys.stderr,
-            )
-            sys.exit(1)
     try:
         os.execvp("npx", ["npx", "--yes", f"@fission-ai/openspec@{PIN}", *sys.argv[1:]])
     except FileNotFoundError:
