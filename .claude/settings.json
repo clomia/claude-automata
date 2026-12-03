@@ -18,10 +18,20 @@
 				"source": "github",
 				"repo": "anthropics/claude-plugins-official"
 			}
+		},
+		"claude-automata": {
+			"source": {
+				"source": "github",
+				"repo": "clomia/claude-automata"
+			}
 		}
 	},
 	"enabledPlugins": {
-		"pyright-lsp@claude-plugins-official": true
+		"pyright-lsp@claude-plugins-official": true,
+		"ploop@claude-automata": true,
+		"refine@claude-automata": true,
+		"tx@claude-automata": true,
+		"version-up@claude-automata": true
 	},
 	"permissions": {
 		"deny": [
