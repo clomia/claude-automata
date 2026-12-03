@@ -7,9 +7,6 @@ from pathlib import Path
 
 MARKETPLACE = "claude-automata"
 MARKETPLACE_REPO = "clomia/claude-automata"
-# Plugins this marketplace published once and no longer does — named, because
-# init uninstalls them: an init older than a newly published plugin must not
-# take that plugin for one of these.
 # The Claude Code release the plugins run on, as their manifests state it
 # (`engines`) — bound to them by the repository's tests.
 CLAUDE_CODE_FLOOR = (2, 1, 334)
@@ -41,12 +38,35 @@ def plugin_names() -> list[str]:
     return [plugin["name"] for plugin in manifest()["plugins"]]
 
 
+def requirements() -> list[tuple[tuple[str, ...], object]]:
+    """What init writes, as (path of keys, value) pairs — the one statement of
+    it: `merged` applies these, and the machine's record of a convergence
+    carries them as data, so the plugin that reads the record can hold any
+    checkout's settings against what this init writes."""
+    return [
+        *(((key,), value) for key, value in PREREQUISITES.items()),
+        (("env", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"), "5"),
+        (
+            ("extraKnownMarketplaces", MARKETPLACE, "source"),
+            {"source": "github", "repo": MARKETPLACE_REPO},
+        ),
+        *(
+            (("enabledPlugins", f"{name}@{MARKETPLACE}"), True)
+            for name in plugin_names()
+        ),
+    ]
+
+
+# What init removes: (path of keys, the values it does not leave there).
+REFUSED = [(("permissions", "defaultMode"), IGNORED_MODES)]
+
+
 def merged(current: dict) -> dict:
-    """Return `current` with every prerequisite applied and an ignored
-    permission mode removed; unrelated keys survive — the marketplace entry's
-    own (a host's `autoUpdate`) among them: init owns its `source` alone."""
+    """Return `current` with every requirement applied and an ignored
+    permission mode removed; unrelated keys survive — beside a required key
+    too: of its marketplace entry init owns the `source` alone, and a host's
+    own keys there (its `autoUpdate`) stay."""
     out = copy.deepcopy(current)
-    out.update(PREREQUISITES)
     permissions = out.get("permissions")
     if (
         isinstance(permissions, dict)
@@ -55,16 +75,13 @@ def merged(current: dict) -> dict:
         del permissions["defaultMode"]
         if not permissions:
             del out["permissions"]
-    out.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = "5"
-    marketplaces = out.setdefault("extraKnownMarketplaces", {})
-    entry = marketplaces.get(MARKETPLACE)
-    marketplaces[MARKETPLACE] = {
-        **(entry if isinstance(entry, dict) else {}),
-        "source": {"source": "github", "repo": MARKETPLACE_REPO},
-    }
-    enabled = out.setdefault("enabledPlugins", {})
-    for name in plugin_names():
-        enabled[f"{name}@{MARKETPLACE}"] = True
+    for path, value in requirements():
+        node = out
+        for key in path[:-1]:
+            if not isinstance(node.get(key), dict):
+                node[key] = {}
+            node = node[key]
+        node[path[-1]] = copy.deepcopy(value)
     return out
 
 

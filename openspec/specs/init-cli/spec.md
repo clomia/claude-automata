@@ -194,29 +194,6 @@ update의 결과는 `--json`의 한 줄과 exit code로 읽는다.
 - **WHEN** `claude`가 PATH에도 표준 설치 위치에도 없는 환경에서 init이 실행되면
 - **THEN** plugin 단계는 유예로 보고되고, claude를 PATH에 올린 뒤 init 재실행(또는 명시적 `claude plugin install --scope project`)을 안내하는 note가 출력된다
 
-### Requirement: 수렴 기록
-
-`init`은 모든 항목이 satisfied로 끝났을 때 — failed도 deferred도 없을 때 — 이 repository가 수렴한 plugin
-version들을 `~/.local/share/claude-automata/converged.json`에 기록해야 한다(SHALL). key는 repository의 main
-working tree(없으면 git directory)여서 linked worktree가 같은 기록을 쓴다. 그 밖의 끝에서는, 그리고 발행된
-version을 읽지 못했을 때는 기록을 바꾸지 않아야 한다(MUST NOT). plugin은 session이 도는 version을 이 기록에
-대어 뒤처진 repository를 알린다(update-convergence).
-
-#### Scenario: 수렴한 실행
-
-- **WHEN** init의 모든 항목이 satisfied로 끝나면
-- **THEN** 그 repository의 기록이 catalog가 발행하는 version들이 된다
-
-#### Scenario: 수렴하지 못한 실행
-
-- **WHEN** 한 항목이라도 failed이거나 plugin 설치가 deferred이면
-- **THEN** 기록은 실행 전과 같다
-
-#### Scenario: linked worktree에서의 실행
-
-- **WHEN** linked worktree에서 init이 수렴하면
-- **THEN** 기록의 key는 그 repository의 main working tree다
-
 ### Requirement: Python 판정
 
 `init`은 plugin의 hook runner가 uv에게서 받는 interpreter가 final release가 되게 해야 한다(SHALL): pre-release면
@@ -300,27 +277,55 @@ version으로 올려야 한다(SHALL): 뒤처졌거나 load에 실패하는 것�
 - **WHEN** git repository가 아닌 directory에서 update를 실행하면
 - **THEN** 오류 없이 같은 일을 한다
 
-### Requirement: update는 관측한 수렴을 기록한다
+### Requirement: machine의 수렴 기록
 
-`update`가 repository 안에서 실행되고 machine의 수렴이 failed도 deferred도 없이 끝났을 때, init이 그 repository에서
-바꿀 것이 없으면 — `.claude/settings.json`이 init이 쓸 내용과 이미 같으면 — init과 같은 key와 내용으로 그
-수렴을 기록해야 한다(SHALL). 파일은 읽을 뿐이다. 같지 않으면 기록하지 않아야 하며(MUST NOT), kit을 채택한
-repository에는 init이 수렴한다는 한 줄을 내야 한다(SHALL).
+`init`과 `update`는 machine의 수렴이 failed도 deferred도 없이 끝났을 때 그 machine이 수렴한 것을
+`~/.local/share/claude-automata/converged.json`에 기록해야 한다(SHALL): catalog가 발행하는 plugin version들과,
+init이 settings에 쓰는 내용을 data로 — (key의 경로, 값)의 목록과 init이 걷는 값의 목록. 기록은 checkout을
+가리키지 않는다. 그 밖의 끝에서는, 그리고 발행된 version을 읽지 못했을 때는 기록을 바꾸지 않아야 한다(MUST
+NOT). init이 settings에 쓰는 내용의 home은 하나여야 한다(MUST): merge와 기록이 같은 목록에서 나온다.
+
+#### Scenario: 수렴한 실행
+
+- **WHEN** init이나 update의 모든 항목이 satisfied로 끝나면
+- **THEN** 기록이 발행된 version들과 init이 쓰는 내용을 담는다
+
+#### Scenario: 수렴하지 못한 실행
+
+- **WHEN** 한 항목이라도 failed이거나 plugin 설치가 deferred이면
+- **THEN** 기록은 실행 전과 같다
+
+#### Scenario: repository 밖의 update
+
+- **WHEN** git repository가 아닌 directory에서 update가 수렴하면
+- **THEN** 기록이 생긴다
+
+#### Scenario: plugin의 판정과 같다
+
+- **WHEN** plugin이 그 기록으로 어떤 settings를 판정하면
+- **THEN** 그 판정은 init이 그 settings를 그대로 둘 때, 그리고 그때만 "수렴"이다
+
+### Requirement: update는 선 repository를 말한다
+
+`update`가 repository 안에서 실행되어 기록을 남겼을 때, 그 repository의 `.claude/settings.json`이 init이 쓸
+내용과 이미 같으면 `repository ok converged as it stands — recorded` 한 줄을, kit을 채택했으나 다르면 init이
+수렴한다는 한 줄을 내야 한다(SHALL). 파일은 읽을 뿐이며(MUST NOT write), 채택하지 않은 repository에는 줄을
+내지 않는다. 그 repository에 묶인 설치본의 update를 CLI가 건너뛰면 실행은 실패로 끝나고 기록하지 않는다.
 
 #### Scenario: 제 pull request로 수렴한 checkout
 
-- **WHEN** init이 쓸 내용을 이미 담은 repository에서, init을 돌린 적 없는 machine이 update를 실행하면
-- **THEN** 그 repository의 기록이 생기고 checkout의 어떤 파일도 바뀌지 않는다
+- **WHEN** init이 쓸 내용을 이미 담은 repository에서 update를 실행하면
+- **THEN** 그 한 줄이 나오고 checkout의 어떤 파일도 바뀌지 않는다
 
 #### Scenario: 아직 따라오지 않은 repository
 
 - **WHEN** kit을 채택했으나 settings가 init이 쓸 내용과 다른 repository에서 update를 실행하면
-- **THEN** 기록은 그대로이고, 출력의 한 줄이 init을 가리킨다
+- **THEN** 출력의 한 줄이 init을 가리키고, exit code는 machine의 수렴만을 말한다
 
 #### Scenario: 채택하지 않은 repository
 
 - **WHEN** settings가 kit의 plugin을 켜지 않은 repository에서 update를 실행하면
-- **THEN** 기록도 그 줄도 없다
+- **THEN** repository의 줄은 없다
 
 #### Scenario: 그 repository의 설치본이 올라가지 않았다
 

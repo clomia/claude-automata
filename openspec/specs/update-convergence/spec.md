@@ -48,49 +48,6 @@ itself.
 - **WHEN** the session is an unattended run
 - **THEN** the agent leaves the installation as it is and says so in its report
 
-### Requirement: A session behind is told at its start
-
-At a session start the plugin SHALL show one notice naming `/version-up:update` when a plugin of the session is
-behind its published version, or when the session sits in a repository that adopted claude-automata and runs a
-plugin newer than the version last recorded for that repository on this machine, or one the record does
-not hold. A repository adopted it when its own settings enable a plugin of the marketplace. Otherwise nothing
-SHALL be shown.
-
-#### Scenario: An update is still pending
-
-- **WHEN** a plugin of the session is behind its published version
-- **THEN** the notice lists the plugins behind and names `/version-up:update`
-
-#### Scenario: Never converged
-
-- **WHEN** a session starts in an adopted repository for which this machine holds no record of versions
-- **THEN** the notice names `/version-up:update`
-
-#### Scenario: A plugin moved since the convergence
-
-- **WHEN** the session runs a plugin newer than the version recorded for its repository
-- **THEN** the notice names `/version-up:update`
-
-#### Scenario: Converged at what the session runs
-
-- **WHEN** no plugin of the session is newer than its recorded version, and none is behind its published one
-- **THEN** the session starts without a notice
-
-#### Scenario: A repository that never adopted the plugins
-
-- **WHEN** the plugins reach the session from the user's scope alone and none is behind its published version
-- **THEN** nothing is shown, whatever the machine's record holds
-
-#### Scenario: A linked worktree
-
-- **WHEN** a session starts in a linked worktree of a repository whose main working tree converged
-- **THEN** it is held against that same record
-
-#### Scenario: A record that update wrote
-
-- **WHEN** the repository's record on this machine was written by `update`, which observed it converged, and no plugin of the session is newer than it
-- **THEN** the session starts without a notice, as with a record init wrote
-
 ### Requirement: The marketplace names what it stopped publishing
 
 The marketplace manifest SHALL record, in its `renames` map, every plugin name it stopped publishing — mapped
@@ -113,3 +70,46 @@ is refreshed, so a retired plugin stops failing at load without a convergence. T
 
 - **WHEN** a plugin is removed from the manifest's `plugins`
 - **THEN** the same change adds it to `renames`
+
+### Requirement: A session is told when its machine or its repository is behind
+
+At a session start the plugin SHALL show one notice naming `/version-up:update` when a plugin of the session is
+behind its published version, or when the session sits in a repository that adopted claude-automata and either
+runs a plugin newer than this machine's record holds, or sits on settings that do not hold what that record
+says init writes. A repository adopted it when its own settings enable a plugin of the marketplace. Otherwise
+nothing SHALL be shown.
+
+#### Scenario: An update is still pending
+
+- **WHEN** a plugin of the session is behind its published version
+- **THEN** the notice lists the plugins behind and names `/version-up:update`
+
+#### Scenario: The machine never converged
+
+- **WHEN** a session starts in an adopted repository on a machine that holds no record, or one in an earlier form
+- **THEN** the notice names `/version-up:update`
+
+#### Scenario: A plugin moved since the machine converged
+
+- **WHEN** the session runs a plugin newer than the version the record holds, or one it does not hold
+- **THEN** the notice names `/version-up:update`
+
+#### Scenario: The repository's settings are behind
+
+- **WHEN** the checkout's settings lack a value the record says init writes, or carry one it says init removes
+- **THEN** the notice names `/version-up:update`
+
+#### Scenario: Converged
+
+- **WHEN** no plugin of the session is newer than the record or behind its published version, and the checkout's settings hold what the record names
+- **THEN** the session starts without a notice
+
+#### Scenario: A fresh clone or a linked worktree
+
+- **WHEN** a session starts in another checkout of a converged repository on a converged machine, with nothing run in that checkout
+- **THEN** the session starts without a notice
+
+#### Scenario: A repository that never adopted the plugins
+
+- **WHEN** the plugins reach the session from the user's scope alone and none is behind its published version
+- **THEN** nothing is shown, whatever the machine's record holds

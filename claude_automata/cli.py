@@ -28,45 +28,27 @@ def read_json(path: Path) -> dict:
 CONVERGED = provision.SHARE / "converged.json"
 
 
-def home(root: Path) -> Path:
-    """The key a convergence is recorded under: the repository's main working
-    tree, which its linked worktrees share — or its git directory, where
-    there is none."""
-    result = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(root),
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-common-dir",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0 or not result.stdout.strip():
-        return root.resolve()
-    common = Path(result.stdout.strip()).resolve()
-    return common.parent if common.name == ".git" else common
+def record_convergence(versions: dict[str, str]) -> bool:
+    """Leave the fact version-up holds a session against: what this machine
+    converged to — the plugin versions, and what init writes into a
+    repository's settings, as data.  True once it is written.  With no
+    versions to name — the catalog could not be read — there is no fact to
+    leave.
 
-
-def record_convergence(root: Path, versions: dict[str, str]) -> bool:
-    """Leave the fact version-up holds a session's plugins against: the
-    versions this repository converged at, on this machine — True once it is
-    written.  With no versions to name — the catalog could not be read — there
-    is no fact to leave."""
+    The record is the machine's, not a checkout's: a repository converges
+    through its own history, and any checkout of it — a fresh clone, a linked
+    worktree — is held against the same record by its settings alone."""
     if not versions:
         return False
-    try:
-        records = read_json(CONVERGED)
-    except json.JSONDecodeError:
-        records = {}
-    records[str(home(root))] = versions
+    record = {
+        "versions": versions,
+        "requires": [[list(path), value] for path, value in settings.requirements()],
+        "refuses": [[list(path), list(values)] for path, values in settings.REFUSED],
+    }
     scratch = CONVERGED.with_name(CONVERGED.name + ".tmp")
     try:
         CONVERGED.parent.mkdir(parents=True, exist_ok=True)
-        scratch.write_text(json.dumps(records, indent=2) + "\n")
+        scratch.write_text(json.dumps(record, indent=2) + "\n")
         scratch.replace(CONVERGED)
     except OSError:
         scratch.unlink(missing_ok=True)
@@ -125,7 +107,7 @@ def init() -> int:
 
     statuses = machine(root, notes, install=True)
     if not statuses & {"failed", "deferred"}:
-        record_convergence(root, plugins.published(root))
+        record_convergence(plugins.published(root))
     return 1 if "failed" in statuses else 0
 
 
@@ -154,33 +136,35 @@ def machine(root: Path | None, notes: list[str], *, install: bool) -> set[str]:
 
 
 def update() -> int:
-    """The machine alone: its plugins and the tools they expect.  No
-    repository is written — the one a session sits in may never have adopted
-    claude-automata.
+    """The machine alone: its plugins and the tools they expect, and the
+    record of having converged to them.  No repository is written — the one a
+    session sits in may never have adopted claude-automata.
 
-    Run inside a repository that already holds everything init writes, it
-    records that repository as converged on this machine: the repository
-    converged through its own pull request, and a machine nobody attends — a
-    fleet worker, whose checkout must stay as it is — takes its record by
-    observing."""
+    A machine nobody attends — a fleet worker, whose checkout must stay as it
+    is — takes its record this way; the repository it runs converged through
+    its own pull request.  Run inside a repository, update also says whether
+    that checkout holds what init writes."""
     print(f"claude-automata {own_version()}")
     root = git_root()
     statuses = machine(root, [], install=False)
-    if root is not None and not statuses & {"failed", "deferred"}:
+    recorded = not statuses & {"failed", "deferred"} and record_convergence(
+        plugins.published(root or Path.cwd())
+    )
+    if root is not None and recorded:
         observe(root)
     return 1 if "failed" in statuses else 0
 
 
 def observe(root: Path) -> None:
-    """Record the repository's convergence where init would change nothing in
-    it; where it adopted the plugins and init would, say so."""
+    """Say where the repository stands against the record just written: one
+    whose settings init would leave as they are starts its sessions without a
+    notice; one that adopted the plugins and differs is init's to converge."""
     try:
         current = read_json(root / ".claude" / "settings.json")
     except json.JSONDecodeError:
         return
     if settings.merged(current) == current:
-        if record_convergence(root, plugins.published(root)):
-            print(f"{'repository':<10} ok converged as it stands — recorded")
+        print(f"{'repository':<10} ok converged as it stands — recorded")
     elif settings.adopted(current):
         print(
             f"{'repository':<10} behind its settings are not what init writes —"
