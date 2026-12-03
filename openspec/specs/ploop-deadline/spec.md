@@ -1,8 +1,12 @@
 # ploop-deadline Specification
 
 ## Purpose
-TBD - created by archiving change ploop-deadline. Update Purpose after archive.
+A mission may carry a deadline. This capability governs how the anchor declares it, how every round shows its
+status to the main agent and the advisor, and where its meaning lives: the advisor judges by it, and the loop
+machinery never stops on it.
+
 ## Requirements
+
 ### Requirement: Anchor frontmatter declares the mission deadline
 
 The anchor text SHALL support a leading `---` frontmatter block whose `deadline:` key
@@ -32,13 +36,11 @@ anchor without frontmatter or without the key declares no deadline.
 
 ### Requirement: Every advisor round carries the deadline status
 
-When a deadline is declared, the round directive SHALL carry one status line —
-remaining time, elapsed time past expiry, or the unreadable raw value — rendered at
-directive-assembly time in two positions: a header line for the main agent and the
-same line inside the advisor call's prompt. When the status is expired, the
-directive SHALL close the keep-working branch and direct the advisor call itself.
-Judgment stays with the advisor — the loop machinery SHALL NOT pause, stop, or gate
-the loop on the deadline.
+When a deadline is declared, the round directive SHALL carry one status line — remaining time, time past
+expiry, or the unreadable raw value — rendered at directive assembly in two positions: a header line for the
+main agent and the same line inside the advisor call's prompt. When the status is expired, the directive SHALL
+close the keep-working branch and direct the advisor call itself. Judgment stays with the advisor — the loop
+machinery SHALL NOT pause, stop, or gate the loop on the deadline.
 
 #### Scenario: Deadline ahead
 
@@ -73,4 +75,3 @@ as sufficient cause to end the turn.
 
 - WHEN the advisor reads a trigger whose deadline status says expired
 - THEN its instruction licenses returning the termination token for that cause alone
-

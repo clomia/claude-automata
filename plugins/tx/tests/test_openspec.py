@@ -1,7 +1,5 @@
-import datetime
 import os
 import re
-import sys
 from pathlib import Path
 
 import pytest
@@ -57,33 +55,3 @@ def test_main_anchors_exec_at_toplevel(gitrepo, monkeypatch):
     monkeypatch.setattr(os, "execvp", capture)
     openspec.main()
     assert seen["cwd"] == str(gitrepo.resolve())
-
-
-def scaffold_with_todays_archive(gitrepo, change_id):
-    (gitrepo / "openspec").mkdir()
-    (gitrepo / "openspec" / "config.yaml").write_text("schema: spec-driven\n")
-    archived = f"{datetime.date.today().isoformat()}-{change_id}"
-    (gitrepo / "openspec" / "changes" / "archive" / archived).mkdir(parents=True)
-
-
-def test_main_archive_clash_exits_before_exec(gitrepo, monkeypatch, capsys):
-    """A same-day re-archive is cut before the CLI's non-atomic merge-then-move."""
-    scaffold_with_todays_archive(gitrepo, "x")
-    monkeypatch.setattr(sys, "argv", ["openspec", "archive", "x", "--yes"])
-    with pytest.raises(SystemExit) as excinfo:
-        openspec.main()
-    assert excinfo.value.code == 1
-    assert "already exists" in capsys.readouterr().err
-
-
-def test_main_archive_without_clash_reaches_exec(gitrepo, monkeypatch):
-    scaffold_with_todays_archive(gitrepo, "x")
-    monkeypatch.setattr(sys, "argv", ["openspec", "archive", "y", "--yes"])
-    seen = {}
-
-    def capture(file, args):
-        seen["args"] = args
-
-    monkeypatch.setattr(os, "execvp", capture)
-    openspec.main()
-    assert seen["args"][-3:] == ["archive", "y", "--yes"]

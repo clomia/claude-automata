@@ -1,8 +1,12 @@
 # ploop-wake-integrity Specification
 
 ## Purpose
-TBD - created by archiving change ploop-wakeless-shell-gate. Update Purpose after archive.
+An armed loop that waits on background work must neither be held by work that already ended nor sleep forever
+on work that never ends. This capability governs which shells hold a round back, and the heartbeat that wakes
+a silent session.
+
 ## Requirements
+
 ### Requirement: Only running shells gate the round
 
 Shell entries SHALL gate the round only while their `status` is `running` (an absent
@@ -23,14 +27,11 @@ injecting any text — the sleep it allows is bounded by the heartbeat.
 
 ### Requirement: Silence wakes an armed loop within the heartbeat interval
 
-Every stop of an armed loop SHALL arm a heartbeat: record a fresh nonce and continue as
-a detached 3-hour timer (an `asyncRewake` Stop hook process, alive across context
-compaction). At fire time the timer SHALL exit silently when the loop is no longer
-armed or a later stop has superseded its nonce, and SHALL otherwise end with exit 2 —
-waking the idle session with a notice that directs an audit of everything alive in the
-background (kill what can never finish, relaunch bounded if needed, then continue or
-stop). Stops
-outside an armed loop SHALL arm nothing.
+Every stop of an armed loop SHALL arm a heartbeat: record a fresh nonce and continue as a detached 3-hour
+timer (an `asyncRewake` Stop hook process, alive across context compaction). At fire time the timer SHALL exit
+silently when the loop is no longer armed or a later stop has superseded its nonce, and SHALL otherwise end
+with exit 2 — waking the idle session with a notice that directs an audit of everything alive in the
+background. Stops outside an armed loop SHALL arm nothing.
 
 #### Scenario: An armed stop arms the timer
 
@@ -48,6 +49,7 @@ outside an armed loop SHALL arm nothing.
 
 - **WHEN** the fire phase runs with the current nonce and the loop still armed
 - **THEN** it exits 2 with the heartbeat notice on stderr
+- **AND** the notice says to kill what can never finish, relaunch bounded if needed, then continue or stop
 
 #### Scenario: A finished or paused loop is never woken
 
@@ -58,4 +60,3 @@ outside an armed loop SHALL arm nothing.
 
 - **WHEN** the heartbeat entry runs for a session with no active marker
 - **THEN** it exits 0 without writing a nonce or starting a timer
-

@@ -1,7 +1,8 @@
 # tx-seed Specification
 
 ## Purpose
-TBD - created by archiving change seed-convergence. Update Purpose after archive.
+tx의 seed가 대상 repository에 심는 것 — memory-check workflow와 base branch 보호 — 이 어떤 상태로 수렴해야
+하는지의 계약: 검사의 범위, seed 소유 파일의 덮어쓰기, ruleset의 형태, 지원되지 않는 plan에서의 종결 상태.
 ## Requirements
 ### Requirement: Frozen-surface scan domain
 seed되는 `docs-form-check`는 `openspec/changes/archive/` 밖의 전 추적 `.md`를 전량

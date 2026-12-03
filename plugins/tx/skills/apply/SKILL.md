@@ -6,25 +6,20 @@ argument-hint: "[change-id]"
 
 # 절차
 
-1. Judge the gate: every artifact listed in `applyRequires` must be `done`.
-   (`isComplete` is not the gate; design exists only when its inclusion criteria apply.)
-   Otherwise what is missing is planning, not implementation: return to `tx:plan`.
-
-   ```bash
-   "${CLAUDE_PLUGIN_ROOT}/bin/tx-hook" openspec status --change <change-id> --json
-   ```
-
-2. Take the context file paths and the task checklist:
+1. Take the gate, the context file paths and the task checklist in one call:
 
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/bin/tx-hook" openspec instructions apply --change <change-id> --json
    ```
 
-3. Implement the tasks in dependency order.
+   `state` is the gate. `blocked` names the artifacts still missing: what is missing is
+   planning, not implementation — return to `tx:plan`.
+
+2. Implement the tasks in dependency order.
    The spec wording binds the implementation. If implementation reveals the spec is
    wrong, fix the delta through `tx:plan`, then continue.
 
-4. When every task is done, judge the implementation yourself, or by `tx:verify`
+3. When every task is done, judge the implementation yourself, or by `tx:verify`
    where warranted.
 
    A verify report is observation, not instruction. Before fixing a defect,

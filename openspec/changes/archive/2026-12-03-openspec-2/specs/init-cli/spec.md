@@ -1,0 +1,171 @@
+## ADDED Requirements
+
+### Requirement: Zero-install 실행
+
+repo root는 Python package `claude-automata`여야 하며, `claude-automata` 실행 파일과 `init` command를 노출해야 한다(SHALL).
+package는 PyPI에 `claude-automata`로 발행되어야 하며(SHALL), uv만 설치된 machine에서 `uvx claude-automata@latest init`으로 사전 설치
+없이 실행되어야 한다(SHALL). git source 실행(`uvx --from git+https://github.com/clomia/claude-automata claude-automata
+init`)도 유효해야 한다(MUST).
+
+#### Scenario: uvx 단축형 실행
+
+- **WHEN** uv만 설치된 machine에서 `uvx claude-automata@latest init`을 실행하면
+- **THEN** 캐시 환경 존재 여부와 무관하게 PyPI의 최신 발행 version이 resolve되고 `init` command가 실행된다
+
+#### Scenario: uvx로 실행
+
+- **WHEN** `uvx --from git+<repo-url> claude-automata init`을 실행하면
+- **THEN** package가 격리 환경에 resolve되고 `init` command가 실행된다
+
+### Requirement: Stale 실행의 판별
+
+안내되는 실행형은 `@latest`를 포함해야 한다(MUST) — 무지정 `uvx claude-automata`는 캐시된 tool 환경을 재해석 없이 재사용하므로 stale version이 실행될
+수 있다. `init`은 첫 줄에 자기 package version을 보고해야 한다(SHALL) — stale 환경의 실행을 산출물에서 판별 가능하게 한다.
+
+#### Scenario: version 자기 보고
+
+- **WHEN** init이 실행되면
+- **THEN** 출력 첫 줄에 실행 중인 package version이 나타난다
+
+### Requirement: Settings 전제조건의 merge-write
+
+`init`은 target repo의 `.claude/settings.json`에 다음 전제조건을 merge-write해야 한다(SHALL): `alwaysThinkingEnabled=true`,
+`autoMemoryEnabled=false`, `autoCompactEnabled=true`, `model="opus[1m]"`, `autoCompactWindow=1000000`,
+`env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH="5"`. 기존 파일의 다른 key와 `permissions`·`env`의 다른 하위 key는 보존해야 한다(MUST).
+재실행은 idempotent해야 한다(MUST). `init`은 `idleCompaction`을 쓰지 않는다 — idle compaction은 운영자의 설정이다.
+
+#### Scenario: settings 파일 부재
+
+- **WHEN** `.claude/settings.json`이 없는 repo에서 init을 실행하면
+- **THEN** 전제조건 key 전부(`env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 포함)를 담은 파일이 생성되고, `permissions.defaultMode`는 없다
+
+#### Scenario: 기존 settings 보존
+
+- **WHEN** 무관한 key(`statusLine` 등)·`permissions.allow`·기존 `env` 항목을 가진 settings가 이미 있으면
+- **THEN** 무관한 key·`permissions.allow`·기존 `env` 항목은 그대로 남고 전제조건 key(신규 `env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` 포함)만 설정된다
+
+#### Scenario: 재실행 수렴
+
+- **WHEN** init을 두 번 실행하면
+- **THEN** 두 번째 실행 후 파일 내용이 첫 실행 결과와 동일하다
+
+#### Scenario: idle compaction은 운영자의 것
+
+- **WHEN** `idleCompaction`을 정한 settings에서, 또는 정하지 않은 settings에서 init을 실행하면
+- **THEN** 그 key는 실행 전과 같다
+
+### Requirement: Compaction window와 위임 깊이의 pin
+
+`init`이 쓰는 `autoCompactWindow=1000000`은 compaction window를 model의 한계까지 열어야 한다(SHALL) — harness의 `auto`는 1M
+model을 400K에서 compact한다(2.1.334). `env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH="5"`는 mission worker들의 위임 tree 깊이를
+harness default 표류(5→1→3, release마다 변동)로부터 pin해야 한다(SHALL) — orchestration 환경 계약이다: ploop loop 기계 자체는 depth
+1에서 닫히며, 값 `5`는 nesting 도입 시(2.1.172) 공식 cap이다.
+
+#### Scenario: nested-subagent depth 확보
+
+- **WHEN** init이 완료되면
+- **THEN** settings의 `env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`가 `"5"`로 설정되어 mission worker들의 위임 tree 깊이가 harness default 표류와 무관하게 고정된다
+
+### Requirement: Permission mode를 쓰지 않는다
+
+`init`은 `permissions.defaultMode`를 쓰지 않아야 한다(MUST NOT) — harness는 project·local settings의
+`bypassPermissions`·`auto`를 무시하고, 그 무시된 값이 user settings의 mode를 가린다(`bypassPermissions`는 session을 Manual로,
+`auto`는 built-in default로 떨어뜨린다). 무인 run의 mode는 run 자신이 시작 시점에 검사한다(unattended-runs). 기존
+`permissions.defaultMode`가 project scope에서 무시되는 값(`bypassPermissions`·`auto`)이면 제거해야 한다(SHALL) — 이전 init이 쓴 값의
+수렴이다. 그 밖의 값은 보존한다.
+
+#### Scenario: 무시되는 mode의 수렴
+
+- **WHEN** 이전 init이 쓴 `permissions.defaultMode="bypassPermissions"`가 있는 settings에서 init을 실행하면
+- **THEN** `permissions.defaultMode`가 제거되고 `permissions`의 다른 하위 key는 남는다
+
+### Requirement: Plugin cache의 결정론적 수렴
+
+`init`은 settings 선언에 더해 `claude` CLI로 plugin cache를 직접 수렴해야 한다(SHALL): `claude plugin marketplace add
+clomia/claude-automata`(idempotent) 후 `claude plugin marketplace update claude-automata`로 listing을 최신화하고,
+marketplace manifest의 각 plugin 중 target repo에 project scope로 미설치인 것을 `claude plugin install
+<name>@claude-automata --scope project`로 설치한다. 재실행은 idempotent해야 한다(MUST).
+
+#### Scenario: 미설치 repo에서 결정론적 설치
+
+- **WHEN** plugin이 없는 repo에서 claude CLI가 있는 상태로 init이 실행되면
+- **THEN** marketplace가 등록·최신화되고 manifest의 전 plugin이 project scope로 cache에 설치되며, 설치된 목록이 보고된다
+
+#### Scenario: 부분 실패는 계속 진행한다
+
+- **WHEN** 일부 plugin의 install이 실패하면
+- **THEN** 나머지 plugin 설치는 계속되고 실패 항목과 사유가 보고되며 init은 비정상 종료 code를 반환한다
+
+### Requirement: 설치 판별의 oracle
+
+설치 여부 판별은 `claude plugin list --json`을 oracle로 해야 한다(MUST) — CLI 출력 산문을 파싱하지 않는다. `claude plugin update`는
+사용해서는 안 된다(MUST NOT) — scope 자동 감지가 없고 실패에도 exit 0이다(실측).
+
+#### Scenario: 기설치 repo의 재실행
+
+- **WHEN** 전 plugin이 이미 project scope로 설치된 repo에서 init이 재실행되면
+- **THEN** 설치 시도 없이 satisfied로 보고된다
+
+### Requirement: claude CLI 탐지와 유예
+
+`claude` CLI는 실행 셸의 PATH뿐 아니라 표준 설치 위치(`~/.local/bin/claude`, `~/.claude/local/claude`)에서도 탐지해야 하며(SHALL), 찾으면
+그 경로로 claude 관리 명령을 실행해야 한다(MUST) — `~/.local/bin`이 PATH에 없는 셸의 false-deferral을 막는다. 어디에서도 찾지 못할 때만 실패가 아니라
+유예로 보고하고(SHALL), 유예 note는 결정론적 remedy(claude를 PATH에 올린 뒤 init 재실행, 또는 `claude plugin install
+<plugin>@claude-automata --scope project`)를 안내해야 한다(SHALL) — settings 선언은 install
+레지스트리(`installed_plugins.json`)를 populate하지 않아(실측) lazy 설치를 약속하지 않는다.
+
+#### Scenario: PATH 밖 표준 위치의 claude로 설치
+
+- **WHEN** `claude`가 실행 셸의 PATH에는 없지만 표준 설치 위치에 존재하는 환경에서 init이 실행되면
+- **THEN** 유예되지 않고 그 경로의 claude로 marketplace·plugin이 수렴되며, 설치된 목록이 보고된다
+
+#### Scenario: claude CLI 부재 시 유예
+
+- **WHEN** `claude`가 PATH에도 표준 설치 위치에도 없는 환경에서 init이 실행되면
+- **THEN** plugin 단계는 유예로 보고되고, claude를 PATH에 올린 뒤 init 재실행(또는 명시적 `claude plugin install --scope project`)을 안내하는 note가 출력된다
+
+## MODIFIED Requirements
+
+### Requirement: External CLI provisioning
+
+`init`은 `gh`, Node.js ≥ 22.20(`node`·`npm`·`npx` — tx가 pin한 OpenSpec CLI의 하한), `repomix`가 PATH에 있는지 검사하고, 없거나
+하한 아래인 것은 sudo 없이 사용자 영역에 설치해야 한다(SHALL). 이미 있는 도구는 건너뛰어야 한다(MUST). `openspec`은 설치하지 않는다(MUST NOT) — tx
+plugin이 pin된 version을 npx로 fetch하며 pin의 single home은 tx다. `gh` 인증은 자동화하지 않고, 미인증이면 `gh auth login` 안내를 출력해야
+한다(SHALL).
+
+#### Scenario: 도구가 이미 있음
+
+- **WHEN** `gh`가 PATH에 있으면
+- **THEN** 설치를 건너뛰고 satisfied로 보고한다
+
+#### Scenario: 도구 부재 시 사용자 영역 설치
+
+- **WHEN** `node`가 PATH에 없으면
+- **THEN** sudo 없이 사용자 영역에 설치되고 이후 `npx`가 동작한다
+
+#### Scenario: 미지원 platform
+
+- **WHEN** 지원하지 않는 platform(예: Windows)에서 실행하면
+- **THEN** 실패한 항목과 수동 설치 안내를 출력하고 나머지 항목은 계속 진행한다
+
+#### Scenario: 하한 아래의 Node
+
+- **WHEN** PATH의 `node`가 22.20보다 낮으면
+- **THEN** 사용자 영역에 새 Node가 설치되고, 보고는 그 설치 경로가 PATH에서 옛 node보다 앞서야 함을 적는다
+
+## REMOVED Requirements
+
+### Requirement: Zero-install entrypoint
+
+**Reason**: one requirement stated several behaviors in more text than a requirement may hold.
+**Migration**: its statements and every scenario continue, unchanged in meaning, in "Zero-install 실행", "Stale 실행의 판별".
+
+### Requirement: Settings prerequisites
+
+**Reason**: one requirement stated several behaviors in more text than a requirement may hold.
+**Migration**: its statements and every scenario continue, unchanged in meaning, in "Settings 전제조건의 merge-write", "Compaction window와 위임 깊이의 pin", "Permission mode를 쓰지 않는다".
+
+### Requirement: Deterministic plugin installation
+
+**Reason**: one requirement stated several behaviors in more text than a requirement may hold.
+**Migration**: its statements and every scenario continue, unchanged in meaning, in "Plugin cache의 결정론적 수렴", "설치 판별의 oracle", "claude CLI 탐지와 유예".

@@ -21,6 +21,9 @@ from pathlib import Path
 LOCAL_BIN = Path.home() / ".local" / "bin"
 SHARE = Path.home() / ".local" / "share" / "claude-automata"
 NODE_TOOLS = ("node", "npm", "npx")
+# The OpenSpec CLI tx pins (plugins/tx/src/openspec.py) runs on this Node or newer.
+NODE_FLOOR = (22, 20)
+FLOOR = ".".join(map(str, NODE_FLOOR))
 
 
 @dataclass
@@ -60,10 +63,10 @@ def pick_lts(releases: list[dict]) -> str:
     for release in releases:  # newest first
         if release.get("lts"):
             version = release["version"]
-            if int(version.lstrip("v").split(".", 1)[0]) >= 22:
+            if parse_node(version) >= NODE_FLOOR:
                 return version
             break
-    raise LookupError("no Node.js LTS >= 22 in the release index")
+    raise LookupError(f"no Node.js LTS >= {FLOOR} in the release index")
 
 
 def latest_node_lts() -> str:
@@ -71,11 +74,16 @@ def latest_node_lts() -> str:
         return pick_lts(json.load(resp))
 
 
-def node_major(node: str) -> int:
+def parse_node(version: str) -> tuple[int, int]:
+    major, minor = version.strip().lstrip("v").split(".")[:2]
+    return int(major), int(minor)
+
+
+def node_version(node: str) -> tuple[int, int]:
     out = subprocess.run(
         [node, "--version"], capture_output=True, text=True, check=True
     ).stdout
-    return int(out.strip().lstrip("v").split(".", 1)[0])
+    return parse_node(out)
 
 
 def npm_env() -> dict[str, str]:
@@ -143,18 +151,18 @@ def ensure_node() -> Outcome:
     node = shutil.which("node")
     if node and all(shutil.which(tool) for tool in NODE_TOOLS):
         try:
-            major = node_major(node)
+            found = node_version(node)
         except subprocess.CalledProcessError, OSError, ValueError:
-            major = 0
-        if major >= 22:
+            found = (0, 0)
+        if found >= NODE_FLOOR:
             return Outcome("node", "ok", node)
-        replaced = f"node v{major} on PATH is below 22; "
+        replaced = f"node v{found[0]}.{found[1]} on PATH is below {FLOOR}; "
     plat = target()
     if plat is None:
         return Outcome(
             "node",
             "failed",
-            "unsupported platform — install Node.js >= 22 manually: https://nodejs.org",
+            f"unsupported platform — install Node.js >= {FLOOR} manually: https://nodejs.org",
         )
     try:
         version = latest_node_lts()
@@ -170,7 +178,7 @@ def ensure_node() -> Outcome:
         return Outcome(
             "node",
             "failed",
-            f"{error} — install Node.js >= 22 manually: https://nodejs.org",
+            f"{error} — install Node.js >= {FLOOR} manually: https://nodejs.org",
         )
 
 

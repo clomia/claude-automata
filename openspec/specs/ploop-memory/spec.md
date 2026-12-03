@@ -4,15 +4,16 @@
 A loop outlives its main agent's context many times over. This capability governs the loop's memory — the
 one place outside the repository where the main agent keeps what the loop must not lose to a compaction —
 and how its address reaches the agent.
+
 ## Requirements
+
 ### Requirement: Every loop has a memory that outlasts compaction and reboot
 
-A `/ploop:launch` that arms the loop SHALL provide the session's memory: a directory outside the repository
-and outside the system temp directory, existing from the launch on. Its form is the main agent's to choose,
-and the loop machinery SHALL never read, rewrite or delete what the agent keeps there. The one exception is
-the candidates queue (`ploop-candidates`), which is a file of the memory: the machinery reads whether it is
-empty, and a launch that arms the loop empties it. A launch whose expansion is blocked SHALL change nothing
-of the memory.
+An arming `/ploop:launch` SHALL provide the session's memory: a directory outside the repository and the
+system temp directory, existing from the launch on. Its form is the main agent's, and the loop machinery SHALL
+never read, rewrite or delete what the agent keeps there — except the candidates queue (`ploop-candidates`), a
+file of the memory: the machinery reads whether it is empty, and an arming launch empties it. A launch whose
+expansion is blocked SHALL change nothing of the memory.
 
 #### Scenario: Loop armed
 
@@ -65,4 +66,3 @@ nothing back.
 - **WHEN** a stop the background gate held has swept the queue, and the agent then writes an entry to the old
   address
 - **THEN** the next stop sweeps that entry into the memory's queue after the earlier ones
-

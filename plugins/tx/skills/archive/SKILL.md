@@ -27,7 +27,8 @@ Archiving syncs the deltas into the main specs and freezes the change directory 
    ```
 
 3. Revalidate the synced state. A failure is a defect in the spec state archive
-   produced: fix it and revalidate. A finding against a still-active change belongs
+   produced: fix it and revalidate. A capability born in this archive arrives with a
+   placeholder Purpose, which fails the check: write the Purpose. A finding against a still-active change belongs
    to that change, not to this archive:
 
    ```bash
