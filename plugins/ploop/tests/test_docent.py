@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from src.docent import (
     encodes,
     find_transcripts,
@@ -11,6 +13,12 @@ from src.docent import (
     resolve_project_dir,
 )
 from src.state import Workspace, save_ledger
+
+
+@pytest.fixture(autouse=True)
+def default_claude_directory(monkeypatch):
+    """The Claude directory is ~/.claude unless a test moves it."""
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
 
 def seed_session(
@@ -194,9 +202,22 @@ class TestTranscripts:
             mtime=1.0,
             project="/w/repo",
         )
-        assert "transcript:      not found under ~/.claude/projects" in render(
-            data, "/w/repo"
+        missing = (
+            f"transcript:      not found under {tmp_path / '.claude' / 'projects'}"
         )
+        assert missing in render(data, "/w/repo")
+
+    def test_the_configured_claude_directory_is_where_they_are(
+        self, tmp_path, monkeypatch
+    ):
+        """CLAUDE_CONFIG_DIR moves the Claude directory, and the transcripts
+        with it."""
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
+        project = tmp_path / "cfg" / "projects" / "-w-repo"
+        project.mkdir(parents=True)
+        (project / "live.jsonl").write_text("{}\n")
+        assert find_transcripts("live") == [project / "live.jsonl"]
 
 
 # ── Project scope ──

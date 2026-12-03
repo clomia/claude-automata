@@ -106,14 +106,14 @@ class TestFormatDirective:
             < out.index("ONLY when you judge the mission complete")
         )
 
-    def test_both_calls_verbatim_and_synchronous(self):
+    def test_both_calls_are_authored_verbatim(self):
         """The hook authors both invocations verbatim, fenced, each behind an
-        EXACTLY-as-written demand; both are synchronous — the next action
-        depends on each result."""
+        EXACTLY-as-written demand — and names no parameter for waiting: an
+        interactive session cannot wait for a subagent, the stop gate does."""
         out = self.directive()
         assert 'subagent_type="ploop:narrator"' in out
         assert 'subagent_type="ploop:advisor"' in out
-        assert out.count("run_in_background=false") == 2
+        assert "run_in_background" not in out
         assert out.count("```") == 4
         assert out.count("EXACTLY as written") == 2
 

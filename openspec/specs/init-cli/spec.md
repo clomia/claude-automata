@@ -86,10 +86,11 @@ init`)도 유효해야 한다(MUST).
 
 ### Requirement: Settings 전제조건의 merge-write
 
-`init`은 target repo의 `.claude/settings.json`에 다음 전제조건을 merge-write해야 한다(SHALL): `alwaysThinkingEnabled=true`,
+`init`은 target repo의 `.claude/settings.json`에 다음 전제조건을 merge-write해야 한다(SHALL):
 `autoMemoryEnabled=false`, `autoCompactEnabled=true`, `model="opus[1m]"`, `autoCompactWindow=1000000`,
 `env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH="5"`. 기존 파일의 다른 key와 `permissions`·`env`의 다른 하위 key는 보존해야 한다(MUST).
-재실행은 idempotent해야 한다(MUST). `init`은 `idleCompaction`을 쓰지 않는다 — idle compaction은 운영자의 설정이다.
+재실행은 idempotent해야 한다(MUST). `init`은 `idleCompaction`도 `alwaysThinkingEnabled`도 쓰지 않는다 — 앞의 것은 운영자의 설정이고, 뒤의 것은 `true`가
+아무것도 바꾸지 않는다.
 
 #### Scenario: settings 파일 부재
 
@@ -109,6 +110,11 @@ init`)도 유효해야 한다(MUST).
 #### Scenario: idle compaction은 운영자의 것
 
 - **WHEN** `idleCompaction`을 정한 settings에서, 또는 정하지 않은 settings에서 init을 실행하면
+- **THEN** 그 key는 실행 전과 같다
+
+#### Scenario: thinking은 쓰지 않는다
+
+- **WHEN** `alwaysThinkingEnabled`를 정한 settings에서, 또는 정하지 않은 settings에서 init을 실행하면
 - **THEN** 그 key는 실행 전과 같다
 
 ### Requirement: Compaction window와 위임 깊이의 pin

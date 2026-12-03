@@ -31,6 +31,7 @@ from src.main import (
     PREPARE_MARGIN_TOKENS,
     QUESTION_DENIAL,
     amend_anchor,
+    awaits_background,
     compact_note,
     guard,
     heartbeat_arm,
@@ -802,9 +803,30 @@ class TestStop:
         assert not (tmp_path / "s1_advisor_token").exists()
         assert load_ledger(tmp_path / "s1_loop.json")["phase"] == ADVISING
 
+    def test_the_gate_holds_for_what_returns_by_itself(self):
+        """Decision 16's rule on the documented task types: a subagent, a
+        workflow, an MCP task and a running shell wake the session when they
+        end; a monitor's watch, a teammate, a cloud session and a shell past
+        running promise no return and hold no stop."""
+
+        def held(*tasks):
+            return awaits_background({"background_tasks": list(tasks)})
+
+        for kind in ("subagent", "workflow", "MCP task"):
+            assert held({"type": kind})
+        assert held({"type": "shell"}) and held({"type": "shell", "status": "running"})
+        for task in (
+            {"type": "monitor"},
+            {"type": "teammate"},
+            {"type": "cloud session"},
+            {"type": "shell", "status": "completed"},
+        ):
+            assert not held(task)
+        assert not awaits_background({})
+
     def test_monitor_only_background_arms(self, tmp_path, monkeypatch, capsys):
-        """Monitor is the ambient, session-lifetime lane and never gates: a stop
-        with only monitors left is a legitimate round end — the directive arms."""
+        """A monitor never gates: a stop with only monitors left is a
+        legitimate round end — the directive arms."""
         arrange_anchor(tmp_path, monkeypatch, WORK, ledger={"phase": FRESH})
         arrange(
             tmp_path,
@@ -1292,6 +1314,17 @@ class TestCompactionPreparation:
             )
             assert done.returncode == 0
         assert reached.read_text().splitlines() == ["run", "run"]
+
+        # post-tool-batch fires on every tool batch of every session: one with
+        # no armed loop ends before the interpreter, by the session the harness
+        # names in the hook's environment.
+        env["CLAUDE_CODE_SESSION_ID"] = "s9"
+        batch_entry = [str(root / "bin/ploop-hook"), "post-tool-batch"]
+        subprocess.run(batch_entry, input="{}", env=env, text=True, check=False)
+        assert reached.read_text().splitlines() == ["run", "run"]
+        (tmp_path / "s9_active").touch()
+        subprocess.run(batch_entry, input="{}", env=env, text=True, check=False)
+        assert reached.read_text().splitlines() == ["run", "run", "run"]
 
 
 # ── rebalance ──
@@ -1847,13 +1880,12 @@ def satisfy_prerequisites(
     *,
     depth="5",
     auto_compact=True,
-    thinking=True,
 ):
     """Satisfy the arming prerequisites the environment holds; return the project dir.
 
     Sets the nested-subagent env cap (depth=None leaves it unset) and writes a
-    project .claude/settings.json with the compaction and thinking toggles.  The
-    permission mode rides the event itself (expansion_stdin).
+    project .claude/settings.json with the compaction toggle.  The permission
+    mode rides the event itself (expansion_stdin).
     """
     if depth is None:
         monkeypatch.delenv("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", raising=False)
@@ -1862,9 +1894,7 @@ def satisfy_prerequisites(
     proj = tmp_path / "repo"
     (proj / ".claude").mkdir(parents=True, exist_ok=True)
     (proj / ".claude" / "settings.json").write_text(
-        json.dumps(
-            {"autoCompactEnabled": auto_compact, "alwaysThinkingEnabled": thinking}
-        )
+        json.dumps({"autoCompactEnabled": auto_compact})
     )
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(proj))
     return proj
@@ -2005,23 +2035,20 @@ class TestLaunch:
         assert "`end:` must be `own`, or absent" in out["reason"]
         assert session_files() == prior
 
-    def test_array_command_args_join_verbatim(self, tmp_path, monkeypatch):
-        """The reference schema types command_args as an array while observed
-        events carry a string — both shapes must yield the anchor verbatim,
-        or a harness update corrupts the anchor."""
+    def test_command_args_become_the_anchor_verbatim(self, tmp_path, monkeypatch):
+        """The arguments ride the event as one JSON string: lines, quotes and
+        `$` arrive as typed and are the anchor."""
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
         self.prereqs(tmp_path, monkeypatch)
+        typed = 'multi\nline "anchor" with $args'
         monkeypatch.setattr(
             "sys.stdin",
             self.make_stdin(
-                command_name="ploop:launch",
-                command_args=["multi\nline anchor", "with args"],
-                session_id="s1",
+                command_name="ploop:launch", command_args=typed, session_id="s1"
             ),
         )
         launch()
-        saved = (tmp_path / "s1_anchor.md").read_text()
-        assert saved == "multi\nline anchor with args"
+        assert (tmp_path / "s1_anchor.md").read_text() == typed
         assert (tmp_path / "s1_active").exists()
 
     def test_ignores_non_ploop_launch_command(self, tmp_path, monkeypatch):
@@ -2086,10 +2113,10 @@ class TestLaunch:
 
     @pytest.mark.parametrize("idle_compaction", [None, True, False])
     def test_all_prerequisites_met_arms(self, tmp_path, monkeypatch, idle_compaction):
-        """With nesting (env >= 5), auto compaction, and thinking all satisfied,
-        the launch clears the assertion and arms the loop — whatever the
-        project says of idle compaction, or nothing: that is the operator's
-        setting, not a prerequisite."""
+        """With nesting (env >= 5) and auto compaction satisfied, the launch
+        clears the assertion and arms the loop — whatever the project says of
+        idle compaction or of thinking, or nothing: a key the loop can stand
+        without is not a prerequisite."""
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
         settings = self.prereqs(tmp_path, monkeypatch) / ".claude" / "settings.json"
         if idle_compaction is not None:
@@ -2122,7 +2149,6 @@ class TestLaunch:
                 "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH",
             ),
             ({"auto_compact": False}, "bypassPermissions", "autoCompactEnabled"),
-            ({"thinking": False}, "bypassPermissions", "alwaysThinkingEnabled"),
             ({}, "auto", "claude --permission-mode bypassPermissions"),
             ({}, None, "claude --permission-mode bypassPermissions"),
         ],
@@ -2131,9 +2157,8 @@ class TestLaunch:
         self, tmp_path, monkeypatch, capsys, unmet, mode, needle
     ):
         """Each unmet prerequisite blocks the launch and names its fix — nesting
-        from the env (unset or below 5, the provisioned pin), compaction and
-        thinking from the project settings.json, and the permission mode from
-        the event: only bypassPermissions arms an unattended loop, and a mode
+        from the env (unset or below 5, the provisioned pin), compaction from
+        the project settings.json, and the permission mode from the event: only bypassPermissions arms an unattended loop, and a mode
         the event does not carry is not one.  The block precedes any reset: the
         prior anchor's ledger survives."""
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
@@ -2164,9 +2189,7 @@ class TestLaunch:
         """Several unmet prerequisites collect into one notice that lists every
         fix and calls for a settings.json edit + restart."""
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
-        self.prereqs(
-            tmp_path, monkeypatch, depth=None, auto_compact=False, thinking=False
-        )
+        self.prereqs(tmp_path, monkeypatch, depth=None, auto_compact=False)
         monkeypatch.setattr(
             "sys.stdin",
             self.make_stdin(
@@ -2181,7 +2204,6 @@ class TestLaunch:
         reason = json.loads(capsys.readouterr().out)["reason"]
         assert "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH" in reason
         assert "autoCompactEnabled" in reason
-        assert "alwaysThinkingEnabled" in reason
         assert "bypassPermissions" in reason
         assert "restart" in reason.lower()
         assert not (tmp_path / "s1_active").exists()

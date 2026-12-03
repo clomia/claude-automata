@@ -11,7 +11,6 @@ REPO_MANIFEST = json.loads(
 
 def test_fresh_merge_carries_all_prerequisites():
     out = settings.merged({})
-    assert out["alwaysThinkingEnabled"] is True
     assert out["autoMemoryEnabled"] is False
     assert out["autoCompactEnabled"] is True
     assert out["autoCompactWindow"] == 1_000_000
@@ -25,11 +24,13 @@ def test_fresh_merge_carries_all_prerequisites():
         assert out["enabledPlugins"][f"{plugin['name']}@claude-automata"] is True
 
 
-def test_idle_compaction_is_the_operators():
-    """init neither writes the key nor moves a value that is there."""
-    assert "idleCompaction" not in settings.merged({})
-    for chosen in (True, False):
-        assert settings.merged({"idleCompaction": chosen})["idleCompaction"] is chosen
+def test_keys_that_are_not_prerequisites_stay_as_they_are():
+    """Idle compaction is the operator's and `alwaysThinkingEnabled: true`
+    changes nothing: init neither writes them nor moves a value that is there."""
+    for key in ("idleCompaction", "alwaysThinkingEnabled"):
+        assert key not in settings.merged({})
+        for chosen in (True, False):
+            assert settings.merged({key: chosen})[key] is chosen
 
 
 def test_existing_settings_survive():

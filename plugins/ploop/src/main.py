@@ -155,7 +155,6 @@ NESTED_FIX = (
     '.claude/settings.json: "env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5"}'
 )
 COMPACT_FIX = '.claude/settings.json: "autoCompactEnabled": true'
-THINKING_FIX = '.claude/settings.json: "alwaysThinkingEnabled": true'
 MODE_FIX = (
     "bypassPermissions mode: the loop runs unattended — start Claude Code with "
     "`claude --permission-mode bypassPermissions`, or Shift+Tab back to it if "
@@ -433,13 +432,9 @@ def deliver_context(hook_event: str, text: str) -> None:
 
 def command_text(event: dict) -> str:
     """What a slash command was given, verbatim.  The arguments ride the event
-    as structured JSON, so multi-line text with quotes or `$` arrives intact;
-    observed as a single string where the reference schema says an array — both
-    shapes are read, so a harness update cannot corrupt an anchor."""
-    args = event.get("command_args", "")
-    if isinstance(args, list):
-        args = " ".join(str(a) for a in args)
-    return str(args).strip()
+    as one JSON string (hooks reference), so multi-line text with quotes or
+    `$` arrives intact."""
+    return str(event.get("command_args") or "").strip()
 
 
 def block_expansion(reason: str) -> None:
@@ -456,8 +451,8 @@ def block_expansion(reason: str) -> None:
 def project_settings(event: dict) -> dict:
     """The project .claude/settings.json as a dict; unreadable/malformed -> {}.
 
-    The launch assertion reads (never writes) it to check the compaction and
-    thinking toggles, which have no runtime signal a hook could read instead.
+    The launch assertion reads (never writes) it to check the compaction
+    toggle, which has no runtime signal a hook could read instead.
     """
     try:
         return json.loads(
@@ -474,9 +469,10 @@ def unmet_prerequisites(event: dict) -> list[str]:
     read from os.environ and the permission mode from the event — both effective
     values, so a settings.json edit not yet applied by a restart still reads as
     unmet, and a mode a repository's settings merely declare (which the harness
-    ignores there) never passes.  The compaction and thinking toggles have no
-    runtime signal, so they are read from the project settings.json.  Extend the
-    tuple to assert a new requirement.
+    ignores there) never passes.  The compaction toggle has no runtime signal,
+    so it is read from the project settings.json, whose declaration also
+    outranks a user-scope `false`.  Extend the tuple to assert a new
+    requirement — one the loop cannot stand without (decision 18).
     """
     settings = project_settings(event)
     try:
@@ -488,7 +484,6 @@ def unmet_prerequisites(event: dict) -> list[str]:
         for ok, fix in (
             (depth >= SPAWN_DEPTH_MIN, NESTED_FIX),
             (settings.get("autoCompactEnabled") is True, COMPACT_FIX),
-            (settings.get("alwaysThinkingEnabled") is True, THINKING_FIX),
             (event.get("permission_mode") == "bypassPermissions", MODE_FIX),
         )
         if not ok
@@ -696,18 +691,18 @@ def awaits_background(event: dict) -> bool:
 
     The directive is presented only when foreground AND background are both
     empty.  Foreground-empty is the Stop itself; background-empty is read from
-    the official `background_tasks` input (present whenever the task registry
-    is reachable; absent from the docs page but alive in the 2.1.233 bundle —
-    observed 2026-08).  Gate exactly the types whose completion is guaranteed
-    to wake the session: subagent, workflow, and running shell all wait
-    silently.  Every other type (Monitor included, the never-gated
-    session-lifetime lane), a shell past running, and an unreachable registry
-    pass: stalling the loop is worse than an early directive.  Any sleep this
-    gate allows is bounded by the heartbeat (decision 19).
+    the `background_tasks` input (hooks reference, Stop input — present
+    whenever the task registry is reachable).  Gate exactly the types whose
+    completion is guaranteed to wake the session: subagent, workflow, MCP task
+    and running shell all wait silently.  Every other type (a monitor's watch
+    ends at its own deadline; a teammate and a cloud session promise no
+    return), a shell past running, and an unreachable registry pass: stalling
+    the loop is worse than an early directive.  Any sleep this gate allows is
+    bounded by the heartbeat (decision 19).
     """
     tasks = [t for t in event.get("background_tasks") or [] if isinstance(t, dict)]
     return any(
-        t.get("type") in ("subagent", "workflow")
+        t.get("type") in ("subagent", "workflow", "MCP task")
         or (t.get("type") == "shell" and t.get("status", "running") == "running")
         for t in tasks
     )
@@ -1266,7 +1261,7 @@ def launch() -> None:
     `end:` other than `own`, because a kind the hook cannot read must not arm
     the other kind for days (decision 26); and any unmet Claude Code
     prerequisite (unmet_prerequisites — nested subagents, auto compaction,
-    thinking, bypassPermissions mode), since a loop launched without them
+    bypassPermissions mode), since a loop launched without them
     silently degrades or stalls — the notice lists each fix.
 
     A real launch clears the prior anchor's round state, makes the memory
