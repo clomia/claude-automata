@@ -20,7 +20,8 @@ projects/*/{session}.jsonl under it, with the workers' records in
 
 The listing shows only loops launched in the invoking project directory —
 resolved --project-dir first (the skill passes "${CLAUDE_PROJECT_DIR}"
-through; the Bash lane gets no CLAUDE_* env, measured 2026-07), then the env
+through; the Bash lane carries neither CLAUDE_PROJECT_DIR nor
+CLAUDE_PLUGIN_DATA, measured 2026-12, 2.1.335), then the env
 var, then the process cwd.  The verdict is the launch-recorded directory
 ({session}_project, written at launch and backfilled at stop); a session from
 before that recording falls back to its transcript's parent name, matched

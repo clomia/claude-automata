@@ -1618,6 +1618,38 @@ class TestHeartbeatArm:
         assert second != first
         assert capsys.readouterr().out == f"s1 {second} {HEARTBEAT_SECONDS}"
 
+    def test_a_turn_the_api_failed_arms_the_timer_too(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A turn that ends in an API error fires StopFailure, not Stop.  The
+        same entry is registered on both, and the failure's event arms as a
+        stop's does — or the loop would have no timer left once the last one
+        fired into an API that still refuses."""
+        hooks = json.loads(
+            (Path(__file__).resolve().parent.parent / "hooks/hooks.json").read_text()
+        )["hooks"]
+        for event in ("Stop", "StopFailure"):
+            beats = [
+                hook
+                for group in hooks[event]
+                for hook in group["hooks"]
+                if hook["args"] == ["heartbeat"]
+            ]
+            assert len(beats) == 1 and beats[0]["asyncRewake"] is True
+            assert beats[0]["timeout"] > HEARTBEAT_SECONDS
+
+        (tmp_path / "s1_active").touch()
+        failure = {
+            "session_id": "s1",
+            "hook_event_name": "StopFailure",
+            "error": "rate_limit",
+        }
+        monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(failure)))
+        heartbeat_arm()
+        nonce = (tmp_path / "s1_heartbeat_nonce").read_text()
+        assert capsys.readouterr().out == f"s1 {nonce} {HEARTBEAT_SECONDS}"
+
 
 class TestHeartbeatFire:
     def fire(self, tmp_path, monkeypatch, argv):
