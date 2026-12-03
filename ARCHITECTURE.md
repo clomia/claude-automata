@@ -168,8 +168,11 @@ hook 주입 message 조립).
   series는 GitHub stack으로 한 번에 land한다 — transaction마다 PR 하나·squash commit 하나, gate된 check는
   top에서 한 번. 가벼운 변경의 생략은 path 규칙이 아니라 transaction의 판단(`tx-light` label)이다: 주석도
   docs 표면이라 결정론적 술어가 없다(owner 결정). 기각: merge queue(organization repo 전용이고 run 수를 줄이지
-  않는다), 판정 전용 gate job(run마다 runner 분). 계약 `openspec/specs/tx-stack/spec.md`, gate
-  `plugins/tx/references/ci-gate.md`, 실측 `docs/research/github-stacked-pr-2026.md`.
+  않는다), 판정 전용 gate job(run마다 runner 분). gate가 repository에 닿는 길은 설치 상태다: 비용이 드는
+  job에 gate를 둘지는 그 repository 사용자의 결정으로 INSTALL.md에 있고, 설치·update하는 agent가 묻는다 —
+  그 물음이 없으면 장치는 있고 절감은 없다(처음에는 사람이 손으로 달 일로 남겼다). 계약
+  `openspec/specs/tx-stack/spec.md`, gate `plugins/tx/references/ci-gate.md`, 실측
+  `docs/research/github-stacked-pr-2026.md`.
 - **소급 capability spec 전사 기각** — 기존 plugin behavior를 코드에서 spec으로 옮겨 적는
   것은 불변식 3이 막는 changelog 퇴화이자 결정 시점 provenance의 조작이다(verify는 change의
   delta를 읽지 main spec을 읽지 않는다). `openspec/specs/`는 첫 진짜 behavior delta의
