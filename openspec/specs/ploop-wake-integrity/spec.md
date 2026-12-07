@@ -38,7 +38,7 @@ background. Stops outside an armed loop SHALL arm nothing.
 - **WHEN** the heartbeat arm phase runs for a session whose active marker exists
 - **THEN** a fresh nonce is persisted and the handoff (session, nonce, interval) is
   emitted for the hook process, which sleeps the interval and re-enters the fire
-  phase with exactly that session and nonce
+  phase with exactly that session and nonce, unless a later turn end supersedes it first
 
 #### Scenario: A later stop supersedes the watch
 
@@ -81,3 +81,27 @@ turn fails again SHALL thereby leave the next timer, so the loop resumes at the 
 
 - **WHEN** a turn ends in an API error in a session with no armed loop
 - **THEN** nothing is armed
+
+### Requirement: A superseded timer stands down within a minute
+
+Every turn end of an armed loop leaves a timer, so a timer that sleeps out its whole interval after being
+superseded keeps one process asleep per turn end. While it sleeps, a timer SHALL watch the persisted nonce: within a
+minute of a later turn end replacing it, the timer SHALL exit 0 with no output, without running the fire phase. Only a
+nonce it reads and finds replaced SHALL end the watch early; one it cannot read SHALL leave the decision to the fire
+phase.
+
+#### Scenario: A later turn end replaces the nonce mid-interval
+
+- **WHEN** a timer is asleep and a later turn end persists a newer nonce
+- **THEN** the timer exits 0 with no output within a minute, and its fire phase never runs
+
+#### Scenario: An unreplaced nonce keeps the watch
+
+- **WHEN** the persisted nonce stays the timer's own for the whole interval
+- **THEN** the timer runs the fire phase with its session and nonce once the interval has elapsed, and ends with
+  the fire phase's exit status
+
+#### Scenario: An unreadable nonce is no evidence
+
+- **WHEN** the persisted nonce cannot be read while the timer sleeps (the round state was cleared under it)
+- **THEN** the timer keeps sleeping, and the fire phase decides once the interval has elapsed

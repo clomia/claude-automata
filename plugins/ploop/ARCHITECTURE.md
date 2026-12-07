@@ -221,7 +221,7 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `{session}_thresholds.json` | hook (SessionStart `compact`) | model별로 이 session에서 window가 일으킨 마지막 compaction이 가져간 context 크기 — 다음 compaction이 올 자리(결정 28) |
 | `{session}_compacting_{agent}` | gauge · hook (PreCompact) | 그 agent(`main` 또는 subagent id)의 compaction이 가깝거나(gauge) 진행 중(PreCompact)이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
 | `{session}_briefed_{agent}` | hook (PostToolBatch) | 그 agent가 이번 cycle의 정비 지시를 받았다는 marker — 그 agent의 compaction과 launch가 지움(결정 28) |
-| `{session}_heartbeat_nonce` | hook (heartbeat) | 마지막 armed stop의 heartbeat nonce — fire 시점에 이 값과 다르면 timer가 자멸(더 새 stop이 감시를 소유), 같으면 3h 침묵이므로 wake (launch가 지움) |
+| `{session}_heartbeat_nonce` | hook (heartbeat) | 마지막 armed turn 끝의 heartbeat nonce — timer는 자는 동안 1분마다, 그리고 fire에서 이 값을 본다: 다르면 자멸(더 새 turn 끝이 감시를 소유), 3h 내내 같으면 wake (launch가 지움) |
 
 **loop 상태(advice_history·phase·anomalies·round_start_line·round)는 hook이 단독 소유한다.** advisor는
 보고(또는 종결 token)를 `advice.md`에 Write만 하고, hook이 다음 정지에 그 파일을 읽어
@@ -304,7 +304,7 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | **Elicitation** | (전체) | MCP server의 입력 요청 | **guard**: 무인 session이면 decline |
 | **Notification** | 멈춤 5종 | 사람을 기다리는 대기 | **guard**: 무인 session이면 loop.log에 `[[ Stall ]]` 기록 |
 | **Stop** | (전체) | main이 종료 시도 | 열린 rebalance를 닫는다(background를 기다리는 정지는 제외 — 결정 29) → active gate → **background gate**(`background_tasks`: subagent·workflow·running shell 조용히 대기, monitor·비running·그 외 통과) → `end: own`이면 hold로 `exit 2`(결정 26) → **in-flight guard** → narration append → 판정(보고/token/오작동/working/bare) → `exit 2`+stderr(standing directive, 종료 시엔 종료 notice+log recap) 또는 `exit 0`(허용) |
-| **Stop** | (전체, `asyncRewake`) | main이 종료 시도 | **heartbeat**(결정 19): armed loop면 arm이 nonce를 기록·handoff하고 wrapper sh 자신이 3h를 잔다 — fire 시 nonce 최신·armed면 `exit 2`로 잠든 session을 깨워 background audit 지시, 아니면 무음 자멸. 비활성 session은 즉시 exit 0 |
+| **Stop** | (전체, `asyncRewake`) | main이 종료 시도 | **heartbeat**(결정 19): armed loop면 arm이 nonce를 기록·handoff하고 wrapper sh 자신이 3h를 1분씩 자며 nonce가 바뀌면 그 자리에서 무음 자멸 — fire 시 nonce 최신·armed면 `exit 2`로 잠든 session을 깨워 background audit 지시, 아니면 무음 자멸. 비활성 session은 즉시 exit 0 |
 | **StopFailure** | (전체, `asyncRewake`) | API 오류로 끝난 turn | **heartbeat**: 같은 arm — Stop이 오지 않는 끝에도 timer가 남는다(결정 19) |
 | **SubagentStop** | (전체) | subagent 종료 | `advisor` 종료면 `advisor_running` clear (in-flight 추적) |
 
@@ -523,7 +523,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     wake 근거 0으로 exit 0을 반복하고, hook은 stop에만 돌므로 **정지 후에는 loop 자신의 어떤 코드도 구제할 수
     없다**. 사람 감독자가 이를 막는 방식은 단속이 아니라 관찰이다 — 몇 시간의 침묵을 보면 "뭐 하고 있나"를
     묻는다. heartbeat가 그 trigger를 그대로 재현한다: **armed loop의 모든 turn 끝 — stop, 그리고 API 오류로
-    끝난 turn(StopFailure) — 이 `asyncRewake` hook으로 3h timer를 남기고**(fresh nonce가 이전 timer 전부를 대체; 3h 잠은 wrapper sh 자신(~1MB)이 잔다 — `exec uv`는
+    끝난 turn(StopFailure) — 이 `asyncRewake` hook으로 3h timer를 남기고**(fresh nonce가 이전 timer 전부를 대체; 3h 잠은 wrapper sh 자신(~1MB)이 1분씩 잔다 — `exec uv`는
     python으로 exec하지 않고 ~26MB로 상주하므로(실측 2026-07) python은 arm(nonce 기록·handoff 출력)과 fire 두
     순간만 돌며, fire의 exit code·stderr는 wrapper의 것으로 전파돼 harness가 관측한다), fire 시점에
     nonce가 여전히 최신이고 loop가 armed면 — 즉 **3h 동안 stop이 없었으면** — exit 2로 잠든 session을 깨워
@@ -543,8 +543,19 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     StopFailure에도 걸면 실패한 wake가 다음 timer를 남기고, API가 답하는 첫 wake에서 loop가 이어진다 — 원인을
     가리지 않고 3h로 상한한다는 같은 원리다(실측 2026-12, 2.1.335: 닿지 않는 endpoint로 연 session에서
     StopFailure의 `asyncRewake` hook이 exit 2로 session을 깨웠고, 그 turn의 실패가 다시 hook을 불렀다 — 문서는
-    이 event의 exit code를 버린다고 적지만 background wake는 그 밖이다). wake가 어느 날
-    조용히 죽으면 pre-heartbeat 현상 유지로 퇴행할 뿐 새 피해는 없고, 하위 harness 우려는 root canon의
+    이 event의 exit code를 버린다고 적지만 background wake는 그 밖이다). **대체된 timer는 1분 안에
+    물러난다**(2026-12): 대체는 종전에 fire에서만 관측돼, 대체된 timer도 3h를 다 자고서야 자멸했다 — 살아 있는
+    timer는 최근 3h의 turn 끝 수만큼이었다. background 완료가 session을 자주 깨우는 loop에서 그 수는 수십에서 백을
+    넘었고(실측 33, 보고 113 — timer마다 sh와 `sleep` 두 process), 그 무리가 heartbeat notice가 audit하라는 바로
+    그 background 목록을 채웠다. wrapper는 3h를 1분씩 자며 nonce 파일을 읽어, 다른 값이면 그 자리에서 무음 exit
+    0 한다 — nonce는 arm마다 새 값이라 한 번 대체된 값은 다시 쓰이지 않으므로, fire 판정은 그대로이고 자멸만
+    앞당겨진다. 읽지 못한 nonce는 증거가 아니다: 감시는 이어지고 fire가 판정하므로, wrapper가 짓는 경로가 state
+    배치와 어긋나도 퇴행은 종전의 무리이지 잃은 wake가 아니다(같은 이유로 active marker는 보지 않는다 — off·수렴
+    뒤의 timer는 loop마다 많아야 하나다). 출력 없이 exit 0으로 끝난 async hook은 harness가 아무것도 배달하지
+    않고 wake 상한은 exit 2만 센다(2.1.337 번들) — 조기 자멸은 대화에도 상한에도 닿지 않는다. 기각: 새 arm이
+    이전 timer를 PID로 kill(끝난 timer의 PID를 이어받은 무관한 process가 죽는다), python의 매분 판정(분마다
+    interpreter 기동), session당 하나의 연장 timer(harness가 hook을 제 timeout에 죽여 결국 같은 교대가 필요하다).
+    wake가 어느 날 조용히 죽으면 pre-heartbeat 현상 유지로 퇴행할 뿐 새 피해는 없고, 하위 harness 우려는 root canon의
     auto-update 전제가 배제한다. advisor는 결코 arm하지 않아 결정 16의 소집 계약은 불변이다 — 유예의 길이
     자체는 결함이 아니며, heartbeat wake가 잦아지는 것이 아니라 잠이 유한해지는 것이다.
 20. **deadline — 시계는 정보(양 참여자 배달), 집행은 advisor.** anchor 최상단 frontmatter
@@ -895,7 +906,7 @@ ploop/
 ├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact·rebalance) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop · `modules`(gauge.ts)
 ├── hooks/gauge.ts                    # hooks module — 엔진의 compaction 지점에 다가선 agent에 표시를 남긴다 (early access interface, 결정 28)
 ├── tsconfig.json                     # gauge.ts의 type check — 엔진이 plugin folder에 까는 타입을 가리킨다
-├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 잔다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
+├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 1분씩 자며 대체되면 물러난다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
 ├── src/                              # hook 구현 (runtime 의존성 없음)
 │   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·post_tool_batch·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor)
 │   ├── docent.py                     # docent resolver — session 열거·기록 경로 해석 (read-only, `docent` console script)

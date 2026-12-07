@@ -1688,6 +1688,75 @@ class TestHeartbeatFire:
         assert capsys.readouterr().err == ""
 
 
+class TestHeartbeatTimer:
+    """Between the two phases the runner sleeps a minute at a time, so a timer
+    whose nonce a later turn end replaced is gone within the minute.  The real
+    arm writes the nonce and the handoff; a fake uv replays the handoff and
+    records the fire, a fake sleep keeps the clock and from the second minute
+    on plays what happened meanwhile."""
+
+    @pytest.mark.parametrize(
+        "meanwhile, fires",
+        [
+            ("printf other > {nonce}", False),
+            (":", True),
+            ("rm -f {nonce}", True),  # unreadable is no evidence: fire decides
+        ],
+        ids=["replaced", "kept", "cleared"],
+    )
+    def test_the_timer_watches_its_nonce(
+        self, tmp_path, monkeypatch, capsys, meanwhile, fires
+    ):
+        (tmp_path / "s1_active").touch()
+        arrange(tmp_path, monkeypatch, make_stdin())
+        monkeypatch.setattr("src.main.HEARTBEAT_SECONDS", 180)
+        heartbeat_arm()
+        handoff = capsys.readouterr().out
+        nonce_path = Workspace(tmp_path, "s1").heartbeat_nonce_path
+        nonce = nonce_path.read_text()
+
+        fakes, slept, fired = tmp_path / "bin", tmp_path / "slept", tmp_path / "fired"
+        fakes.mkdir()
+        (fakes / "uv").write_text(
+            "#!/bin/sh\n"
+            '[ "$1" = python ] && exit 0\n'
+            'case "$*" in\n'
+            f"    *heartbeat-arm) printf '%s' '{handoff}' ;;\n"
+            f'    *heartbeat-fire*) shift $(($# - 2)); echo "$*" > "{fired}"; exit 2 ;;\n'
+            "esac\n"
+        )
+        (fakes / "sleep").write_text(
+            "#!/bin/sh\n"
+            f'[ -e "{slept}" ] && {meanwhile.format(nonce=nonce_path)}\n'
+            f'echo "$1" >> "{slept}"\n'
+        )
+        for fake in ("uv", "sleep"):
+            (fakes / fake).chmod(0o755)
+        root = Path(__file__).resolve().parent.parent
+        done = subprocess.run(
+            [str(root / "bin/ploop-hook"), "heartbeat"],
+            input="{}",
+            env={
+                "PATH": f"{fakes}{os.pathsep}{os.environ['PATH']}",
+                "CLAUDE_PLUGIN_DATA": str(tmp_path),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        minutes = [int(s) for s in slept.read_text().split()]
+        assert max(minutes) <= 60
+        if fires:
+            assert sum(minutes) >= 180
+            assert fired.read_text().split() == ["s1", nonce]
+            assert done.returncode == 2
+        else:
+            assert len(minutes) == 2  # gone at the end of the minute it was replaced in
+            assert not fired.exists()
+            assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
 # ── subagent_stop advisor-running marker ──
 
 
