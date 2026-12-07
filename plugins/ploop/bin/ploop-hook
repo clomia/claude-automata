@@ -52,13 +52,24 @@ run_src() {
 # resident (~26MB, measured 2026-07) above whatever python does. So python
 # runs only in two brief phases: arm prints "session nonce seconds" (empty =
 # not armed), this sh sleeps, fire delivers the verdict — its exit 2 is what
-# asyncRewake observes, stderr carried through inherited fds.
+# asyncRewake observes, stderr carried through inherited fds. Every turn end
+# arms a timer, so the sleep goes a minute at a time and a timer whose nonce
+# was replaced stands down then; a nonce it cannot read is no evidence, and
+# fire decides (decision 19).
 if [ "$entry" = "heartbeat" ]; then
     armed=$(run_src heartbeat-arm) || exit 0
     [ -n "$armed" ] || exit 0
     set -- $armed
-    [ $# -eq 3 ] || exit 0
-    sleep "$3"
+    [ $# -eq 3 ] && [ "$3" -gt 0 ] 2>/dev/null || exit 0
+    nonce_path="${CLAUDE_PLUGIN_DATA:-/nonexistent}/${1}_heartbeat_nonce"
+    left=$3
+    while [ "$left" -gt 0 ]; do
+        sleep 60
+        left=$((left - 60))
+        if [ -e "$nonce_path" ] && [ "$(cat "$nonce_path" 2>/dev/null)" != "$2" ]; then
+            exit 0
+        fi
+    done
     run_src heartbeat-fire "$1" "$2"
     exit $?
 fi

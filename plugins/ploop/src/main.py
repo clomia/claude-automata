@@ -948,7 +948,8 @@ def heartbeat_arm() -> None:
 def heartbeat_fire() -> None:
     """Second phase of the heartbeat timer: wake the session or stand down.
 
-    Runs HEARTBEAT_SECONDS after the turn end that armed it.  Stands down
+    Runs HEARTBEAT_SECONDS after the turn end that armed it, unless the
+    wrapper saw that nonce replaced first (bin/ploop-hook).  Stands down
     (exit 0) when the loop ended or paused (active marker gone) or a later turn
     end wrote a newer nonce — its own timer owns the watch.  Otherwise the
     session was silent for the whole interval: exit 2 delivers HEARTBEAT_NOTICE
