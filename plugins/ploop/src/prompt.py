@@ -139,12 +139,22 @@ def format_prepare_notice(memory_path: Path) -> str:
     person runs before /compact, and by the hook that sees an automatic
     compaction coming.  One wording for both.  Worded as facts of the session: a
     hook's context that reads as an out-of-band command is taken for an
-    injection (hooks reference)."""
+    injection (hooks reference).
+
+    Two things outlive the context, the work environment and the memory, and
+    only this context can still tell what in either is dead — the opening fact
+    is the reason for both, so neither gets one of its own.  The environment is
+    cleared first, so the memory describes what remains.  The wording names the
+    state to reach — no kind of thing to clear, no way to clear it: those are
+    the agent's.  What it clears is what its own work left, all its context can
+    judge; a subagent is briefed beside the work of others."""
     return (
         "Compaction is near: a summary will soon replace this context, and what"
         " lives only here will be lost.\n"
-        "Bring the loop memory up to date with what you now know — correct what"
-        " went stale, record what is missing, delete what no longer holds:"
+        "First clear the work environment of what your work left there and no"
+        " longer needs.\n"
+        "Then bring the loop memory up to date with what you now know — correct"
+        " what went stale, record what is missing, delete what no longer holds:"
         f" {memory_path}\n"
     )
 
@@ -226,15 +236,13 @@ def format_rebalance_brief(
         " rebalance closes. Look for the better course, not for reasons the"
         " present one is right, and reason it through to the end.\n\n"
         "Re-aim. Strategy lives in the loop memory: bring it in line with what"
-        " the review settled. The anchor states what the user wants in the end,"
-        " and everything in this loop is judged against its text. Amend it where"
-        " that user would have asked differently — toward what they are after,"
-        " not toward what the loop has managed. An amendment re-judges whatever"
-        " stood on the old text — work finished and in flight, yours and"
-        " delegated, and the loop memory: trace what it sets off before you make"
-        " it, and carry it through after. To amend, write the anchor's whole new"
-        " text to a file — it replaces the old entire, and what it omits is no"
-        " longer asked of the loop — and run\n"
+        " the review settled. Amend the anchor where that user would have asked"
+        " differently — toward what they are after, not toward what the loop has"
+        " managed. An amendment re-judges whatever stood on the old text: trace"
+        " what it sets off before you make it, and carry it through after. To"
+        " amend, write the anchor's whole new text to a file — it replaces the"
+        " old entire, and what it omits is no longer asked of the loop — and"
+        " run\n"
         f"{amend_command} <file>\n"
         "It applies one amendment, within this rebalance; the frontmatter's"
         " `end:` stays as launched.\n\n"

@@ -105,7 +105,7 @@ main      depth 0  session     full tools    loop main: runs the anchor
 | Tier | 도구 (allowlist) | model | effort |
 |---|---|---|---|
 | **main** | 전체 (session) | `opus[1m]` 권장 | inherit |
-| **advisor** | 전체 − `Bash·Edit·NotebookEdit·Artifact·Agent` (`Write`는 보고 출력용) | `opus[1m]` | max |
+| **advisor** | 전체 − `Bash·Edit·NotebookEdit·Artifact·Agent` (`Write`는 보고 출력용) | `opus[1m]` | high |
 | **narrator** | `Read` · `Write` (narration 출력용) | `claude-sonnet-5[1m]` | medium |
 
 - **advisor는 `Write`로 감사 보고(또는 종결 token)만 쓰고 나머지 부작용 도구는 막혀 있다
@@ -292,7 +292,7 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | Hook | Matcher | 시점 | 동작 |
 |---|---|---|---|
 | **UserPromptExpansion** | `ploop:rebalance` | slash command 확장(제출 전) | 사람이 중간 점검을 부른다: 점검 brief(기록의 경로·개정 call·focus)를 `additionalContext`로 배달하고 anchor 개정의 권한을 연다 — loop가 없거나 advisor가 종결한 anchor면 차단(결정 29) |
-| **UserPromptExpansion** | `ploop:prepare-compact` | slash command 확장(제출 전) | 사람이 `/compact` 앞에 부른다: 정비 지시를 `additionalContext`로 배달 — loop를 launch한 적 없는 session이면 차단(결정 28) |
+| **UserPromptExpansion** | `ploop:prepare-compact` | slash command 확장(제출 전) | 사람이 `/compact` 앞에 부른다: 정비 지시(작업 환경 정리 → memory 최신화)를 `additionalContext`로 배달 — loop를 launch한 적 없는 session이면 차단(결정 28) |
 | **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·`own` 아닌 `end:`·prerequisite(결정 18) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
 | **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
@@ -697,9 +697,17 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     쓸어 넣는다(gate가 붙든 정지는 새 주소를 알리지 못하므로 한 번의 이동으로는 닫히지 않는다).
 28. **compaction 정비 — 막지 않고, 앞에서 알린다.** memory(결정 27)는 낡으면 해롭고, compaction은 그것을
     바로잡을 원본 context를 가져간다. 그래서 context를 잃기 직전의 agent에게 정비 지시를 보낸다 —
-    `Bring the loop memory up to date with what you now know …` — 사람이 `/compact` 앞에 부르는
-    `/ploop:prepare-compact`와 자동 compaction 앞의 hook이 한 문구를 쓴다. **자동 compaction은 붙들지
-    않는다.** PreCompact hook은 compaction을 막을 수 있고 막힌 시도는 매 request마다 되돌아오지만, local
+    `First clear the work environment of what your work left there and no longer needs. Then bring the loop
+    memory up to date with what you now know …` — 사람이 `/compact` 앞에 부르는 `/ploop:prepare-compact`와 자동 compaction 앞의
+    hook이 한 문구를 쓴다. **정비는 context보다 오래 사는 둘을 차례로 맞춘다 — 작업 환경, 그다음 memory.**
+    작업이 환경에 남긴 것(agent·process·임시 파일·worktree·branch …) 가운데 무엇이 아직 쓰이는지도 이
+    context만 안다: compaction 뒤에는 까닭 모를 흔적을 지울 근거가 없어 남기게 되고, 그래서 흔적은
+    compaction마다 쌓이기만 한다. 환경이 먼저인 이유는 memory가 남은 것만 적게 하려는 것이다. 문구는
+    도달할 상태만 말한다 — 치울 것의 종류도 방법도 적지 않는다, 환경을 아는 agent의 재량이다. 까닭도
+    따로 적지 않는다: 첫 줄의 사실(여기에만 사는 것은 사라진다)이 두 일 모두의 까닭이다.
+    치울 범위는 받는 agent 자신의 작업이 남긴 것이다 — 그 context가 판정할 수 있는 전부이고, 지시를 받는
+    subagent 곁에는 남의 작업이 있다. 지시가 compaction마다 한 번 나가므로 긴 mission은 이 정리를
+    cycle마다 거친다. **자동 compaction은 붙들지 않는다.** PreCompact hook은 compaction을 막을 수 있고 막힌 시도는 매 request마다 되돌아오지만, local
     session에서는 request가 compaction 없이 나갈 수 없게 된 시도에서도 차단이 존중되어 그 request가
     실패한다 — 그리고 hook은 그 경우를 알아볼 수 없다(실측·번들 분석 2026-12, 2.1.334:
     `docs/research/compaction-gate-2026.md`). threshold와 window 사이는 약 33K token뿐이라, window를 model
@@ -756,8 +764,9 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     사용자가 이 loop를 오늘 launch한다면 무엇을 청하고 main은 어떻게 좇겠는가. 경로를 고른 agent의 자기
     검토는 그 경로의 확인으로 기울므로 brief는 더 나은 경로를 찾으라고 말하고, 개정의 기준도 그 물음에서
     나온다 — 그 사용자가 다르게 청했을 자리만, loop가 해낸 것 쪽이 아니라 사용자가 좇는 것 쪽으로. 기록의
-    경로와 개정의 파급은 사실로 적는다: 개정은 옛 text 위에 섰던 전부(끝난 일·진행 중인 일·위임한 일·
-    memory)를 다시 판정하고, 새 text는 옛 text를 통째로 대체한다(빠진 것은 더는 요구가 아니다).
+    경로와 개정의 파급은 사실로 적는다: 개정은 옛 text 위에 섰던 전부를 다시 판정하고, 새 text는 옛
+    text를 통째로 대체한다(빠진 것은 더는 요구가 아니다). 그 전부가 무엇인지는 열거하지 않는다 — brief가
+    청하는 것이 바로 그 추적이고(개정 전에 따지고 개정 뒤에 관철한다), 목록은 목록 밖을 가린다.
     **anchor는 사용자의 의도다 — loop는 제 목표를 스스로 고쳐 쓰지 않는다.**
     그래서 개정은 사람의 행위를 요구하고, 타이핑된 slash command가 그 행위다: UserPromptExpansion은 사람의
     command에만 fire하고 skill은 model이 부를 수 없으며, hook이 그때 남긴 token이 있어야 개정
@@ -841,12 +850,13 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
   bound한다.
 - **memory의 내용은 기계가 검증하지 않는다** — 낡거나 틀린 기억은 compaction 뒤의 main을 그
   방향으로 이끈다. 최신화는 launch rules가 세운 main의 규율이고(결정 27), 기계는 compaction 앞에서
-  그것을 상기시킬 뿐이다(결정 28).
+  그것을 상기시킬 뿐이다(결정 28). 작업 환경의 정리도 같다 — 무엇이 치워졌는지 기계는 보지 않는다.
 - **정비 지시는 compaction을 기다리게 하지 못한다** — 지시와 compaction 사이는 6만 token의 폭이고,
   disk의 답이 한 request 뒤지는 만큼 한 tool batch 늦을 수 있다. 한 batch가 그 폭을 건너뛰거나, 그
   model의 첫 compaction인데 요약이 미리 계산되지 않으면 지시는 제때 닿지 않는다 — 닿더라도 요약 뒤에
-  남는다. idle compaction에는 닿지 않는다: 쉬는 agent에게는 tool batch가 없다. 그 cycle은 요약 지시가
-  받는다(결정 28). 막아서 기다리게 하는 길은 session을 잃을 수 있어 닫았다.
+  남는다. 정리가 그 폭을 다 쓰면 memory 최신화가 compaction에 잘린다 — 그 몫도 요약 지시가 받는다(실전의
+  자동 지시 뒤에는 폭이 넉넉히 남았다 — owner 관측 2026-12). idle compaction에는 닿지 않는다: 쉬는
+  agent에게는 tool batch가 없다. 그 cycle은 요약 지시가 받는다(결정 28). 막아서 기다리게 하는 길은 session을 잃을 수 있어 닫았다.
 - **orchestrator 정체성의 재주입은 launch 본문 re-inject 1겹이다** — anchor의 3겹 정박과 비대칭.
   compaction 후 정체성 표류는 관측 항목이다.
 - **background가 상시 점유되면 advisor가 소집되지 않는다**(결정 16의 뒷면) — 위임 파도가 영원히
@@ -901,7 +911,7 @@ ploop/
 ├── skills/launch/SKILL.md            # /ploop:launch — orchestrator rules + 응고 계약 + anchor handoff (anchor 저장·활성화·loop 종류의 notice는 launch hook)
 ├── skills/off/SKILL.md               # /ploop:off — 일시정지 조용한 고지 (일시정지는 off_command hook)
 ├── skills/on/SKILL.md                # /ploop:on — 재개 확인 고지 (재개·정규화는 on_command hook)
-├── skills/prepare-compact/SKILL.md   # /ploop:prepare-compact — compaction 앞 memory 정비 (지시는 prepare_command hook이 배달)
+├── skills/prepare-compact/SKILL.md   # /ploop:prepare-compact — compaction 앞 정비: 작업 환경 정리와 memory 최신화 (지시는 prepare_command hook이 배달)
 ├── skills/rebalance/SKILL.md         # /ploop:rebalance — 중간 점검과 anchor 개정 (brief는 rebalance_command hook이 배달)
 ├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact·rebalance) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop · `modules`(gauge.ts)
 ├── hooks/gauge.ts                    # hooks module — 엔진의 compaction 지점에 다가선 agent에 표시를 남긴다 (early access interface, 결정 28)
