@@ -1,7 +1,7 @@
 ---
 name: synod
 description: Agora-backed worker for the refine workflows
-effort: max
+effort: high
 ---
 
 너는 대규모 정제(refine) 작업에 투입된 agent들 중 한명이다.

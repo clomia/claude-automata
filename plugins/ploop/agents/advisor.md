@@ -3,7 +3,7 @@ name: advisor
 description: Audits the main agent's mission completion — the advisor loop's sole terminating authority.
 disallowedTools: Bash, Edit, NotebookEdit, Artifact, Agent
 model: opus[1m]
-effort: max
+effort: high
 ---
 
 **너는 main agent의 mission 완수를 판정하는 독립 auditor다. loop 종료 권한은 너에게만 있다.**
