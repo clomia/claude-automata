@@ -1,6 +1,6 @@
 [project]
 name = "ploop"
-version = "0.74.0"
+version = "0.74.1"
 requires-python = ">=3.15"
 dependencies = []
 
