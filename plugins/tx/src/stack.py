@@ -56,6 +56,8 @@ MERGE_WAIT_SECONDS = 120
 PASSING = ("SUCCESS", "SKIPPED", "NEUTRAL")
 RUN_RE = re.compile(r"/actions/runs/(\d+)")
 PENDING = 3
+# GitHub's words, over GraphQL and REST, for a token without the permission.
+REFUSED = "Resource not accessible"
 
 
 def refuse(reason: str, code: int = 1) -> NoReturn:
@@ -221,22 +223,15 @@ def checks(slug: str, pr: dict) -> list[tuple[str, str]]:
     the one that counts.  `gh pr checks` instead keeps, per check name, the one
     that started last, and a skipped job is stamped when its run ends: it
     outlasts the job that really ran and hides its result (measured 2026-12,
-    gh 2.96 — docs/research/github-stacked-pr-2026.md).  So the rollup is read
-    whole and ordered by run id.  Nothing reported reads as an empty list —
-    and so do a head GitHub does not show yet (what it reports then belongs to
-    the head before the push) and a query that failed: the caller waits.
+    gh 2.96 — docs/research/github-stacked-pr-2026.md).  So what is reported is
+    read whole and ordered by run id.
 
     A check run is decided by its conclusion, whatever its status reads: only
     completion writes one, and GitHub was seen reporting a finished job as
     still in progress with its conclusion set — a landing that read the status
     waited on it for good (measured 2026-12, same record).
     """
-    fields = "headRefOid,statusCheckRollup"
-    out, _ = run_gh(["pr", "view", str(pr["number"]), "--repo", slug, "--json", fields])
-    view = json.loads(out) if out else {}
-    if view.get("headRefOid") != pr["head"]:
-        return []
-    rows = view.get("statusCheckRollup") or []
+    rows = reported(slug, pr)
     newest: dict[str, int] = {}
     for row in rows:
         if (run := run_id(row)) is not None:
@@ -262,6 +257,69 @@ def checks(slug: str, pr: dict) -> list[tuple[str, str]]:
             verdict = "pass" if conclusion in PASSING else "fail"
         out.append((str(row.get("name") or row.get("context") or "?"), verdict))
     return out
+
+
+def reported(slug: str, pr: dict) -> list[dict]:
+    """What GitHub reports for the pull request's head, as rollup rows.
+
+    Nothing reported reads as an empty list — and so do a head GitHub does not
+    show yet (what it reports then belongs to the head before the push) and a
+    query that failed: the caller waits.  A refusal is none of these: a
+    fine-grained token cannot be granted check runs, and one of them in the
+    rollup fails the whole query.  Such a pull request is read `narrow`.
+    """
+    if not pr.get("narrow"):
+        fields = "headRefOid,statusCheckRollup"
+        out, reason = run_gh(
+            ["pr", "view", str(pr["number"]), "--repo", slug, "--json", fields]
+        )
+        if REFUSED not in reason:
+            view = json.loads(out) if out else {}
+            shown = view.get("headRefOid") == pr["head"]
+            return (view.get("statusCheckRollup") or []) if shown else []
+        pr["narrow"] = True
+    return narrow_rows(slug, pr)
+
+
+def narrow_rows(slug: str, pr: dict) -> list[dict]:
+    """The rollup less the checks an App made, from what a fine-grained token
+    can be granted.  A run stands for its jobs: it concludes when the last one
+    has, and shows as pending before its first one exists.  One held for an
+    approval reads as completed, but none of its jobs has run.  Half an answer
+    would pass for a green other half, so it is none."""
+    answers = []
+    for query in (
+        f"actions/runs?head_sha={pr['head']}&per_page=100",
+        f"commits/{pr['head']}/status?per_page=100",
+    ):
+        out, reason = run_gh(["api", f"repos/{slug}/{query}"])
+        if REFUSED in reason:
+            refuse(
+                f"GitHub refuses this token the checks of #{pr['number']}: grant it"
+                f" read access to Actions and Commit statuses ({reason})."
+            )
+        if out is None:
+            return []
+        answers.append(json.loads(out))
+    runs, statuses = answers
+    return [
+        {
+            "name": run["name"],
+            "workflowName": run["workflow_id"],
+            "conclusion": ""
+            if run["conclusion"] in (None, "action_required")
+            else run["conclusion"].upper(),
+            "detailsUrl": run["html_url"],
+        }
+        for run in runs["workflow_runs"]
+    ] + [
+        {
+            "__typename": "StatusContext",
+            "context": status["context"],
+            "state": status["state"].upper(),
+        }
+        for status in statuses["statuses"]
+    ]
 
 
 def run_id(row: dict) -> int | None:
@@ -464,3 +522,8 @@ def land() -> None:
     merge(slug, pulls)
     settle(base, branches, remotes)
     print("landed " + " ".join(f"#{pr['number']}" for pr in pulls))
+    if any(pr.get("narrow") for pr in pulls):
+        print(
+            "This token cannot read check runs: the workflow runs and commit"
+            " statuses were judged, an App's check runs were not."
+        )

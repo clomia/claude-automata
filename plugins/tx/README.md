@@ -47,6 +47,11 @@ stay silent.
   needs the `workflow` scope: the seed commits a CI workflow file (and
   re-commits it when it drifts from the plugin's copy), and pushing it is
   rejected without that scope.
+  A fine-grained token needs write access to Contents, Pull requests and
+  Workflows, and read access to Actions and Commit statuses. GitHub grants such
+  a token no access to check runs, so a landing judges the workflow runs and
+  commit statuses and says that it did not see an App's check runs. Make such a
+  check required, and GitHub itself holds the merge for it.
 
 ## Install
 
