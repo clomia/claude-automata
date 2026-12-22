@@ -106,7 +106,7 @@ main      depth 0  session     full tools    loop main: runs the anchor
 |---|---|---|---|
 | **main** | 전체 (session) | `opus[1m]` 권장 | inherit |
 | **advisor** | 전체 − `Bash·Edit·NotebookEdit·Artifact·Agent` (`Write`는 보고 출력용) | `opus[1m]` | high |
-| **narrator** | `Read` · `Write` (narration 출력용) | `claude-sonnet-5[1m]` | medium |
+| **narrator** | `Read` · `Write` (narration 출력용) | `sonnet[1m]` | medium |
 
 - **advisor는 `Write`로 감사 보고(또는 종결 token)만 쓰고 나머지 부작용 도구는 막혀 있다
   (`disallowedTools: Bash, Edit, NotebookEdit, Artifact, Agent`).** subagent의 최종 message는
@@ -370,12 +370,10 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    정박 대상은 session 최초 prompt가 아닌 `/ploop:launch` handoff(`anchor.md`)다 — launch hook이
    인자를 verbatim capture하므로 원문과 정확히 일치한다.
 8. **단일 model `opus[1m]`(main·advisor).** 추론 최대화와 compaction 빈도 감소가 같은 선택으로 수렴한다.
-   narrator는 원본 slice를 해석해 서술하므로 Sonnet/`medium`이다(`[1m]`은 대형 round slice 수용).
-   `claude-sonnet-5[1m]`로 pin한다 — alias `sonnet`이 resolve되는 Sonnet 5.5는 narrator 호출을 첫
-   요청에서 `reasoning_extraction` safeguard 오탐으로 거부한다(`docs/research/narrator-safeguard-2026.md`).
-   Claude Code 측 해소가 재측정되면 alias로 되돌린다. 2026-12 재측정(2.1.335): 여전히 거부하고 지시문의 표현을
-   바꿔도 풀리지 않는다 — pin을 유지한다(owner 결정; `docs/research/narrator-safeguard-2026-12.md`). main은
-   session model이라 사용자가 `opus[1m]` 실행을 권장한다.
+   narrator는 원본 slice를 해석해 서술하므로 `sonnet[1m]`/`medium`이다(`[1m]`은 대형 round slice 수용).
+   narrator의 지시문은 main의 행동과 그 결과만 요구한다 — "생각"의 나열을 요구하면 `reasoning_extraction`
+   safeguard가 첫 요청에서 거부하고, slice에는 추론 원문이 실리지 않아 얻는 것도 없다
+   (`docs/research/narrator-wording-2026-12.md`). main은 session model이라 사용자가 `opus[1m]` 실행을 권장한다.
 9. **advisor 호출은 round당 1회(PreToolUse token gating).** 소집 시점은 main의 판단이지만, 구문을
    벗어난 호출 — directive의 5-section verbatim 대신 main 자기 말이 가거나 한 round에 감사가 중복되는
    것 — 은 `advice.md` channel을 오염시킨다. 매 armed 정지가 1회용 token을 세우고 PreToolUse(matcher

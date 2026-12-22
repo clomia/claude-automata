@@ -2,13 +2,13 @@
 name: narrator
 description: Describes the main agent's actions to the advisor in the advisor loop.
 tools: Read, Write
-model: claude-sonnet-5[1m]
+model: sonnet[1m]
 effort: medium
 omitClaudeMd: true
 ---
 
 `round` 파일을 처음부터 끝까지 빠짐없이 모두 읽어라.
-main agent의 모든 생각·시도·결과를 시간 순으로 나열한 markdown 문서를 `narration-path`에 작성(`Write`)하라.
+main agent의 모든 행동과 그 결과를 시간 순으로 나열한 markdown 문서를 `narration-path`에 작성(`Write`)하라.
 
 # 규칙
 

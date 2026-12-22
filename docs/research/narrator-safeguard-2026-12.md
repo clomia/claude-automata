@@ -1,5 +1,9 @@
 # narrator safeguard 오탐 재측정 — 표현으로는 풀리지 않는다
 
+> [ARCHIVE 2026-12] Sonnet 5.6에서 다시 재니 지시문으로 풀렸다. 계승:
+> [narrator-wording-2026-12.md](narrator-wording-2026-12.md), 정본: ploop 결정 8. 재접지 대상 아님 — 질문이
+> 소멸하거나 대체되면 삭제.
+
 - Date: 2026-12-03
 - Question: Sonnet 5.5가 ploop narrator 호출을 `reasoning_extraction`으로 거부하던 것(2026-10)이 Claude Code
   2.1.335에서 풀렸는가? 풀리지 않았다면 narrator 지시문의 표현을 바꿔 피할 수 있는가?
