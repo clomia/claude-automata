@@ -25,6 +25,9 @@ class GitHub:
         self.gated_outcome = "pass"
         self.squash_title = "COMMIT_OR_PR_TITLE"  # GitHub's default
         self.admin = True
+        self.refused = ()  # reads the token has no permission for
+        self.broken = ()  # reads that fail for any other reason
+        self.awaiting_approval = False  # a run held for one, completed on paper
         self.landed_as = {}
 
     def gate(self, number):
@@ -74,11 +77,62 @@ class GitHub:
         if not pull["draft"]:
             rows.append(check("memory", pull.get("memory", "pass"), opening + 1))
             rows.append(check("gated", pull.get("gated", "skipping"), opening + 1))
+        if "app_run" in pull:
+            app_run = check("scanner", pull["app_run"], 0)
+            rows.append(
+                {**app_run, "workflowName": "", "detailsUrl": "https://app.example"}
+            )
         if "app" in pull:
             rows.append(
                 {"__typename": "StatusContext", "context": "app", "state": pull["app"]}
             )
         return rows
+
+    def narrow(self, asked, head):
+        """The runs and the statuses of a head, as REST shows them (sampled
+        2026-12): a run concludes with its last job, skipped if all were."""
+        rows = [
+            row
+            for number, pull in self.pulls.items()
+            if run(self.origin, "rev-parse", f"refs/heads/{pull['head']}") == head
+            for row in self.rollup(number)
+        ]
+        if asked == "statuses":
+            return {
+                "statuses": [
+                    {"context": row["context"], "state": row["state"].lower()}
+                    for row in rows
+                    if row["__typename"] == "StatusContext"
+                ]
+            }
+        jobs = {}
+        for row in rows:
+            if "/actions/runs/" in row.get("detailsUrl", ""):
+                url = row["detailsUrl"].partition("/job/")[0]
+                jobs.setdefault(url, set()).add(row["conclusion"].lower())
+        return {
+            "workflow_runs": [
+                {
+                    "name": "ci",
+                    "workflow_id": 5,
+                    "html_url": url,
+                    "conclusion": None
+                    if "" in held
+                    else next(iter(held - {"success", "skipped"}), None)
+                    or ("success" if "success" in held else "skipped"),
+                }
+                for url, held in jobs.items()
+            ]
+            + [
+                {
+                    "name": "outside",
+                    "workflow_id": 6,
+                    "html_url": "https://github.com/o/r/actions/runs/1",
+                    "conclusion": "action_required",
+                }
+            ]
+            * self.awaiting_approval
+        }
 
     def run_gh(self, args, payload=None):
         self.calls.append(" ".join(args[:3]))
@@ -90,8 +144,13 @@ class GitHub:
             shown = self.pulls[number].get("shown_head") or run(
                 self.origin, "rev-parse", ref
             )
-            view = {"headRefOid": shown, "statusCheckRollup": self.rollup(number)}
-            return json.dumps(view), ""
+            rows = self.rollup(number)
+            if "checks" in self.refused and rows:
+                return None, (
+                    "GraphQL: Resource not accessible by personal access token"
+                    " (repository.pullRequest.statusCheckRollup.nodes.0)"
+                )
+            return json.dumps({"headRefOid": shown, "statusCheckRollup": rows}), ""
         if args[:2] == ["pr", "list"]:
             head = args[args.index("--head") + 1]
             found = [
@@ -142,6 +201,17 @@ class GitHub:
             return "", ""
         if args[0] == "api":
             path = args[1]
+            if match := re.fullmatch(
+                r"repos/o/r/(actions/runs\?head_sha=|commits/)(\w+)\S+", path
+            ):
+                asked = "runs" if match.group(1).startswith("actions") else "statuses"
+                if asked in self.refused:
+                    return None, (
+                        "gh: Resource not accessible by personal access token (HTTP 403)"
+                    )
+                if asked in self.broken:
+                    return None, "error connecting to api.github.com"
+                return json.dumps(self.narrow(asked, match.group(2))), ""
             if path == "repos/o/r" and "PATCH" in args:
                 if not self.admin:
                     return None, "HTTP 403"
@@ -388,6 +458,48 @@ def test_the_newest_run_of_a_workflow_is_the_one_that_counts(
     github.pulls[1]["gated"] = "pass"
     github.pulls[1]["opening"] = "cancel"
     assert entry(monkeypatch, capsys, stack.land)[1] == "landed #1\n"
+
+
+def test_a_token_refused_check_runs_lands_by_what_it_can_read(
+    world, monkeypatch, capsys
+):
+    """GitHub grants a fine-grained token no check runs, and one of them fails
+    the whole rollup: the runs and the statuses then decide, and the landing
+    says what it did not see.  Half of them is no verdict, and a token refused
+    those too is told so at once.  A token that reads check runs is held to
+    all of them."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    github.gated_outcome = "fail"
+    github.refused = ("checks",)
+    code, _, err = close(monkeypatch, capsys, stack.land, "a")
+    assert code == 1 and "#1 has failing checks: ci" in err
+
+    pull = github.pulls[1]
+    pull.update(gated="pending", app="SUCCESS", app_run="fail")
+    assert entry(monkeypatch, capsys, stack.land)[0] == 3
+    pull.update(gated="pass", app="PENDING")
+    assert entry(monkeypatch, capsys, stack.land)[0] == 3
+    pull["app"], github.awaiting_approval = "SUCCESS", True
+    assert entry(monkeypatch, capsys, stack.land)[0] == 3
+    pull["app"], github.awaiting_approval = "PENDING", False
+    github.broken = ("statuses",)
+    assert entry(monkeypatch, capsys, stack.land)[0] == 3
+
+    github.refused = ("checks", "statuses")
+    began = stack.time.monotonic()
+    code, _, err = entry(monkeypatch, capsys, stack.land)
+    assert code == 1 and "read access to Actions and Commit statuses" in err
+    assert stack.time.monotonic() == began and github.merged() == []
+
+    pull["app"], github.broken, github.refused = "SUCCESS", (), ()
+    code, _, err = entry(monkeypatch, capsys, stack.land)
+    assert code == 1 and "scanner" in err and github.merged() == []
+
+    github.refused = ("checks",)
+    code, out, _ = entry(monkeypatch, capsys, stack.land)
+    assert code == 0 and out.startswith("landed #1\n") and "App's check runs" in out
+    assert run(github.origin, "branch", "--list", "feat/x/a") == ""
 
 
 def test_every_member_of_a_stack_is_judged(world, monkeypatch, capsys):
