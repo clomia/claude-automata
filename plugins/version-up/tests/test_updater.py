@@ -203,11 +203,18 @@ class TestCheckForUpdate:
 
 REQUIRES = [[["model"], "opus[1m]"], [["env", "DEPTH"], "5"]]
 REFUSES = [[["permissions", "defaultMode"], ["bypassPermissions", "auto"]]]
-CONVERGED_SETTINGS = {"model": "opus[1m]", "env": {"DEPTH": "5", "OTHER": "x"}}
+GROUP = {"matcher": "startup", "hooks": [{"type": "command", "command": "fill in"}]}
+HOOKS = [["SessionStart", "fill in", GROUP]]
+CONVERGED_SETTINGS = {
+    "model": "opus[1m]",
+    "env": {"DEPTH": "5", "OTHER": "x"},
+    "hooks": {"SessionStart": [{"hooks": [{"command": "the host's"}]}, GROUP]},
+}
 
 
-def record_of(versions: dict) -> str:
-    return json.dumps({"versions": versions, "requires": REQUIRES, "refuses": REFUSES})
+def record_of(versions: dict, **changes) -> str:
+    written = {"requires": REQUIRES, "refuses": REFUSES, "hooks": HOOKS}
+    return json.dumps({"versions": versions, **written, **changes})
 
 
 def test_a_session_is_held_against_what_its_machine_converged_to(tmp_path, monkeypatch):
@@ -238,15 +245,22 @@ def test_a_session_is_held_against_what_its_machine_converged_to(tmp_path, monke
         {**CONVERGED_SETTINGS, "env": {}},
         {**CONVERGED_SETTINGS, "env": "not a mapping"},
         {**CONVERGED_SETTINGS, "permissions": {"defaultMode": "auto"}},
+        {**CONVERGED_SETTINGS, "hooks": {}},
+        {**CONVERGED_SETTINGS, "hooks": {"SessionStart": "not a list"}},
     ):
         assert updater.unconverged(versions, settings), settings
     assert not updater.unconverged(
         versions, {**CONVERGED_SETTINGS, "permissions": {"defaultMode": "plan"}}
     )
 
-    # a record in an earlier form — a time, or versions under a path — is none
-    for earlier in ("2026-12-03T05:00:00+00:00", versions):
-        record.write_text(json.dumps({"/work/here": earlier}))
+    # a record in an earlier form — a time, versions under a path, or one
+    # without the hooks — is none
+    for earlier in (
+        json.dumps({"/work/here": "2026-12-03T05:00:00+00:00"}),
+        json.dumps({"/work/here": versions}),
+        record_of(versions, hooks=None),
+    ):
+        record.write_text(earlier)
         assert updater.unconverged(versions, CONVERGED_SETTINGS)
     assert not updater.unconverged(
         {}, CONVERGED_SETTINGS

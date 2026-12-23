@@ -60,9 +60,73 @@ def requirements() -> list[tuple[tuple[str, ...], object]]:
 # What init removes: (path of keys, the values it does not leave there).
 REFUSED = [(("permissions", "defaultMode"), IGNORED_MODES)]
 
+REGISTER = f"claude plugin marketplace add {MARKETPLACE_REPO}"
+# Installs what this file turns on and this checkout lacks — the names on both
+# lists.  Two choices keep it from moving anything that is already there.  With
+# nonessential traffic off an install takes the catalog as the machine last saw
+# it; refreshed, the catalog can leave another repository's older install unable
+# to load.  And installing a plugin the file holds at `false` would turn it on
+# there, in a tracked file.  CI and cloud sessions are new machines every time.
+INSTALL = (
+    '[ -n "$CI$CLAUDE_CODE_REMOTE" ] || { cd "$CLAUDE_PROJECT_DIR"'
+    " && export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"
+    f" && {REGISTER} --scope project >/dev/null"
+    " && { claude plugin list --json --available | grep pluginId;"
+    """ grep '": *true' .claude/settings.json; }"""
+    f" | grep -oE '[a-z-]+@{MARKETPLACE}' | sort | uniq -d"
+    " | xargs -rI{} claude plugin install {} --scope project >/dev/null; }"
+)
+
+# The hooks init keeps: (event, the words its own handler is known by, its group).
+HOOKS = [
+    (
+        "SessionStart",
+        REGISTER,
+        {
+            "matcher": "startup|resume",
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": INSTALL,
+                    "timeout": 120,
+                    "statusMessage": "claude-automata: checking this checkout's plugins",
+                }
+            ],
+        },
+    )
+]
+
+
+def mapping(node: dict, key: str) -> dict:
+    """The mapping under `key`, put there when there is none."""
+    if not isinstance(node.get(key), dict):
+        node[key] = {}
+    return node[key]
+
+
+def split(groups: object, mark: str) -> tuple[list[dict], list]:
+    """An event's hook groups as (init's own handlers, each alone in its
+    group; the host's groups without them).  A host may keep handlers of its
+    own in init's group: those are the host's."""
+    ours, theirs = [], []
+    for group in groups if isinstance(groups, list) else []:
+        handlers = group.get("hooks") if isinstance(group, dict) else None
+        handlers = handlers if isinstance(handlers, list) else []
+        own = [
+            handler
+            for handler in handlers
+            if isinstance(handler, dict) and mark in str(handler.get("command"))
+        ]
+        ours += [{**group, "hooks": [handler]} for handler in own]
+        if not own:
+            theirs.append(group)
+        elif rest := [handler for handler in handlers if handler not in own]:
+            theirs.append({**group, "hooks": rest})
+    return ours, theirs
+
 
 def merged(current: dict) -> dict:
-    """Return `current` with every requirement applied and an ignored
+    """Return `current` with every requirement and hook applied and an ignored
     permission mode removed; unrelated keys survive — beside a required key
     too: of its marketplace entry init owns the `source` alone, and a host's
     own keys there (its `autoUpdate`) stay."""
@@ -78,10 +142,13 @@ def merged(current: dict) -> dict:
     for path, value in requirements():
         node = out
         for key in path[:-1]:
-            if not isinstance(node.get(key), dict):
-                node[key] = {}
-            node = node[key]
+            node = mapping(node, key)
         node[path[-1]] = copy.deepcopy(value)
+    for event, mark, group in HOOKS:
+        hooks = mapping(out, "hooks")
+        ours, theirs = split(hooks.get(event), mark)
+        if ours != [group]:
+            hooks[event] = [*theirs, copy.deepcopy(group)]
     return out
 
 

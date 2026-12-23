@@ -40,7 +40,7 @@ Claude Code는 끝났다고 믿는 순간 turn을 끝내고, 다음 compaction�
 curl -sSL 로 https://raw.githubusercontent.com/clomia/claude-automata/refs/heads/main/INSTALL.md 를 읽고 claude-automata를 설치하라.
 ```
 
-agent가 [INSTALL.md](https://github.com/clomia/claude-automata/blob/main/INSTALL.md)를 읽고 claude-automata를 설치합니다. [Claude Code](https://claude.com/claude-code)와 [uv](https://docs.astral.sh/uv/getting-started/installation/)가 필요합니다. POSIX(macOS / Linux / WSL).
+agent가 [INSTALL.md](https://github.com/clomia/claude-automata/blob/main/INSTALL.md)를 읽고 claude-automata를 설치합니다. [Claude Code](https://claude.com/claude-code)와 [uv](https://docs.astral.sh/uv/getting-started/installation/)가 필요합니다. POSIX(macOS / Linux / WSL). 설치는 repository에 commit됩니다: 새 machine에서 clone해도 session을 열면 plugin이 스스로 갖춰집니다.
 
 ## 루프 운용 방법
 

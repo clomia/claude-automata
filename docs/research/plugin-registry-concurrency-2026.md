@@ -1,5 +1,8 @@
 # plugin install 레지스트리의 동시 쓰기 — 유실은 어디에 남았는가
 
+> [ARCHIVE 2026-12] 셋째 발견(session이 record를 스스로 만든다)은 2.1.349에서 사라졌다. 계승:
+> [project-plugins-first-session-2026.md](project-plugins-first-session-2026.md), 정본: ARCHITECTURE의 update 결정.
+
 - Date: 2026-12-03
 - Question: `claude plugin install|uninstall|update`가 동시에 돌 때 머신-전역 레지스트리
   (`installed_plugins.json`)의 record가 유실되는가? init이 다른 repository의 설치본까지 올리는 것은

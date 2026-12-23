@@ -134,8 +134,8 @@ hook 주입 message 조립).
   **init은 marketplace entry의 `source`만 쓴다** — 그 entry의 다른 key(host가 고른 `autoUpdate`)는 host의
   것이다: kit이 auto-update를 채택하지 않는다는 것은 쓰지 않는다는 뜻이지 지운다는 뜻이 아니다. **사람의 말 없이는 아무것도 바뀌지
   않는다**(auto-update 비채택과 같은 이유): session 시작에 plugin과 도구를 고치는 hook은 도는 환경을
-  운영자 모르게 바꾼다 — 무인 run의 agent는 그대로 두고 보고한다. **init의 plugin update는 machine
-  전체다**: catalog가 machine의 것이어서, 한 repository의 수렴이 그것을 최신화하면 다른 repository의 옛
+  운영자 모르게 바꾼다 — 무인 run의 agent는 그대로 두고 보고한다(없는 plugin을 채우는 것은 다음
+  결정이 맡는다). **init의 plugin update는 machine 전체다**: catalog가 machine의 것이어서, 한 repository의 수렴이 그것을 최신화하면 다른 repository의 옛
   설치본이 load에 실패한다(실측: 이름이 바뀐 dependency). settings·seed·기억은 repository마다의 것이라
   각자의 수렴이 맡고, 그 session 시작이 알린다. 종전의 init은 `claude plugin update`를 쓰지 않았다(scope를
   못 찾고 실패에도 exit 0이었다) — 2.1.335에서 `--scope`·`--json`·exit code를 실측하고 뒤집었다. **순서가
@@ -152,6 +152,18 @@ hook 주입 message 조립).
   directory를 지우므로, catalog의 실수 한 번이 사용자 machine에서 loop의 기억을 지우게 된다. 옛 이름을 빈
   plugin으로 남기지 않는다(owner 결정) — 그것이 legacy이고, 올리는 것은 쓰는 쪽의 일이다; kit의 몫은 그 일이
   한마디로 되게 하는 것이다.
+- **checkout은 제 plugin을 스스로 갖춘다 (2026-12)** — repository의 settings는 plugin을 켤 뿐 설치하지 않고,
+  harness는 그 틈을 더는 메우지 않는다(2.1.349): 새 clone의 첫 session은 tx의 gate 없이 쓰고, `claude -p`는 그것을
+  말하지도 않는다. 그때 돌 수 있는 kit의 것은 commit된 settings뿐이어서 init이 거기에 `SessionStart` hook 하나를
+  둔다 — 그 settings가 켰는데 이 checkout에 없는 것을 설치하고, harness가 그 session에 싣는다. **채우기만 하고
+  옮기지 않는다**: 없는 plugin에는 바뀔 환경이 없고, 사람의 말은 채택과 folder 신뢰로 이미 있었다. catalog를
+  최신화하지 않는 것이 그 경계다 — 새 clone은 machine이 수렴한 version을 받고, 더 새 것은 version-up이 평소처럼
+  말한다. 기대는 것은 `claude`와 POSIX 도구뿐이라 uv 없는 machine에서도 version-up이 실려 그 부재를 말한다. CI와 cloud
+  session은 매번 새 machine이라 뺀다: 설치가 실행마다의 비용이 되고, kit 없이 돌던 환경이 소비자 모르게 바뀐다. 기각:
+  알리기만 하는 hook(첫 session이 여전히 gate 없이 시작한다), init의 user scope 설치(첫 clone을 고치지 못하고, 채택하지
+  않은 모든 repository의 session에 version-up을 싣고, 사용자 settings를 쓴다), plugin을 repository에 싣기(소비자의
+  history가 kit의 사본을 진다). 계약 `openspec/specs/checkout-plugins/spec.md`, 실측
+  `docs/research/project-plugins-first-session-2026.md`.
 - **init은 permission mode를 쓰지 않는다 (2026-09 실측)** — harness는 project·local settings의
   `bypassPermissions`·`auto`를 무시하고, 그 무시된 값이 user scope mode를 가린다 — `bypassPermissions`는
   session을 Manual로, `auto`는 built-in default로 떨어뜨린다(2.1.283 — "only policy/user/flag settings

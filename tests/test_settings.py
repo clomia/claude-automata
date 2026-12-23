@@ -75,6 +75,32 @@ def test_rerun_converges():
     assert settings.merged(once) == once
 
 
+def test_of_the_hooks_init_owns_its_one_handler():
+    """A list has no key to own, so init knows its handler by what it says.
+    The host's own stay, in whatever group they sit — init's included — and
+    the form an earlier init wrote gives way to this one."""
+    [(event, mark, group)] = settings.HOOKS
+    mine = {"type": "command", "command": "./mine.sh"}
+    earlier = {"type": "command", "command": f"{mark} && something else"}
+    host = {
+        "Stop": [{"hooks": [mine]}],
+        event: [
+            {"matcher": "compact", "hooks": [{"type": "mcp_tool", "tool": "t"}]},
+            {"matcher": "startup", "hooks": [earlier, mine]},
+            {"hooks": [earlier]},
+        ],
+    }
+    out = settings.merged({"hooks": host})
+    assert out["hooks"] == {
+        "Stop": host["Stop"],
+        event: [host[event][0], {"matcher": "startup", "hooks": [mine]}, group],
+    }
+    # a handler the host added to init's group leaves nothing to write
+    shared = {**group, "hooks": [mine, *group["hooks"]]}
+    settled = settings.merged({"hooks": {event: [shared]}})
+    assert settled["hooks"][event] == [shared]
+
+
 def test_overridden_flags_conflicting_local_settings():
     assert settings.overridden({}) == []
     assert settings.overridden({"model": "opus[1m]"}) == []

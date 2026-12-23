@@ -12,8 +12,7 @@ key를 잃는다.
     claude --plugin-dir ./plugins/ploop     # 반복 지정으로 여러 개: --plugin-dir A --plugin-dir B
 
 레지스트리에 아무것도 쓰지 않고 working-tree 편집을 그대로 로드한다(반영은 `/reload-plugins`).
-scratch project의 settings로 kit의 plugin을 켜지는 마라 — 그런 directory에서 session이 뜨면 harness가
-그 경로의 install record를 스스로 만든다.
+scratch project에 `init`의 settings를 두지는 마라 — 그 `SessionStart` hook이 그 경로에 설치본을 만든다.
 
 `init`의 설치 흐름 자체를 end-to-end로 검증할 때만(드묾) 실제 `claude plugin install`이 돈다 —
 그땐 `CLAUDE_CONFIG_DIR=<빈 dir>`로 격리하라. 자동 test는 `run_claude`를 monkeypatch하므로 실
