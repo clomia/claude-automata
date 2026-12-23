@@ -49,6 +49,19 @@
 					}
 				]
 			}
+		],
+		"SessionStart": [
+			{
+				"matcher": "startup|resume",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "[ -n \"$CI$CLAUDE_CODE_REMOTE\" ] || { cd \"$CLAUDE_PROJECT_DIR\" && export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 && claude plugin marketplace add clomia/claude-automata --scope project >/dev/null && { claude plugin list --json --available | grep pluginId; grep '\": *true' .claude/settings.json; } | grep -oE '[a-z-]+@claude-automata' | sort | uniq -d | xargs -rI{} claude plugin install {} --scope project >/dev/null; }",
+						"timeout": 120,
+						"statusMessage": "claude-automata: checking this checkout's plugins"
+					}
+				]
+			}
 		]
 	}
 }

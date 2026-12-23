@@ -55,6 +55,7 @@ def test_init_writes_settings_and_reports(
     assert record["refuses"] == [
         [["permissions", "defaultMode"], ["bypassPermissions", "auto"]]
     ]
+    assert [group for _, _, group in record["hooks"]] == data["hooks"]["SessionStart"]
     convergence_record.unlink()
     monkeypatch.setattr(cli.plugins, "published", lambda root: {})
     assert cli.init() == 0 and not convergence_record.exists()
@@ -152,6 +153,13 @@ def test_the_watch_judges_settings_exactly_as_init_would_write_them(
         return {**copy.deepcopy(converged), **edits}
 
     entry = converged["extraKnownMarketplaces"]["claude-automata"]
+    [group] = converged["hooks"]["SessionStart"]
+    mine = {"type": "command", "command": "./mine.sh"}
+    earlier = {**group["hooks"][0], "timeout": 5}
+
+    def starting(*groups):
+        return changed(hooks={"SessionStart": list(groups)})
+
     samples = [
         {},
         converged,
@@ -174,11 +182,20 @@ def test_the_watch_judges_settings_exactly_as_init_would_write_them(
         changed(permissions={"defaultMode": "bypassPermissions"}),
         changed(permissions={"defaultMode": "plan", "allow": ["Bash(ls)"]}),
         changed(alwaysThinkingEnabled=False, idleCompaction=True),
+        changed(hooks={}),
+        changed(hooks={**converged["hooks"], "Stop": [{"hooks": [mine]}]}),
+        starting({"hooks": [mine, {"type": "mcp_tool", "tool": "t"}]}, group),
+        starting({**group, "hooks": [mine, *group["hooks"]]}),
+        starting({**group, "matcher": "startup"}),
+        starting({**group, "hooks": [earlier]}),
+        starting({**group, "hooks": [earlier]}, group),
+        starting(group, group),
     ]
+    data = [written[key] for key in ("requires", "refuses", "hooks")]
     for sample in samples:
-        satisfied = watch.satisfies(sample, written["requires"], written["refuses"])
+        satisfied = watch.satisfies(sample, *data)
         assert satisfied == (settings.merged(sample) == sample), sample
-    assert not watch.satisfies(converged, "not a list", written["refuses"])
+    assert not watch.satisfies(converged, "not a list", *data[1:])
 
 
 def test_an_old_claude_code_holds_the_plugins_as_they_are(

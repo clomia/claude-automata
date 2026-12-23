@@ -44,6 +44,7 @@ def record_convergence(versions: dict[str, str]) -> bool:
         "versions": versions,
         "requires": [[list(path), value] for path, value in settings.requirements()],
         "refuses": [[list(path), list(values)] for path, values in settings.REFUSED],
+        "hooks": [list(hook) for hook in settings.HOOKS],
     }
     scratch = CONVERGED.with_name(CONVERGED.name + ".tmp")
     try:

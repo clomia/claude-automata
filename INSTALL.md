@@ -16,8 +16,8 @@ scope alone, an update is not the moment a repository adopts them:
 to date and leaves the repository as it is. Like init, it records what the
 machine converged to. A checkout whose settings already hold everything init
 writes — a fresh clone or a worktree of a repository that converged through
-its own pull request — then starts without a notice, with nothing run in it;
-a machine nobody attends needs `update` alone.
+its own pull request — then starts with its plugins and without a notice,
+with nothing run in it by hand; a machine nobody attends needs `update` alone.
 
 ## Installed state
 
@@ -34,9 +34,9 @@ When every line below holds, claude-automata is installed.
   brings the plugins up, through the claude CLI — resolved from PATH or its
   standard install location: it updates every install of them on this
   machine to the published versions and installs what this repository
-  lacks, so the restart below loads them whole. A plugin the marketplace
-  stopped publishing is switched off by Claude Code itself once the catalog
-  is refreshed; its name leaves the settings without anyone's edit.
+  lacks. A plugin the marketplace stopped publishing is switched off by
+  Claude Code itself once the catalog is refreshed; its name leaves the
+  settings without anyone's edit.
   The update is machine-wide because the marketplace catalog is: once
   refreshed, an install left behind can stop loading. A Claude Code older
   than the plugins run on is reported first, and the plugins are then left
@@ -53,7 +53,12 @@ When every line below holds, claude-automata is installed.
   autonomy needs: `model` is `"opus[1m]"`, `autoCompactEnabled` `true`,
   `autoCompactWindow` `1000000`, `autoMemoryEnabled` `false`, and the
   `clomia/claude-automata` marketplace is registered with its plugins
-  enabled. It sets no permission mode: Claude
+  enabled. One `SessionStart` hook beside the repository's own installs the
+  plugins this file turns on in a checkout that lacks them: Claude Code does
+  not install what a repository's settings enable, and a fresh clone would
+  otherwise work without them, the tx gate included. The hook updates
+  nothing, writes neither the repository nor the user's settings, and does
+  nothing in CI or a cloud session. It sets no permission mode: Claude
   Code takes `bypassPermissions` only from the command line or user
   settings, never from a repository's.
   The autonomous runs (ploop loops, refine workflows) are unattended — they
@@ -62,15 +67,14 @@ When every line below holds, claude-automata is installed.
   themselves every approval a human would otherwise be asked for. That is
   what adopting this environment means. Init writes these values, and a
   cautious human reads them here before delegating the install.
-- The session has restarted since init ran. Claude Code loads the installed
-  plugins and the new `model` only at startup, so in the session that ran
-  init the tx skills (`/tx:open` and the rest) do not exist yet. You can neither restart yourself nor carry this context across the
-  restart, so tell the user to restart Claude Code and then re-send the same
-  install request. The returning session re-reads this document, finds init
-  already converged, and runs the transaction below. If the tx skills are
-  still missing after the restart, init's plugins line says which case you
-  are in: if it read `deferred`, claude was never found and nothing was
-  installed — put claude on PATH and re-run init, then restart; if it
+- The session has restarted since init ran: Claude Code reads the new `model`
+  only at startup. You can neither restart yourself nor carry this context
+  across the restart, so tell the user to restart Claude Code and then
+  re-send the same install request. The returning session re-reads this
+  document, finds init already converged, and runs the transaction below. If
+  the tx skills are missing after the restart, init's plugins line says which
+  case you are in: if it read `deferred`, claude was never found and nothing
+  was installed — put claude on PATH and re-run init, then restart; if it
   reported them installed, run `/reload-plugins` once to re-register them
   for the session and re-check.
 - The GitHub default branch is the branch this repository actually

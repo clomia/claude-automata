@@ -17,12 +17,13 @@ versions, and what `init` writes into a repository's settings, as data.  A
 session running a plugin newer than that record, or sitting in a checkout
 whose settings do not hold what the record names, has yet to follow.  The
 record is the machine's and the settings are the checkout's own, so a fresh
-clone or a linked worktree of a converged repository starts in silence with
-nothing run in it.  That second thing is a repository's only if it adopted
-claude-automata — its own settings enable one of the plugins.  A session
-anywhere else carries them from the machine's scope and has nothing to
-converge: telling it otherwise would talk every repository on the machine
-into an installation.
+clone or a linked worktree of a converged repository starts in silence — in a
+clone this plugin is there to judge at all because a hook in those settings
+installs what a checkout lacks.  That second thing is a repository's only if it
+adopted claude-automata — its own settings enable one of the plugins.  A
+session anywhere else carries them from the machine's scope and has nothing to
+converge: telling it otherwise would talk every repository on the machine into
+an installation.
 
 Either way the answer is one piece of work, and it is the agent's: `init`
 updates the plugins, the tools and the settings, and INSTALL.md defines the
@@ -228,15 +229,32 @@ def at(settings: object, path: list) -> object:
     return settings
 
 
-def satisfies(settings: dict, requires: list, refuses: list) -> bool:
+def handlers(settings: dict, event: str, mark: str) -> list[dict]:
+    """The event's hook handlers that carry the mark, each alone in its group."""
+    groups = at(settings, ["hooks", event])
+    return [
+        {**group, "hooks": [handler]}
+        for group in (groups if isinstance(groups, list) else [])
+        for handler in group["hooks"]
+        if mark in str(handler.get("command"))
+    ]
+
+
+def satisfies(settings: dict, requires: list, refuses: list, hooks: list) -> bool:
     """True iff init would leave these settings as they are: every required
-    path holds its value and no refused value stands — both as the record
-    states them.  A record that cannot be read as that satisfies nothing."""
+    path holds its value, no refused value stands, and of each event's hooks
+    the marked one is the record's — all as the record states them.  What
+    cannot be read as that satisfies nothing."""
     try:
-        return all(at(settings, path) == value for path, value in requires) and not any(
-            at(settings, path) in values for path, values in refuses
+        return (
+            all(at(settings, path) == value for path, value in requires)
+            and not any(at(settings, path) in values for path, values in refuses)
+            and all(
+                handlers(settings, event, mark) == [group]
+                for event, mark, group in hooks
+            )
         )
-    except TypeError, ValueError:
+    except TypeError, ValueError, KeyError, AttributeError:
         return False
 
 
@@ -246,13 +264,14 @@ def unconverged(versions: dict[str, str], settings: dict) -> bool:
     not hold — or its repository's settings are not what that convergence
     writes.  No record reads as never converged."""
     record = load_cache(CONVERGED)
-    known, requires, refuses = (
-        record.get(key) for key in ("versions", "requires", "refuses")
+    known, requires, refuses, hooks = (
+        record.get(key) for key in ("versions", "requires", "refuses", "hooks")
     )
     if not (
         isinstance(known, dict)
         and isinstance(requires, list)
         and isinstance(refuses, list)
+        and isinstance(hooks, list)
     ):
         return bool(versions)
     if any(
@@ -260,7 +279,7 @@ def unconverged(versions: dict[str, str], settings: dict) -> bool:
         for name, version in versions.items()
     ):
         return True
-    return not satisfies(settings, requires, refuses)
+    return not satisfies(settings, requires, refuses, hooks)
 
 
 def parse_version(v: str) -> tuple[int, ...]:
