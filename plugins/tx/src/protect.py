@@ -3,7 +3,8 @@
 Invariant: the base branch (the GitHub default branch) holds only what merged
 through a transaction, so its tracked files may not be edited in place — open a
 transaction first.  A parked transaction is closed the same way: what comes
-next is edited in a transaction opened on top of it.  Untracked targets stay allowed: paths outside the worktree,
+next is edited in a transaction opened on top of it.  So is the place a landing
+leaves a linked worktree on: the merged base, detached.  Untracked targets stay allowed: paths outside the worktree,
 gitignored paths, and not-yet-tracked new files.  A single
 `git ls-files --error-unmatch` decides all three.  When the path or payload is
 unclear the block stands (fail-closed) so the protection invariant holds.
@@ -14,7 +15,15 @@ network; an unresolvable base disables the guard (SessionStart warns about it).
 import json
 import sys
 
-from src.repo import base_branch, current_branch, git, is_parked, parked_notice
+from src.repo import (
+    base_branch,
+    current_branch,
+    git,
+    is_parked,
+    landed_notice,
+    landed_place,
+    parked_notice,
+)
 
 
 def target_path() -> str | None:
@@ -36,8 +45,11 @@ def main() -> None:
     branch = current_branch()
     if branch is None:
         return
-    if branch == base_branch():
+    base = base_branch()
+    if branch == base:
         reason = f"'{branch}' is protected — open a transaction first (/tx:open)."
+    elif branch == "HEAD" and base and landed_place(base):
+        reason = landed_notice(base)
     elif is_parked(branch):
         reason = parked_notice(branch)
     else:

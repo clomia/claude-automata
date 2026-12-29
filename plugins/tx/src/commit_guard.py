@@ -1,7 +1,8 @@
 """PreToolUse(Bash) guard — block `git commit` on the base branch.
 
 Invariant: the base branch holds only what merged through a transaction — and
-a parked transaction, closed already, takes no further commit.
+a parked transaction, closed already, takes no further commit, nor does the
+detached place a landing leaves a linked worktree on.
 branch-protect (protect.py) covers Edit/Write on tracked files; the route
 still open is a commit forged through Bash — new files, `sed -i`, `git add`
 are all harmless until committed, so the commit is the choke point.
@@ -42,7 +43,14 @@ import re
 import sys
 from typing import NoReturn
 
-from src.repo import base_branch, git, is_parked, parked_notice
+from src.repo import (
+    base_branch,
+    git,
+    is_parked,
+    landed_notice,
+    landed_place,
+    parked_notice,
+)
 
 SEPARATORS = "&|;\n"
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -220,6 +228,8 @@ def main() -> None:
         branch = git("-C", target, "rev-parse", "--abbrev-ref", "HEAD")
         if branch is None or branch == base:
             deny(base_deny(base))
+        if branch == "HEAD" and landed_place(base, target):
+            deny(f"[base-commit-block] {landed_notice(base)}")
         if is_parked(branch, target):
             deny(f"[base-commit-block] {parked_notice(branch)}")
 

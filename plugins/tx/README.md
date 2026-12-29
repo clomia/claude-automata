@@ -138,7 +138,8 @@ transaction — and the one that has the base is never moved:
 - `/tx:open` works in a checkout that holds no commit the base lacks: detached on
   `origin/<base>`, or on the fresh branch `claude --worktree` makes.
 - A landing ends there detached on the merged `origin/<base>`, and the next
-  transaction opens from it. Making and removing worktrees stays with git and
+  transaction opens from it. The guards hold that place as they hold the base
+  branch; any other detached checkout stays free for investigation. Making and removing worktrees stays with git and
   Claude Code.
 
 ## The seed

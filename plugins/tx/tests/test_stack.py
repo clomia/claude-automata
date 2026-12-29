@@ -3,6 +3,7 @@ played by a small in-memory stand-in that applies the CI gate the plugin
 documents (references/ci-gate.md): the gated check runs for a pull request that
 is not a draft, not labelled light, and alone or on top of its stack."""
 
+import io
 import itertools
 import json
 import re
@@ -11,8 +12,8 @@ import sys
 import pytest
 from conftest import run
 
-from src import open_tx, stack
-from src.repo import is_parked, rebase_cmd
+from src import commit_guard, open_tx, protect, stack, state
+from src.repo import current_branch, is_parked, rebase_cmd
 
 
 class GitHub:
@@ -367,6 +368,45 @@ def test_a_linked_worktree_lands_without_touching_the_one_on_the_base(
     assert run(repo, "branch", "--list", "tx-*") == ""
     assert run(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
     assert run(repo, "rev-parse", "HEAD") == held and not (repo / "a.txt").exists()
+
+
+def test_the_guards_hold_the_place_a_landing_leaves(
+    world, tmp_path, monkeypatch, capsys
+):
+    """Detached on the merged base, the checkout is closed as the base is: edits
+    of tracked files and commits are refused and the session start says so —
+    until a transaction opens from it.  A checkout somebody detached for a look
+    at something is no landing's, at the same commit too, and stays free."""
+    repo, _github = world
+    linked = tmp_path / "linked"
+    run(repo, "worktree", "add", "-q", "--detach", str(linked), "origin/main")
+    monkeypatch.chdir(linked)
+
+    def guards():
+        payload = {
+            "tool_input": {
+                "file_path": str(linked / "tracked.txt"),
+                "command": "git commit -m x",
+            },
+            "cwd": str(linked),
+        }
+        codes = []
+        for guard in (protect.main, commit_guard.main):
+            monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+            codes.append(entry(monkeypatch, capsys, guard)[0])
+        return codes, state.build_messages(current_branch(), "main", False)
+
+    free = ([0, 0], [])
+    assert guards() == free  # detached by hand
+    work(linked, monkeypatch, capsys, "a")
+    assert close(monkeypatch, capsys, stack.land, "a")[0] == 0
+    codes, messages = guards()
+    assert codes == [2, 2] and "/tx:open" in messages[0]
+    for place in ("HEAD~1", "origin/main"):  # somebody looks around, and is back
+        run(linked, "switch", "-q", "--detach", place)
+        assert guards() == free
+    work(linked, monkeypatch, capsys, "b")
+    assert guards()[0] == [0, 0]
 
 
 def test_a_squash_commit_carries_the_transactions_title(world, monkeypatch, capsys):
