@@ -17,7 +17,8 @@ attends needs nothing else.
   on this machine, because the catalog they load from is the machine's; other repositories follow at their own session
   start. When it cannot find `claude`, the plugins line reads `deferred`: put `claude` on PATH and run init again.
 - **`.claude/settings.json` carries what init wrote**: `model` `"opus[1m]"`, `autoCompactEnabled` `true`,
-  `autoCompactWindow` `1000000`, `autoMemoryEnabled` `false`, the depth to which agents may delegate, the
+  `autoCompactWindow` `1000000`, `idleCompaction` `false`, `autoMemoryEnabled` `false`, the depth to which agents may
+  delegate, a turn that waits out a usage limit instead of ending there, the
   `clomia/claude-automata` marketplace with its plugins enabled, and one `SessionStart` hook that installs those plugins
   in a checkout that lacks them. Without the hook a fresh clone would work without the tx gate.
 - **The user knows what an autonomous run is.** ploop loops and refine workflows start only in a session opened with

@@ -14,6 +14,8 @@ def test_fresh_merge_carries_all_prerequisites():
     assert out["autoMemoryEnabled"] is False
     assert out["autoCompactEnabled"] is True
     assert out["autoCompactWindow"] == 1_000_000
+    assert out["idleCompaction"] is False
+    assert out["env"]["CLAUDE_CODE_RETRY_WATCHDOG"] == "1"
     assert out["model"] == "opus[1m]"
     assert "permissions" not in out  # init writes no permission mode
     assert out["env"]["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] == "5"
@@ -24,13 +26,13 @@ def test_fresh_merge_carries_all_prerequisites():
         assert out["enabledPlugins"][f"{plugin['name']}@claude-automata"] is True
 
 
-def test_keys_that_are_not_prerequisites_stay_as_they_are():
-    """Idle compaction is the operator's and `alwaysThinkingEnabled: true`
-    changes nothing: init neither writes them nor moves a value that is there."""
-    for key in ("idleCompaction", "alwaysThinkingEnabled"):
-        assert key not in settings.merged({})
-        for chosen in (True, False):
-            assert settings.merged({key: chosen})[key] is chosen
+def test_a_key_that_changes_nothing_stays_as_it_is():
+    """`alwaysThinkingEnabled: true` is the default: init neither writes it nor
+    moves a value that is there."""
+    assert "alwaysThinkingEnabled" not in settings.merged({})
+    for chosen in (True, False):
+        out = settings.merged({"alwaysThinkingEnabled": chosen})
+        assert out["alwaysThinkingEnabled"] is chosen
 
 
 def test_existing_settings_survive():
