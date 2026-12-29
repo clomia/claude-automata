@@ -1,11 +1,5 @@
-"""SessionStart guard — surface branch state: protected branch, stale transaction, base ahead.
-
-This is the one guard that pays for network: it heals a missing origin/HEAD
-mirror (set_origin_head) and fetches the base to measure drift.  The hot-path
-guards read the mirror this guard and the skills maintain.  The sync pause
-silences only the rebase pressure (the ahead warning) — protected-branch and
-stale-transaction warnings still surface while it lingers.
-"""
+"""Say at the session's start where the branch stands. The one guard that uses the
+network, for the others."""
 
 import json
 import re
@@ -38,7 +32,7 @@ REFLOG_TIMESTAMP_RE = re.compile(r"@\{([^}]+)\}")
 
 
 def tx_open_time(branch: str) -> datetime | None:
-    """Timestamp of the branch's oldest reflog entry — when the transaction opened."""
+    """The branch's oldest reflog entry."""
     out = git("reflog", "show", "--date=iso-strict", branch)
     if not out:
         return None

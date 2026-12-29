@@ -1,41 +1,8 @@
-"""PreToolUse(Bash) guard — block `git commit` on the base branch.
+"""Block `git commit` where the base is checked out or a transaction is parked.
 
-Invariant: the base branch holds only what merged through a transaction — and
-a parked transaction, closed already, takes no further commit, nor does the
-detached place a landing leaves a linked worktree on.
-branch-protect (protect.py) covers Edit/Write on tracked files; the route
-still open is a commit forged through Bash — new files, `sed -i`, `git add`
-are all harmless until committed, so the commit is the choke point.
-
-Two-stage failure direction.  Detection first: Bash targets are unbounded,
-so nothing is blocked until some shell segment is a `git … commit`
-invocation — a missed exotic spelling is accepted (string parsing has
-limits).  Separators inside quoted spans and heredoc bodies are neutralized
-before segmentation, so a commit spelled inside a string or a written
-document stays inside its host segment and never anchors a match.
-Detection is a linear token scan — env-assignment prefixes, `git`, dash
-options (the value-taking globals consume their value), then the first bare
-token must be `commit` — no regex backtracking, so a hostile option string
-cannot stall the hook into its timeout.
-
-Once detected, resolution is fail-closed.  The target is the segment's `-C`
-path, else the payload `cwd` (a documented hook input field), else
-CLAUDE_PROJECT_DIR.  A `cd`/`pushd` segment earlier in the same
-command makes those fallbacks meaningless for the commit's real directory,
-so a detected commit after one blocks unless it names its own `-C`.
-Repository identity is `--git-common-dir` equality, so a linked worktree of
-the session repository cannot slip through, while `git -C <elsewhere>`
-passes — scratch repositories are working memory; the invariant governs only
-this repository.  A session outside a repository, or an unresolvable base
-(no origin/HEAD mirror), disables the guard entirely — the shared degrade
-contract.
-
-Arrival depends on the hooks.json `if: "Bash(git *)"` filter passing compound
-commands.  Measured live 2026-08: `cd x && git commit` arrived here and was
-denied, so the segmentation above is load-bearing.  If that filter ever
-tightens to prefix-only matching, compound spellings stop arriving and the
-server-side ruleset is the remaining backstop.
-"""
+protect.py holds the edits it can see; whatever else changes a file counts only once
+committed. Detecting a commit is best effort. Once one is detected, a target that
+cannot be resolved blocks, and a repository other than the session's passes."""
 
 import json
 import os
@@ -68,7 +35,6 @@ CD_HEADS = {"cd", "pushd"}
 
 
 def read_event() -> tuple[str | None, str | None]:
-    """(command, payload cwd) from the hook event — (None, None) when unreadable."""
     try:
         payload = json.load(sys.stdin)
     except json.JSONDecodeError, OSError:
@@ -85,13 +51,8 @@ def read_event() -> tuple[str | None, str | None]:
 
 
 def neutralize_quotes(command: str) -> str:
-    """Replace separator characters inside quoted spans with spaces.
-
-    Every other character stays (a quoted `-C` path still resolves), and a
-    backslash outside quotes escapes the next character.  An unclosed quote
-    neutralizes to the end — the fail direction is fewer segments, never a
-    bogus split.
-    """
+    """Separators inside quotes split nothing. An unclosed quote runs to the end: fewer
+    segments, never a bogus one."""
     chars = list(command)
     quote = None
     i = 0
@@ -111,12 +72,7 @@ def neutralize_quotes(command: str) -> str:
 
 
 def neutralize_heredocs(command: str) -> str:
-    """Fold each heredoc into its host segment.
-
-    From the newline that opens the body through the terminator line, every
-    separator and newline becomes a space, so document lines never become
-    segments of their own.  An unterminated heredoc folds to the end.
-    """
+    """A document is not a command."""
     out = command
     pos = 0
     while match := HEREDOC_RE.search(out, pos):
@@ -139,7 +95,8 @@ def neutralize_heredocs(command: str) -> str:
 
 
 def commit_targets(command: str) -> list[tuple[str | None, bool]]:
-    """One (-C path, cd-came-before) pair per detected `git … commit` segment."""
+    """(-C path, whether a cd came before) for each commit found. A scan by tokens: no
+    pattern a hostile string could stall."""
     found: list[tuple[str | None, bool]] = []
     cd_seen = False
     prepared = neutralize_heredocs(neutralize_quotes(command))

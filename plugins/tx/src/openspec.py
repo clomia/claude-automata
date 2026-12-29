@@ -1,16 +1,6 @@
-"""Pinned openspec CLI — the version pin's single home.
-
-PIN is the canon: every consumer calls this wrapper (skills via
-`"${CLAUDE_PLUGIN_ROOT}/bin/tx-hook" openspec …`), so the version appears in no
-skill body.  The one unavoidable copy — the seeded workflow in references/ — is
-locked to this constant by tests/test_openspec.py.  The coupling to openspec
-is invocation, not installation: npx fetches and runs the pinned dist on
-demand, leaving nothing behind in the target repository.
-
-Anchored at the git toplevel with a scaffold check — a stray cwd inside
-another scaffolded repository still resolves there (no session-repo
-reference exists in the Bash env); every other stray class fails loud.
-"""
+"""The pinned openspec CLI. PIN is its only home but for the seeded workflow, which a
+test holds to it. A directory without the scaffold is refused: the bare CLI would
+make one."""
 
 import os
 import sys

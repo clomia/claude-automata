@@ -1,5 +1,4 @@
-"""python -m src <entry> [args] — run a bundled entry with no install, so no
-virtualenv is ever written into the ephemeral plugin cache."""
+"""Run a bundled entry from source: nothing is written into the plugin cache."""
 
 import sys
 

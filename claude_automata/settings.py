@@ -1,4 +1,4 @@
-"""Settings — merge the claude-automata prerequisites into a Claude Code settings payload."""
+"""What init writes into a repository's Claude Code settings."""
 
 import copy
 import json
@@ -39,10 +39,8 @@ def plugin_names() -> list[str]:
 
 
 def requirements() -> list[tuple[tuple[str, ...], object]]:
-    """What init writes, as (path of keys, value) pairs — the one statement of
-    it: `merged` applies these, and the machine's record of a convergence
-    carries them as data, so the plugin that reads the record can hold any
-    checkout's settings against what this init writes."""
+    """The one statement of it, as (path of keys, value). The machine's record carries
+    it as data, so version-up can judge any checkout."""
     return [
         *(((key,), value) for key, value in PREREQUISITES.items()),
         (("env", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"), "5"),
@@ -98,16 +96,14 @@ HOOKS = [
 
 
 def mapping(node: dict, key: str) -> dict:
-    """The mapping under `key`, put there when there is none."""
     if not isinstance(node.get(key), dict):
         node[key] = {}
     return node[key]
 
 
 def split(groups: object, mark: str) -> tuple[list[dict], list]:
-    """An event's hook groups as (init's own handlers, each alone in its
-    group; the host's groups without them).  A host may keep handlers of its
-    own in init's group: those are the host's."""
+    """(init's own handlers, the host's groups without them): a host may keep handlers
+    in init's group."""
     ours, theirs = [], []
     for group in groups if isinstance(groups, list) else []:
         handlers = group.get("hooks") if isinstance(group, dict) else None
@@ -126,10 +122,7 @@ def split(groups: object, mark: str) -> tuple[list[dict], list]:
 
 
 def merged(current: dict) -> dict:
-    """Return `current` with every requirement and hook applied and an ignored
-    permission mode removed; unrelated keys survive — beside a required key
-    too: of its marketplace entry init owns the `source` alone, and a host's
-    own keys there (its `autoUpdate`) stay."""
+    """Every key the host added survives, beside a required one too."""
     out = copy.deepcopy(current)
     permissions = out.get("permissions")
     if (
@@ -153,7 +146,6 @@ def merged(current: dict) -> dict:
 
 
 def adopted(current: dict) -> bool:
-    """True iff these settings enable a plugin of the marketplace."""
     enabled = current.get("enabledPlugins")
     return isinstance(enabled, dict) and any(
         on and str(key).endswith(f"@{MARKETPLACE}") for key, on in enabled.items()
@@ -161,7 +153,7 @@ def adopted(current: dict) -> bool:
 
 
 def overridden(local: dict) -> list[str]:
-    """Prerequisite keys a higher-precedence settings.local.json forces away from init's values."""
+    """Keys that settings.local.json forces away from init's values."""
     return [
         key
         for key, value in PREREQUISITES.items()

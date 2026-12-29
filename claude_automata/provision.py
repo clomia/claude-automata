@@ -1,9 +1,5 @@
-"""Provision — put the external CLIs the plugins assume on PATH, without sudo.
-
-Official distribution binaries land under ~/.local/share/claude-automata and are
-symlinked into ~/.local/bin. openspec is deliberately absent: the tx plugin
-fetches its pinned version via npx, and the pin's single home stays there.
-"""
+"""The external tools the plugins need, under ~/.local, without sudo. Not openspec: tx
+pins and fetches it."""
 
 import json
 import os
@@ -39,7 +35,6 @@ class Outcome:
 
 
 def target() -> tuple[str, str] | None:
-    """(os, arch) for supported platforms; None otherwise."""
     arches = {"x86_64": "x64", "amd64": "x64", "arm64": "arm64", "aarch64": "arm64"}
     arch = arches.get(platform.machine().lower())
     if sys.platform not in ("linux", "darwin") or arch is None:
@@ -92,7 +87,6 @@ def node_version(node: str) -> tuple[int, int]:
 
 
 def npm_env() -> dict[str, str]:
-    """PATH with LOCAL_BIN first, so a just-installed node resolves for npm's launcher."""
     return {
         **os.environ,
         "PATH": f"{LOCAL_BIN}{os.pathsep}{os.environ.get('PATH', '')}",
@@ -100,7 +94,6 @@ def npm_env() -> dict[str, str]:
 
 
 def extract(url: str, into: Path) -> Path:
-    """Download an archive and extract it under `into`; return the extracted root."""
     name = url.rsplit("/", 1)[1]
     root = into / name.removesuffix(".tar.gz").removesuffix(".zip")
     if root.exists():
@@ -220,9 +213,7 @@ def ensure_repomix() -> Outcome:
 
 
 def runner_python(uv: str) -> tuple[str, str]:
-    """(release, release level) of the interpreter uv hands the plugins' hook
-    runners — asked for as they ask (plugins/*/bin/*-hook), outside the
-    environment init itself runs in."""
+    """The interpreter uv hands the hook runners, asked for as they ask."""
     env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
     out = subprocess.run(
         [uv, "run", "--no-project", "--python", PYTHON_REQUEST, "python", "-c", PROBE],
@@ -235,10 +226,8 @@ def runner_python(uv: str) -> tuple[str, str]:
 
 
 def ensure_python() -> Outcome:
-    """A uv that knows the kit's Python only as a pre-release installs that
-    pre-release, and it stays the one uv picks until a final release is
-    installed beside it — which only a current uv can do.  So: install, look
-    again, and whatever is still not final says uv itself is outdated."""
+    """An outdated uv knows the version only as a pre-release and keeps to it, so what
+    is not final after an install says that uv is outdated."""
     uv = shutil.which("uv")
     if uv is None:
         return Outcome("python", "failed", "uv not found on PATH")

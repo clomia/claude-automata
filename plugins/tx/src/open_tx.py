@@ -1,13 +1,6 @@
-"""Deterministic preflight and branch cut for /tx:open.
-
-The open skill states the opened-branch fact; this entry point owns reaching
-it.  A transaction opens on the base — cut from the latest `origin/<base>`,
-fail-closed on a failed fetch: the integrity boundary must not open on a stale
-base — or on a parked transaction, cut from its head: the new one joins the
-stack and lands with it.  A checkout that holds nothing the base does not is as
-good as the base: git lets one worktree at a time have the base branch, so a
-linked worktree stands detached on it, or on a fresh branch of its own.
-"""
+"""Cut the branch of a transaction from the latest base, or from a parked transaction it
+joins. A failed fetch refuses: a transaction does not open on a stale base. A
+checkout that holds nothing the base lacks is as good as the base."""
 
 import re
 import subprocess

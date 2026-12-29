@@ -1,19 +1,6 @@
-"""CLI — print the fully resolved Workflow tool call for a refine run.
-
-Every refine skill body runs `bootstrap <skill>` and executes the printed
-Workflow(...) call verbatim, so a single CLI covers both entry paths: a user
-typing /refine:<skill> and the model invoking the skill as a tool. (A
-UserPromptExpansion hook would catch only the first — it fires on user-typed
-commands alone; the model's tool call fires PreToolUse instead, so one
-skill-run CLI is simpler than two hooks.)
-
-It resolves a repomix runner that works on this machine, opens a private Agora
-workspace under the system temp directory, and prints the call — scriptPath
-and args fully filled in — to stdout. Diagnostics go to stderr so stdout stays
-exactly the call to run. conventionPath carries the skill's docs-surface.md
-when the file exists and stays empty otherwise — file presence decides, not
-the skill name.
-"""
+"""Print the Workflow call of a refine run, filled in; the skill body runs this and
+makes the call. A skill reaches a person and the model alike, where a prompt hook
+would hear only the person. Diagnostics go to stderr."""
 
 import json
 import os
@@ -30,11 +17,7 @@ SKILLS = tuple(
 
 
 def resolve_repomix() -> str:
-    """Pick a repomix invocation that works here without a permanent install.
-
-    Preference order: an existing repomix, then npx, then bunx. Absolute paths
-    are returned so downstream agents run it regardless of their shell's PATH.
-    """
+    """Absolute, since the agents' shells may have another PATH."""
     if path := shutil.which("repomix"):
         return path
     if path := shutil.which("npx"):
@@ -45,8 +28,7 @@ def resolve_repomix() -> str:
 
 
 def install_bun_bunx() -> str:
-    """No JS runtime present. Provision bun — a single self-contained binary
-    that installs without root — and return an absolute bunx invocation."""
+    """Bun is one binary that installs without root."""
     print("no JS runtime found; installing bun to run repomix", file=sys.stderr)
     subprocess.run("curl -fsSL https://bun.sh/install | bash", shell=True, check=True)
     bunx = Path.home() / ".bun" / "bin" / "bunx"

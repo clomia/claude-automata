@@ -1,5 +1,4 @@
-"""CLI — `init` converges a repository, and the machine with it, on the installed
-state; `update` converges the machine alone."""
+"""`init` converges a repository, and the machine with it; `update` the machine alone."""
 
 import argparse
 import json
@@ -29,15 +28,8 @@ CONVERGED = provision.SHARE / "converged.json"
 
 
 def record_convergence(versions: dict[str, str]) -> bool:
-    """Leave the fact version-up holds a session against: what this machine
-    converged to — the plugin versions, and what init writes into a
-    repository's settings, as data.  True once it is written.  With no
-    versions to name — the catalog could not be read — there is no fact to
-    leave.
-
-    The record is the machine's, not a checkout's: a repository converges
-    through its own history, and any checkout of it — a fresh clone, a linked
-    worktree — is held against the same record by its settings alone."""
+    """What this machine converged to, for version-up to hold a session against. The
+    record is the machine's: any checkout is judged by its settings alone."""
     if not versions:
         return False
     record = {
@@ -113,9 +105,7 @@ def init() -> int:
 
 
 def machine(root: Path | None, notes: list[str], *, install: bool) -> set[str]:
-    """Converge what is the machine's — the tools, Claude Code, the plugins —
-    and, with `install`, the plugins the repository at `root` lacks; print
-    every line and return the statuses."""
+    """With `install`, the plugins the repository at `root` lacks as well."""
     outcomes = provision.ensure_all()
     claude = plugins.ensure_claude()
     if claude is not None:
@@ -137,14 +127,8 @@ def machine(root: Path | None, notes: list[str], *, install: bool) -> set[str]:
 
 
 def update() -> int:
-    """The machine alone: its plugins and the tools they expect, and the
-    record of having converged to them.  No repository is written — the one a
-    session sits in may never have adopted claude-automata.
-
-    A machine nobody attends — a fleet worker, whose checkout must stay as it
-    is — takes its record this way; the repository it runs converged through
-    its own pull request.  Run inside a repository, update also says whether
-    that checkout holds what init writes."""
+    """No repository is written: the one a session sits in may never have adopted the
+    kit."""
     print(f"claude-automata {own_version()}")
     root = git_root()
     statuses = machine(root, [], install=False)
@@ -157,9 +141,6 @@ def update() -> int:
 
 
 def observe(root: Path) -> None:
-    """Say where the repository stands against the record just written: one
-    whose settings init would leave as they are starts its sessions without a
-    notice; one that adopted the plugins and differs is init's to converge."""
     try:
         current = read_json(root / ".claude" / "settings.json")
     except json.JSONDecodeError:

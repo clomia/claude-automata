@@ -1,51 +1,10 @@
-"""Marketplace-wide version watch — one SessionStart notice for every claude-automata plugin.
+"""Say at the session's start what is behind: a plugin older than its release, or a
+machine or repository that has not followed the plugins (the record `init` and
+`update` leave, held against this checkout's settings).
 
-Installed as a dependency of every plugin in the marketplace, so a single hook
-watches them all.  Installed versions come from the documented CLI
-(`claude plugin list --json`), scoped to the plugins this session actually
-loaded — user scope plus the current project — and read fresh on every fire so
-the notice clears the moment the installation is brought up to date.  A stale
-copy pinned in an unrelated project never leaks into this session's notice.
-Published versions come from the plugin manifests on the repository's main
-branch, fetched under a 6-hour cooldown.
-
-Two things can be behind.  The plugins themselves, when a newer release is
-published.  And what they expect of the machine and the repository — tools,
-settings, seeded files, the shape of the specs — which a plugin update leaves
-where it was.  The CLI records what a machine converged to — the plugin
-versions, and what `init` writes into a repository's settings, as data.  A
-session running a plugin newer than that record, or sitting in a checkout
-whose settings do not hold what the record names, has yet to follow.  The
-record is the machine's and the settings are the checkout's own, so a fresh
-clone or a linked worktree of a converged repository starts in silence — in a
-clone this plugin is there to judge at all because a hook in those settings
-installs what a checkout lacks.  That second thing is a repository's only if it
-adopted claude-automata — its own settings enable one of the plugins.  A
-session anywhere else carries them from the machine's scope and has nothing to
-converge: telling it otherwise would talk every repository on the machine into
-an installation.
-
-Either way the answer is one piece of work, and it is the agent's: `init`
-updates the plugins, the tools and the settings, and INSTALL.md defines the
-state to reach — or, where the repository never adopted the plugins, `update`
-brings the machine up and leaves the repository alone.  So the notice names
-one command for the person (`/version-up:update`), and the same start tells
-the agent in words — a person who never reads a status line, or reads another
-language, hears it from the agent and only has to agree.  Nothing is changed
-without that word: a session start that rewrote plugins and tools would
-change a running environment from under its operator, and an unattended run
-is told to leave it.  The command's instruction rides its expansion, as
-context, because a skill body comes back after every compaction.
-
-The notice re-emits on every fire (startup, resume, clear) until the
-installation is current; only the fetch is cooled.  `compact` is deliberately
-excluded from the matcher: long-running loops compact often and would spam it.
-
-Fails silently on every error path — missing env, network, CLI, parse — to
-guarantee session startup is never delayed or disrupted.
-
-State: ${CLAUDE_PLUGIN_DATA}/update_cache.json, written atomically.
-"""
+The person gets one line and the agent the same in words. Nothing is changed without
+a person's word. A repository that never adopted the kit has nothing to follow. Every
+failure is silent."""
 
 import json
 import os
@@ -95,7 +54,6 @@ def work(here: bool) -> str:
 
 
 def http_json(url: str) -> object | None:
-    """GET a JSON document; None on any network or parse failure."""
     request = urllib.request.Request(url, headers={"User-Agent": "version-up"})
     try:
         with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
@@ -105,11 +63,8 @@ def http_json(url: str) -> object | None:
 
 
 def fetch_remote_versions() -> dict[str, str] | None:
-    """Published versions from the marketplace listing on the repository's main branch.
-
-    None when the listing itself is unreachable (the caller keeps its previous
-    snapshot); a plugin whose manifest fails to load or parse is skipped.
-    """
+    """None when the listing cannot be reached; a manifest that cannot be read is
+    skipped."""
     listing = http_json(f"{RAW_ROOT}/.claude-plugin/marketplace.json")
     if not isinstance(listing, dict):
         return None
@@ -130,22 +85,14 @@ def fetch_remote_versions() -> dict[str, str] | None:
 
 
 def is_here(candidate: object, project_dir: str | None) -> bool:
-    """Whether candidate names this session's project — realpath-normalized, so
-    a project opened through a symlink still matches its install record."""
+    """A project may be opened through a symlink."""
     if not isinstance(candidate, str) or not project_dir:
         return False
     return os.path.realpath(candidate) == os.path.realpath(project_dir)
 
 
 def session_plugins(project_dir: str | None) -> list[dict]:
-    """This marketplace's plugins active in the current session, as the CLI
-    lists them.
-
-    `claude plugin list --json` reports every install on the machine; only the
-    machine-wide scopes (user, managed) and the entries pinned to project_dir
-    belong to this session — an unrelated project's stale copy is ignored so
-    updating here can clear the notice.  [] on any failure.
-    """
+    """Another project's install is not this session's."""
     try:
         result = subprocess.run(
             ["claude", "plugin", "list", "--json"],
@@ -172,8 +119,7 @@ def session_plugins(project_dir: str | None) -> list[dict]:
 
 
 def versions_of(plugins: list[dict]) -> dict[str, str]:
-    """name → version; a plugin present at several of the session's scopes
-    keeps its oldest."""
+    """The oldest, where one is installed in several scopes."""
     versions: dict[str, str] = {}
     for plugin in plugins:
         name, version = plugin["id"].rpartition("@")[0], plugin.get("version")
@@ -185,8 +131,6 @@ def versions_of(plugins: list[dict]) -> dict[str, str]:
 
 
 def repository(project_dir: str | None) -> str | None:
-    """The root of the repository this session sits in — where its settings
-    are — or None outside one."""
     if not project_dir:
         return None
     try:
@@ -204,10 +148,8 @@ def repository(project_dir: str | None) -> str | None:
 
 
 def adopted(root: str) -> bool:
-    """True iff the repository took claude-automata in: its own settings
-    enable a plugin of the marketplace — what `init` writes, and what an
-    install at project or local scope writes.  Plugins that reach the session
-    from the user's scope alone are the machine's, not the repository's."""
+    """By its own settings: what reaches the session from the user's scope is the
+    machine's."""
     for name in ("settings.json", "settings.local.json"):
         enabled = load_cache(Path(root) / ".claude" / name).get("enabledPlugins")
         if isinstance(enabled, dict) and any(
@@ -221,7 +163,6 @@ ABSENT = object()
 
 
 def at(settings: object, path: list) -> object:
-    """The value at a path of keys, or ABSENT."""
     for key in path:
         if not isinstance(settings, dict) or key not in settings:
             return ABSENT
@@ -230,7 +171,6 @@ def at(settings: object, path: list) -> object:
 
 
 def handlers(settings: dict, event: str, mark: str) -> list[dict]:
-    """The event's hook handlers that carry the mark, each alone in its group."""
     groups = at(settings, ["hooks", event])
     return [
         {**group, "hooks": [handler]}
@@ -241,10 +181,7 @@ def handlers(settings: dict, event: str, mark: str) -> list[dict]:
 
 
 def satisfies(settings: dict, requires: list, refuses: list, hooks: list) -> bool:
-    """True iff init would leave these settings as they are: every required
-    path holds its value, no refused value stands, and of each event's hooks
-    the marked one is the record's — all as the record states them.  What
-    cannot be read as that satisfies nothing."""
+    """Whether init would leave these settings as they are."""
     try:
         return (
             all(at(settings, path) == value for path, value in requires)
@@ -259,10 +196,6 @@ def satisfies(settings: dict, requires: list, refuses: list, hooks: list) -> boo
 
 
 def unconverged(versions: dict[str, str], settings: dict) -> bool:
-    """True iff this session has yet to be followed: it runs a plugin newer
-    than the version this machine last converged at — or one the record does
-    not hold — or its repository's settings are not what that convergence
-    writes.  No record reads as never converged."""
     record = load_cache(CONVERGED)
     known, requires, refuses, hooks = (
         record.get(key) for key in ("versions", "requires", "refuses", "hooks")
@@ -283,12 +216,10 @@ def unconverged(versions: dict[str, str], settings: dict) -> bool:
 
 
 def parse_version(v: str) -> tuple[int, ...]:
-    """Dotted numeric version; raises ValueError on non-numeric parts."""
     return tuple(int(part) for part in v.split("."))
 
 
 def is_newer(a: str, b: str) -> bool:
-    """Strict a > b; False on any parse failure."""
     try:
         return parse_version(a) > parse_version(b)
     except ValueError:
@@ -296,7 +227,6 @@ def is_newer(a: str, b: str) -> bool:
 
 
 def outdated(remote: dict[str, str], local: dict[str, str]) -> list[str]:
-    """One `name local > remote` row per installed plugin with a newer release."""
     return [
         f"{name} {local[name]} > {remote[name]}"
         for name in sorted(local)
@@ -309,8 +239,6 @@ def bracketed(rows: list[str]) -> str:
 
 
 def build_message(rows: list[str]) -> str:
-    """The person's line.  One command whatever is behind: the plugins (rows)
-    or only what they expect of this repository."""
     name = MARKETPLACE.capitalize()
     behind = (
         f"can now be updated. {bracketed(rows)}"
@@ -321,9 +249,6 @@ def build_message(rows: list[str]) -> str:
 
 
 def build_context(rows: list[str], here: bool) -> str:
-    """The agent's words for the same fact.  The person was shown one line and
-    may not have read it, so the agent says it once — and does the work once
-    they agree.  An unattended run has nobody to agree."""
     what = f"newer plugins are published ({bracketed(rows)})" if rows else UNCONVERGED
     return (
         f"claude-automata is behind on this machine: {what}.\n"
@@ -335,7 +260,6 @@ def build_context(rows: list[str], here: bool) -> str:
 
 
 def load_cache(cache_file: Path) -> dict:
-    """The update cache; {} on any failure."""
     try:
         cache = json.loads(cache_file.read_text())
     except OSError, json.JSONDecodeError:
@@ -344,7 +268,7 @@ def load_cache(cache_file: Path) -> dict:
 
 
 def save_cache(cache_file: Path, payload: dict) -> None:
-    """Atomic write via tempfile + rename to survive concurrent sessions."""
+    """Sessions start side by side."""
     tmp = cache_file.parent / (cache_file.name + ".tmp")
     try:
         tmp.write_text(json.dumps(payload))
@@ -354,7 +278,6 @@ def save_cache(cache_file: Path, payload: dict) -> None:
 
 
 def cooldown_elapsed(cache: dict, now: float) -> bool:
-    """Whether a fresh remote fetch is due (malformed or time-warped ts counts as due)."""
     last_check = cache.get("last_check_ts")
     if not isinstance(last_check, (int, float)) or isinstance(last_check, bool):
         return True
@@ -362,7 +285,6 @@ def cooldown_elapsed(cache: dict, now: float) -> bool:
 
 
 def read_event() -> dict:
-    """SessionStart payload on stdin; {} on any failure."""
     try:
         event = json.loads(sys.stdin.read())
     except OSError, json.JSONDecodeError:
@@ -371,8 +293,6 @@ def read_event() -> dict:
 
 
 def session_project(event: dict) -> str | None:
-    """The project this session belongs to — hooks get CLAUDE_PROJECT_DIR; the
-    payload's cwd is the fallback.  None when neither is set."""
     for value in (os.environ.get("CLAUDE_PROJECT_DIR"), event.get("cwd")):
         if isinstance(value, str) and value:
             return value
@@ -380,7 +300,6 @@ def session_project(event: dict) -> str | None:
 
 
 def check_for_update() -> None:
-    """SessionStart hook entry point."""
     event = read_event()
 
     data_dir = os.environ.get("CLAUDE_PLUGIN_DATA")
@@ -432,8 +351,6 @@ def check_for_update() -> None:
 
 
 def update_command() -> None:
-    """UserPromptExpansion hook (matcher: version-up:update): hand the main
-    agent the work a person called for."""
     event = read_event()
     if event.get("command_name") != UPDATE_COMMAND:
         return

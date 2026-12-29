@@ -1,24 +1,6 @@
-"""Stop guard — nudge sync when origin/<base> has pulled ahead of a transaction.
-
-Invariant: on a `tx-*` branch, origin/<base>'s first-parent history must stay an
-ancestor of HEAD.  When it pulls ahead (ahead > 0) the main agent's Stop is
-blocked to compel a sync — no permanent snooze; it re-announces until the
-invariant is restored.  The base branch is the GitHub default branch read from
-the local origin/HEAD mirror; when the mirror is unset the guard stays off.
-
-Exception: the `<git-dir>/tx-pause` marker disables this entirely —
-/tx:git-sync-off sets it, /tx:git-sync-on clears it.  A mid-flight rebase
-invalidates long-running analysis (large refactors, spec sync), so such work
-turns the sync off and back on around itself.  (If the pause lingers,
-SessionStart re-warns.)
-
-Multi-session safety:
-- flock(LOCK_EX): atomic read-modify-write of the state file
-- FETCH_TTL_SECONDS: throttle concurrent origin fetches
-- DEDUPE_TTL_SECONDS: within the window only one session announces a given
-  origin sha (window expiry re-announces — if ignored it keeps nudging; a new
-  sha announces immediately)
-"""
+"""Block a stop while origin/<base> is ahead of the transaction, until it is synced or
+/tx:git-sync-off. Sessions share the state under a lock: fetches are throttled, and
+one session announces a given head."""
 
 import fcntl
 import json
@@ -67,7 +49,6 @@ def load_json_dict(raw: str) -> dict[str, object] | None:
 
 
 def finite_ts(value: object) -> float | None:
-    """A finite numeric timestamp, or None (bool is not a timestamp)."""
     if (
         isinstance(value, (int, float))
         and not isinstance(value, bool)
@@ -130,12 +111,7 @@ def build_reason(ahead: int, base: str) -> str:
 def should_announce(
     state: SyncState, ahead: int, origin_sha: str, base: str, now: float
 ) -> str | None:
-    """Dedupe policy (pure): the reason to announce, or None. Mutates state on announce.
-
-    The same origin sha is announced at most once per DEDUPE_TTL_SECONDS window;
-    a new sha announces immediately, and window expiry re-announces so an ignored
-    nudge keeps returning until the invariant is restored.
-    """
+    """A new head at once, the same one again when the window is over."""
     if ahead <= 0:
         return None
     same_sha = bool(origin_sha) and origin_sha == state.get("last_announced_origin_sha")

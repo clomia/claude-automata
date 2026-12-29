@@ -1,28 +1,6 @@
-"""Unattended guard — a refine run has nobody at the terminal.
-
-A run lasts hours and every agent in it works alone, so a dialog is a stall:
-background agents surface their permission prompts in the main session, and no
-one answers them.  Two hook entries keep the run from ever waiting on a human.
-
-- arm (PreToolUse, matcher Workflow): the launch of this plugin's own workflow
-  is the moment the session becomes unattended — both entry paths (a typed
-  /refine:<skill> and the model invoking the skill) end in a Workflow call, and
-  so does a resume.  The call is this plugin's when it names this plugin's
-  workflow material: the script path bootstrap prints, or the principles path
-  its args carry — the same run handed over as an inline script, or resumed
-  with the same args, still names it.  The run starts only in bypassPermissions, read from the event (the
-  effective mode — a repository's settings cannot grant it); otherwise the
-  launch is refused with the way to start such a session.
-- guard (PreToolUse EnterPlanMode, PermissionRequest, Elicitation): in a marked
-  session — the main agent and every agent of the run, whose events carry the
-  session's id — permission requests are denied with a reason the agent can act
-  on, plan mode is refused before entry (only a human approves its exit), and
-  MCP elicitations are declined.  Nothing is ever allowed: the guard removes the
-  wait, never the approval.  An unmarked session is left to the usual flow.
-
-The mark lasts the session's life: the turns after a run are no more attended
-than the run itself (human work belongs in a fresh session).
-"""
+"""A refine run has nobody at the terminal. Its Workflow call marks the session
+unattended, for the session's life; from then on every dialog is refused, never
+approved. The run starts only in bypassPermissions, by the event's effective mode."""
 
 import json
 import os
@@ -60,7 +38,6 @@ def permission_denial(tool: str) -> str:
 
 
 def read_event() -> dict:
-    """The hook event from stdin; unreadable input leaves the action alone."""
     try:
         return json.loads(sys.stdin.read())
     except json.JSONDecodeError, OSError:
@@ -87,7 +64,7 @@ def inside(path: object) -> bool:
 
 
 def own_run(tool_input: dict) -> bool:
-    """True iff the Workflow call runs one of this plugin's workflows."""
+    """By the material it names, so an inline or resumed call is known too."""
     args = tool_input.get("args")
     if isinstance(args, str):
         try:

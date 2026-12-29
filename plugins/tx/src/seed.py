@@ -1,34 +1,8 @@
-"""Idempotent seed — germinate the memory substrate in a target repository.
+"""Plant what tx needs in a repository: the openspec scaffold, the CI workflow, the
+branch protection. Each step converges and reports one line.
 
-Every path is repository-root-relative: main() anchors itself at
-`git rev-parse --show-toplevel` before the first step, so a seed run from a
-subdirectory can never nest a second scaffold — and outside a repository it
-refuses (exit 1) instead of planting into the void.  Three steps, each
-converging on its final shape and reporting one line on stdout:
-
-- openspec scaffold: absent -> `init --tools none` under the pinned version.
-  Plan cannot run without the scaffold (the openspec wrapper refuses
-  un-scaffolded roots — the bare CLI would silently self-scaffold an implicit
-  root), so a failed init aborts the seed (exit 1) with the CLI's stderr
-  relayed for the open skill to surface.
-- memory-check workflow: seed-owned whole — absent, or differing from the
-  plugin's copy in any byte -> written whole from it, so a content change
-  never waits on a pin drift to propagate.
-- server-side branch protection: one idempotent convergence attempt.  The
-  required-status-checks rule binds only where it can report — Actions
-  enabled and the memory-check workflow already on `origin/<base>` —
-  otherwise the ruleset lands (or stays) active without it, keeping PRs,
-  non-fast-forward, and deletion enforced, and a later seed run converges it
-  upward once both hold.  Convergence is upward only — a full ruleset is
-  never reduced — and the ruleset, like the workflow, is seed-owned: the
-  upgrade writes the canonical shape whole.  An attempt, not a guarantee:
-  any failure — no gh, no permission, API refusal — is one reported line and
-  the seed continues.  Where GitHub itself withholds rulesets — a private
-  repo on a free plan — the refusal is not a failure but a terminal state,
-  reported as unsupported; the same stateless attempt converges upward if
-  visibility or plan ever changes.  What the ruleset buys is not immutability
-  but making bypass an explicit, auditable API call.
-"""
+The workflow is the seed's own and is written whole. The protection is an attempt: it
+is only ever raised, and its required checks join once they can report."""
 
 import json
 import os
@@ -103,7 +77,6 @@ def seed_scaffold() -> None:
 
 
 def workflow_source() -> Path:
-    """The seed copy shipped with the plugin."""
     return Path(__file__).resolve().parents[1] / "references" / "memory-check.yml"
 
 
@@ -122,7 +95,7 @@ def seed_workflow() -> None:
 
 
 def run_gh(args: list[str], payload: str | None = None) -> tuple[str | None, str]:
-    """gh runner — (stdout, "") on success, (None, one-line reason) on failure."""
+    """(stdout, "") or (None, a one-line reason)."""
     try:
         result = subprocess.run(
             ["gh", *args], input=payload, capture_output=True, text=True, check=False
@@ -138,24 +111,18 @@ def run_gh(args: list[str], payload: str | None = None) -> tuple[str | None, str
 
 
 def failure_report(reason: str) -> str:
-    """The report line for a failed gh call — GitHub's plan-gate refusal
-    (rulesets withheld from free-plan private repos) is a terminal satisfied
-    state, not a failure to converge later."""
+    """GitHub withholding rulesets from a plan is a settled state, not a failure."""
     if "Upgrade to GitHub Pro" in reason:
         return "branch protection: unsupported (private repo on a free plan)"
     return f"branch protection: unavailable ({reason})"
 
 
 def actions_enabled(slug: str) -> bool | None:
-    """None when the probe fails — fall through to the full ruleset (no new failure mode)."""
     out, _ = run_gh(["api", f"repos/{slug}/actions/permissions", "--jq", ".enabled"])
     return None if out is None else out.strip() == "true"
 
 
 def workflow_on_base() -> bool | None:
-    """Whether the seeded workflow is on `origin/<base>` — the required checks
-    can only report once it is.  None when the base is unresolvable — fall
-    through to the full ruleset (no new failure mode)."""
     base = base_branch()
     if base is None:
         return None
@@ -172,7 +139,6 @@ def reduced(ruleset: dict) -> dict:
 
 
 def desired_shape(slug: str) -> tuple[dict, str]:
-    """The ruleset shape to write and its deferral note — empty note means full."""
     if workflow_on_base() is False:
         return reduced(RULESET), "checks rule deferred — workflow not on base yet"
     if actions_enabled(slug) is False:
@@ -181,7 +147,6 @@ def desired_shape(slug: str) -> tuple[dict, str]:
 
 
 def protection_report() -> str:
-    """One idempotent server-side convergence attempt; the one-line outcome to print."""
     slug, reason = run_gh(
         ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]
     )
@@ -239,11 +204,8 @@ def protection_report() -> str:
 
 
 def gate_report() -> str | None:
-    """The one mis-wiring of the CI gate (references/ci-gate.md) worth a line:
-    a workflow that gates on the `tx-light` label — so it skips drafts — yet
-    never runs when a draft is marked ready.  Its gated jobs would never run,
-    and a stack would land unchecked.  A repository that did not adopt the gate
-    gets no line: it saves nothing, and loses nothing."""
+    """A workflow that skips drafts but does not run when one is marked ready would let
+    a stack land unchecked."""
     broken = [
         path.name
         for path in sorted(Path(".github/workflows").glob("*.y*ml"))
