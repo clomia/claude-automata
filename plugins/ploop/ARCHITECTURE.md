@@ -133,8 +133,8 @@ main round N work ── stops
    |
    |  <-- Stop hook (active gate, background empty)
    |        anchor `end: own` -> exit 2 + stderr: the hold (nothing below runs)
-   |          `rest: own`, a waker alive, and either asked with no tool since
-   |          or a person's turn -> exit 0 (rests)
+   |          `rest: own`, a waker alive -> exit 0 (rests; work is asked about
+   |          after 4 min of silence), unless nothing was done since launch
    |        advisor in flight -> exit 0 (its SubagentStop resumes the loop)
    |        read narration.md (round N-1)  -> append [[ Round N-1 ]] to loop.log
    |        read advice.md (a verdict only with provenance:
@@ -224,7 +224,7 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `{session}_amended` | `amend-anchor` | anchor가 launch 이후 개정됐다는 marker — 재정박과 자기감사의 문구가 따른다. launch가 지움(결정 29) |
 | `{session}_tool_batch` | hook (PostToolBatch) | main의 마지막 tool batch 시각(mtime) — 정지가 audit token의 mtime과 견줘 working과 bare를 가른다(결정 24) |
 | `{session}_asked` | hook (Stop) | 쉼을 선언한 loop에 hold로 물었고 그 뒤로 main이 tool을 쓰지 않았다는 marker — main의 tool batch·`/ploop:on`·launch가 지움(결정 30) |
-| `{session}_spoken` | gauge | 마지막 turn을 사람의 말이 열었거나 거기에 들었다는 표시 — 다른 것이 연 다음 turn(gauge)·`/ploop:on`·launch가 지움(결정 30) |
+| `{session}_turn` | gauge | 마지막 정지 뒤로 main이 request를 보냈다는 표시 — 정지가 지움(결정 30) |
 | `{session}_thresholds.json` | hook (SessionStart `compact`) | model별로 이 session에서 window가 일으킨 마지막 compaction이 가져간 context 크기 — 다음 compaction이 올 자리(결정 28) |
 | `{session}_compacting_{agent}` | gauge · hook (PreCompact) | 그 agent(`main` 또는 subagent id)의 compaction이 가깝거나(gauge) 진행 중(PreCompact)이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
 | `{session}_briefed_{agent}` | hook (PostToolBatch) | 그 agent가 이번 cycle의 정비 지시를 받았다는 marker — 그 agent의 compaction과 launch가 지움(결정 28) |
@@ -304,15 +304,14 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
 | **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
 | **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop에서: main의 batch면 tool-batch marker를 찍고(결정 24) `asked`를 지우고(결정 30), agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
-| **gauge** (hooks module) | `turn.step` | 한 request 직후 (main·subagent) | armed loop에서: 그 agent의 context가 엔진의 compaction 지점 6만 token 안이면 표시를 남긴다(결정 28) — 관찰만 하고, 어긋나면 아무것도 남기지 않는다 |
-| **gauge** (hooks module) | `prompt.submit` | prompt가 turn에 들기 직전 | armed loop에서: 사람의 말(`composer`·`bridge`, loop 자신의 command 제외)이면 표시를 남기고, 다른 것이 새 turn을 열면 거둔다(결정 30) |
+| **gauge** (hooks module) | `turn.step` | 한 request의 앞뒤 (main·subagent) | armed loop에서: 앞에서 main의 것이면 turn이 도는 표시를 남기고(정지가 거둔다 — 결정 30), 뒤에서 그 agent의 context가 엔진의 compaction 지점 6만 token 안이면 표시를 남긴다(결정 28) — 관찰만 하고, 어긋나면 아무것도 남기지 않는다 |
 | **PreToolUse** | `Agent` | main이 Agent 호출 | `advisor` 호출이면 1회용 token 검사 → 허용(소비 + `advisor_running` set) 또는 `exit 2` deny(round당 audit 1회 rate limit) · 제 끝을 선언한 anchor의 armed loop면 advisor·narrator 모두 `exit 2` deny(결정 26) |
 | **PreToolUse** | `EnterPlanMode` | plan mode 진입 시도 | **guard**(결정 25): 무인 session이면 진입 전 deny — 비무인 session은 무음 |
 | **PermissionRequest** | (전체) | harness가 사람에게 물으려 할 때 | **guard**: 무인 session이면 tool별 사유로 deny(질문·plan 승인 포함) — 비무인 session은 무음 |
 | **Elicitation** | (전체) | MCP server의 입력 요청 | **guard**: 무인 session이면 decline |
 | **Notification** | 멈춤 5종 | 사람을 기다리는 대기 | **guard**: 무인 session이면 loop.log에 `[[ Stall ]]` 기록 |
-| **Stop** | (전체) | main이 종료 시도 | 열린 rebalance를 닫는다(background를 기다리는 정지는 제외 — 결정 29) → active gate → **background gate**(`background_tasks`: subagent·workflow·running shell 조용히 대기, monitor·비running·그 외 통과) → `end: own`이면 hold로 `exit 2`(결정 26 — 쉼을 선언했고 쉴 수 있으면, 또는 사람의 turn이면 `exit 0`, 결정 30) → **in-flight guard** → narration append → 판정(보고/token/오작동/working/bare) → `exit 2`+stderr(standing directive, 종료 시엔 종료 notice+log recap) 또는 `exit 0`(허용) |
-| **Stop** | (전체, `asyncRewake`) | main이 종료 시도 | **heartbeat**(결정 19): armed loop면 arm이 nonce를 기록·handoff하고(쉴 수 있는 정지에서는 기록만, 사람의 turn이 물음을 남겼으면 30분짜리 — 결정 30) wrapper sh 자신이 3h를 1분씩 자며 nonce가 바뀌면 그 자리에서 무음 자멸 — fire 시 nonce 최신·armed면 `exit 2`로 잠든 session을 깨워 background audit 지시, 아니면 무음 자멸. 비활성 session은 즉시 exit 0 |
+| **Stop** | (전체) | main이 종료 시도 | 열린 rebalance를 닫는다(background를 기다리는 정지는 제외 — 결정 29) → active gate → **background gate**(`background_tasks`: subagent·workflow·running shell 조용히 대기, monitor·비running·그 외 통과) → `end: own`이면 hold로 `exit 2`(결정 26 — 쉼을 선언했고 쉴 수 있으면 `exit 0`, 결정 30) → **in-flight guard** → narration append → 판정(보고/token/오작동/working/bare) → `exit 2`+stderr(standing directive, 종료 시엔 종료 notice+log recap) 또는 `exit 0`(허용) |
+| **Stop** | (전체, `asyncRewake`) | main이 종료 시도 | **heartbeat**(결정 19): armed loop면 arm이 nonce를 기록·handoff하고(쉴 수 있는 정지에서는 기록만, 일이 물음을 남겼으면 4분짜리 — 결정 30) wrapper sh 자신이 3h를 1분씩 자며 nonce가 바뀌면 그 자리에서 무음 자멸 — fire 시 nonce 최신·armed면 `exit 2`로 잠든 session을 깨워 background audit 지시, 아니면 무음 자멸. 비활성 session은 즉시 exit 0 |
 | **StopFailure** | (전체, `asyncRewake`) | API 오류로 끝난 turn | **heartbeat**: 같은 arm — Stop이 오지 않는 끝에도 timer가 남는다(결정 19) |
 | **SubagentStop** | (전체) | subagent 종료 | `advisor` 종료면 `advisor_running` clear (in-flight 추적) |
 
@@ -449,8 +448,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     않는다(실측 2026-12 — 사람의 ESC가 `Interrupt:user`). 쓰지 않는다: 이 event가 표시하는 것은 끊긴 turn
     하나인데, 결정 14가 침묵으로 세는 것은 그 뒤 사람이 친 turn의 tool 없는 정지다 — 타이핑된 turn을 개입으로
     치지 않는다는 바로 위의 결정이 그 셈을 이미 정했고, event는 그 판정에 보탤 사실이 없다. 이 정책으로
-    UserPromptSubmit hook이 통째로 사라졌다. 누가 turn을 열었는지는 gauge가 적지만 loop의 끝과 멈춤에는 닿지 않는다 —
-    쉼을 선언한 loop의 물음이 언제 오는지만 가른다(결정 30).
+    UserPromptSubmit hook이 통째로 사라졌다. turn이 돈다는 것은 gauge가 적지만 loop의 끝과 멈춤에는 닿지 않는다 —
+    쉼을 선언한 loop의 물음이 도는 turn에 떨어지지 않게 할 뿐이다(결정 30).
 16. **directive는 foreground·background가 모두 빈 정지에만 주입 — `background_tasks` gating.** round의
     판정과 다음 지침은 main이 위임 파도를 회수한 뒤라야 유효하다. foreground가 비었다는 것은 Stop이 fire한 것 그 자체이고, background는
     Stop 입력의 공식 배열 **`background_tasks`**(hooks reference의 Stop input — session cron은 따로
@@ -805,30 +804,36 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     입력의 monitor는 다른 plugin이 다른 까닭으로 띄운 것일 수 있다 — 그것만 보고 쉬게 하면 일을 남기고 멈춘 무인
     session이 되밀림도 heartbeat도 없이 잠든다. **답은 tool 없는 turn이다**(결정 24와 harness의 cap이 쓰는 선):
     hold가 `asked` marker를 세우고 main의 tool batch가 지우므로, marker를 만난 정지는 물은 뒤로 아무 일도 하지 않은
-    정지다 — hold에 대한 답이든, 할 일 없는 event든, 사람의 한마디든 그대로 지나간다. 일을 한 turn은 다시 한 번
+    정지다 — hold에 대한 답이든, 할 일 없는 event든, 사람의 한마디든 남는 물음이 없다. 일은 다시 한 번
     물음을 받는다. 규칙은 launch와 재정박의 notice가 말한다: 침묵의 뜻을 아는 main의 침묵만이 신호다(결정 14).
     **깨울 것은 harness가 세어 준다**: running `monitor`와 `session_crons`. monitor는 출력 줄마다, 그리고 어떻게 끝나든 그
     끝으로 turn을 열고 예약된 wakeup도 그렇다(`docs/research/session-wake-sources-2026.md`) — 그래서 monitor의 출처를
     가리지 않고, 자는 동안 깨울 것이 죽었는지 지켜볼 기계도 두지 않는다: 그 죽음이 깨우고, 그 turn의 정지가 다시
     센다. 깨울 것이 없으면 쉬지 않는다 — own-end loop처럼 매 정지를 붙들고 timer를 남기며, hold가 빠진 것을
     말한다. **timer는 쉴 수 있는 정지에 남기지 않는다**: arm은 stop과 나란히 도는 별도의 hook이라 marker가 아니라
-    event와 anchor만의 판정(`may_rest`)을 공유하고, nonce만 새로 써서 앞선 timer를 물린다. 그 조건에서 hold된 정지는
-    turn이 이어져 다음 끝이 판정한다. API가 실패한 turn은 답한 것이 아니라 언제나 timer를 남긴다(결정 19). 기각: 답의
+    event와 anchor만의 판정(`may_rest`)을 공유하고, nonce만 새로 써서 앞선 timer를 물린다 — 일이 물음을 남긴 정지만이
+    예외이고, 그 정지에서 stop은 marker를 쓰지 않아 arm이 나란히 읽어도 어긋나지 않는다. 그 조건에서 hold된 정지는 turn이
+    이어져 다음 끝이 판정한다. API가 실패한 turn은 답한 것이 아니라 언제나 timer를 남긴다(결정 19). 기각: 답의
     정해진 글 — 산문을 기계 신호로 읽고, 사람의 말마다 round가 붙는다; `/ploop:off` — 일 뒤의 물음과 재정박까지
     끈다; background shell로 기다리기 — event마다 새로 띄워야 하고 그 사이를 듣지 못하며 heartbeat가 깨운다.
-    **사람이 연 turn은 그 답으로 끝난다** (0.76.0): 쉬는 loop 앞에 앉아 묻는 사람에게 답은 대개 tool 하나를 쓰고, 그
-    정지까지 되돌리면 화면의 마지막은 답이 아니라 hold와 "남은 일이 없다"는 문장이다. 그래서 그 정지는 무엇을 했든
-    지나가고, 물음은 사라지지 않고 **미뤄진다** — 사람이 열지 않은 다음 turn의 끝에, 또는 30분의 침묵 뒤에 온다. 버리지
-    않는 이유: 사람이 일을 맡기고 떠난 turn이 "계속할까요"로 멈추면 다음 event까지 묻는 자가 없고, 그것이 정지를
-    붙드는 이유다. 미뤄진 물음은 heartbeat의 timer를 탄다: arm이 넘기는 간격과 nonce(`ask-`)만 다르고, 새 turn 끝이 앞선
-    것을 물리므로 대화 하나에 많아야 한 번 온다. 그 사이 turn이 열렸으면 — gauge가 표시를 다시 쓰거나 거뒀으면 — 울리지
-    않고 물러난다: 도는 일 한가운데에 물음이 떨어지지 않고, 그 turn의 끝이 다시 판정한다. 30분은 대화 속의 멈춤보다 길고, prompt cache가 식거나(1시간) idle
-    compaction이 context를 가져가기(약 54분) 전이라 그 request가 아직 싸다. 누가 열었는지는 gauge가 엔진에게서 듣는다:
-    command hook에는 답이 없고(`UserPromptSubmit`은 background의 알림에도 오며 `source`를 싣지 않는다 — 2.1.354 실측,
-    `docs/research/turn-origin-2026.md`), 표시가 없으면 모든 turn이 종전대로 물음을 받는다. loop 자신의 command는 사람의
-    말이 아니라 loop에 대한 행위다. 깨울 것이 없으면 사람의 turn도 붙든다 — 그것이 화면 앞의 사람이 먼저 알 일이다.
-    기각: prompt의 앞글자로 가르기(다른 session의 message와 예약된 prompt를 가르지 못한다); 모든 prompt에 command hook 하나를
-    얹기(`source`가 실리면 다시 본다).
+    **물음은 침묵 뒤에 온다** (0.77.0): 쉴 수 있는 정지는 무엇을 했든 지나가고, 일이 남긴 물음은 4분 동안 새 turn이
+    열리지 않으면 온다. 이 loop에서 일은 바깥에서 오므로 물음은 loop를 미는 힘이 아니라 빠뜨린 것이 있는지의 확인이고,
+    잇달아 온 일 한 묶음에 한 번이면 된다. 정지마다 물으면(0.75.0) event마다 request가 하나씩 더 들고, 화면 앞의 사람에게는
+    답이 아니라 hold와 "남은 일이 없다"는 문장이 마지막에 선다. 버리지 않는 이유: 일을 남기고 멈춘 turn 뒤에는 다음 event까지
+    묻는 자가 없고, 그것이 정지를 붙드는 이유다. **누가 turn을 열었는지는 가르지 않는다**: 0.76은 사람이 연 turn의 물음만
+    미뤘는데, 사람의 말은 monitor로도 온다 — 엔진이 말해 주는 것은 통로이지 대화가 아니고, 모두 미루면 가를 것이 없다.
+    미뤄진 물음은 heartbeat의 timer를 탄다: arm이 넘기는 간격과 nonce(`ask-`)만 다르고, 새 turn 끝이 앞선 것을 물리므로 한
+    묶음에 많아야 한 번 온다. **도는 turn에는 떨어지지 않는다**: gauge가 main의 request마다 남긴 표시를 정지가 거두고, 다음
+    request는 정지 hook이 끝나야 나가므로(`docs/research/turn-under-way-2026.md`), 표시가 서 있으면 마지막 정지 뒤로 main이
+    움직인 것이다 — timer는 울리지 않고 물러나고 그 turn의 끝이 다시 판정한다. turn의 시작(`turn.start`)이 아니라 request인
+    이유: 다른 plugin의 Stop hook이 막은 정지(tx의 sync nudge)는 새 turn 없이 이어진다. 끊긴 turn은 끝을 남기지 않아 그 물음은 다음 turn의 끝까지
+    미뤄진다. gauge가 돌지 않으면 표시가 없어 물음이 도는 turn에 떨어질 수 있다: 잃는 것보다 낫다. **4분**은 짧은 쪽의 prompt
+    cache(5분 — API key, 한도를 넘긴 구독)가 식기 전에 끝나는 가장 긴 대기다(runner는 분 단위로 잔다). 짧을수록 묶음이 쪼개지고,
+    5분을 넘기면 그런 session의 물음은 context 전체를 제값에 다시 읽는다. **launch·재개 뒤 아무 일도 하지 않은 loop는 곧바로
+    붙든다**: 그것은 일을 시킨 것이고, `/ploop:on`의 본문은 고지 한 줄이라 미루면 재개가 그만큼 서 있는다. tool batch가
+    active marker — launch와 재개만이 찍는다 — 보다 뒤인지로 가른다. 기각: harness의 `idle_prompt` Notification — 60초로 정해져
+    묶음을 쪼개고, 사람이 자판을 건드린 뒤로는 오지 않아 물음을 잃는다; 사람이 연 turn에만 더 긴 대기 — 가르는 기계가 되돌아오고,
+    얻는 것은 읽는 사람 아래의 물음 하나가 늦게 오는 것뿐이다.
 
 ---
 
@@ -863,11 +868,11 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    이 repo의 실측은 bare(`advisor`)도 기록한 바 있어 2형 matching으로 관용한다(PreToolUse의
    `subagent_type`은 scoped 정확 일치). 표류하면 in-flight marker가 leak해 stuck-active가 되고
    `/ploop:on`이 복구한다(결정 13의 수용 trade-off와 동일 경로).
-6. **gauge의 interface는 early access다** — hooks module의 표면(`turn.step`이 주는 응답의 `usage`,
-   `$.session.usage()`의 `autoCompactThreshold`, `prompt.submit`의 `origin.kind`, `$.process.hookEnv()`, `$.session.id()`, `$.fs`)은 release
+6. **gauge의 interface는 early access다** — hooks module의 표면(`turn.step`과 그 응답의 `usage`,
+   `$.session.usage()`의 `autoCompactThreshold`, `$.process.hookEnv()`, `$.session.id()`, `$.fs`)은 release
    사이에 예고 없이 바뀔 수 있고 원격·정책으로 꺼질 수 있다. 어긋나면 gauge는 표시를 남기지 않고 정비
    지시는 관측으로 degrade한다 — 첫 cycle의 지시가 요약 계산이 시작된 뒤로 밀리고, 그 뒤 cycle은 한
-   request 늦는다. 쉼을 선언한 loop는 사람의 turn도 다른 turn처럼 묻는다(결정 30). loop의 정지·감사·재정박은 command
+   request 늦는다. 쉼을 선언한 loop의 물음은 도는 turn에 떨어질 수 있다(결정 30). loop의 정지·감사·재정박은 command
    hook의 것이라 닿지 않는다(결정 28). **plugin 하나에 module은 하나다**: `modules`의 둘째 항목은 plugin 전체의 load를
    거부당하고(실측 2.1.354), 한 file은 통째로 검사돼 한 줄이 어긋나면 두 표시가 함께 사라진다. 같은 표면은
    compaction을 직접 실행하고(`$.session.compact`) 합쳐진 settings를 읽고(`$.settings.read`) agent를 띄우는
@@ -916,8 +921,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
   transcript로 재구성한다.
 - **쉬는 loop는 말로만 답한 일을 붙들지 않는다** — 쉼을 선언한 loop가 일이 필요한 event에 tool 없이 답하면 그
   정지는 지나간다(결정 30). 다시 묻는 길은 사람의 말마다 round를 붙인다. 살아 있으나 이 loop의 기다림을 듣지 않는
-  monitor도 기계는 가리지 못하고, 사람의 물음에서 비롯해 background로 넘어간 일은 그 완료가 연 turn에서 종전대로 물음을
-  받는다. 정지 입력에 없는 깨움(channel·다른 session의 message)은 세지 못한다 — 그것만으로
+  monitor도 기계는 가리지 못한다. 일을 남기고 멈춘 loop는 4분 늦게 붙들리고, turn이 그보다 촘촘히 이어지는 동안에는 물음이
+  오지 않는다 — 그 turn들이 loop를 깨워 두고 있다. 정지 입력에 없는 깨움(channel·다른 session의 message)은 세지 못한다 — 그것만으로
   깨는 loop는 예약된 wakeup 하나를 곁에 둔다.
 - **재정박이 hook 출력 cap에 닿는 anchor 길이는 앞에 실리는 배달만큼 줄어든다** — 0.57.3이 통째로 싣던
   9,576–9,863자 anchor(당시 queue 경로 기준)가 0.58부터 첫 2,000자 미리보기로 닿고, 0.59의 memory 주소
@@ -969,7 +974,7 @@ ploop/
 ├── skills/prepare-compact/SKILL.md   # /ploop:prepare-compact — compaction 앞 정비: 작업 환경 정리와 memory 최신화 (지시는 prepare_command hook이 배달)
 ├── skills/rebalance/SKILL.md         # /ploop:rebalance — 중간 점검과 anchor 개정 (brief는 rebalance_command hook이 배달)
 ├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact·rebalance) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop · `modules`(gauge.ts)
-├── hooks/gauge.ts                    # hooks module — 엔진만 아는 둘에 표시를 남긴다: compaction 지점에 다가선 agent, 사람이 연 turn (early access interface, 결정 28·30)
+├── hooks/gauge.ts                    # hooks module — 엔진만 아는 둘에 표시를 남긴다: compaction 지점에 다가선 agent, 도는 turn (early access interface, 결정 28·30)
 ├── tsconfig.json                     # gauge.ts의 type check — 엔진이 plugin folder에 까는 타입을 가리킨다
 ├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 1분씩 자며 대체되면 물러난다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
 ├── src/                              # hook 구현 (runtime 의존성 없음)

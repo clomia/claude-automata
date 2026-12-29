@@ -6,9 +6,9 @@ narrate the finished round, keep working, or convene the advisor.  The advisor
 is the completion gate: only its verdict certifies completion.  An anchor that
 declares its own end (frontmatter `end: own`) has no gate: its loop holds every
 stop, never ends itself, and runs neither loop agent (decision 26); one that also
-declares its own rest (`rest: own`) is held once after work — a person's turn
-later than others — and then rests while something alive will wake it (decision
-30).  The active
+declares its own rest (`rest: own`) rests while something alive will wake it, and
+is asked what remains once after work, when silence has fallen (decision 30).
+The active
 marker written at /ploop:launch gates the loop; the unattended guard is gated
 by the session having launched at all (guard).
 
@@ -129,11 +129,12 @@ DECLINE_NOTICE = (
 # behavior degrades to the pre-heartbeat status quo — no new harm.
 HEARTBEAT_SECONDS = 10800
 
-# The question an own-rest loop owes after a turn a person opened waits for this
-# much silence (decision 30): longer than the pauses of a talk, and well inside
-# the hour in which the prompt cache still holds the context and idle compaction
-# has not taken it.  Its timer is the heartbeat's own, told apart by its nonce.
-QUIET_SECONDS = 1800
+# The question an own-rest loop owes after work waits for this much silence
+# (decision 30): events that come close together, and a talk, get one question at
+# their end.  The longest whole minutes — the runner sleeps by the minute — that
+# end inside the five-minute prompt cache, the shorter of the two lifetimes a
+# session may have.  Its timer is the heartbeat's own, told apart by its nonce.
+QUIET_SECONDS = 240
 QUESTION_NONCE = "ask-"
 
 HEARTBEAT_NOTICE = (
@@ -742,6 +743,16 @@ def may_rest(anchor: str, event: dict) -> bool:
     return own_rest(anchor) and not awaits_background(event) and will_be_woken(event)
 
 
+def worked_since_launch(ws: Workspace) -> bool:
+    """True iff the main agent ran a tool batch since the loop was launched or
+    last resumed — the two acts that stamp the active marker."""
+    try:
+        batch = ws.tool_batch_path.stat().st_mtime
+        return batch >= ws.active_path.stat().st_mtime
+    except OSError:
+        return False
+
+
 def hand_hold(ws: Workspace, anchor: str, rest: bool | None) -> None:
     """Hand an own-end loop's stop back with the hold, and end the hook (exit 2).
     An own-rest loop — `rest` not None — is thereby asked."""
@@ -796,6 +807,7 @@ def stop() -> None:
 
     if not ws.active_path.exists():
         sys.exit(0)
+    ws.turn_path.unlink(missing_ok=True)
 
     # Loops launched before provenance recording, or before the memory existed,
     # converge here: every stop of an active loop backfills the launch
@@ -810,12 +822,13 @@ def stop() -> None:
     # Nothing to certify: no slice, ledger, token or count, so no stop can end
     # an own-end loop — /ploop:off or the session's end does.  An own-rest loop
     # that was asked and has done nothing since has answered: the stop passes,
-    # the loop still armed.  So does the stop of a turn a person opened — their
-    # answer stands last, and what is owed is asked later (heartbeat_arm).
+    # the loop still armed.  So does a stop after work — what it owes is asked
+    # once silence falls (heartbeat_arm).  A loop launched or resumed that did
+    # nothing is asked at once: that was a call to work.
     anchor = read_anchor(ws)
     if own_end(anchor):
         rest = may_rest(anchor, event) if own_rest(anchor) else None
-        if rest and (ws.asked_path.exists() or ws.spoken_path.exists()):
+        if rest and (ws.asked_path.exists() or worked_since_launch(ws)):
             sys.exit(0)
         hand_hold(ws, anchor, rest)
 
@@ -986,7 +999,7 @@ def heartbeat_arm() -> None:
     the wrapper stands down without sleeping.  So it does at a stop where the
     loop may rest: the nonce alone is written, which retires the older timers,
     and what is alive to wake the session has the watch (decision 30) — unless
-    the turn was a person's and left the question open, which then waits out
+    the loop worked since it was last asked, and the question waits out
     QUIET_SECONDS of silence.  A turn the API failed answered nothing, and
     always leaves a timer.
     """
@@ -997,23 +1010,12 @@ def heartbeat_arm() -> None:
     nonce, seconds = uuid.uuid4().hex, HEARTBEAT_SECONDS
     failed = event.get("hook_event_name") == "StopFailure"
     rests = not failed and may_rest(read_anchor(ws), event)
-    owes = rests and ws.spoken_path.exists() and not ws.asked_path.exists()
+    owes = rests and worked_since_launch(ws) and not ws.asked_path.exists()
     if owes:
         nonce, seconds = QUESTION_NONCE + nonce, QUIET_SECONDS
     ws.heartbeat_nonce_path.write_text(nonce)
     if owes or not rests:
         sys.stdout.write(f"{ws.session_id} {nonce} {seconds}")
-
-
-def turn_opened_since_arm(ws: Workspace) -> bool:
-    """True iff a turn opened after the one that left a question waiting: the
-    gauge rewrites the person's mark, or takes it down, as each turn opens.  The
-    silence is over then, and that turn's own end asks or leaves a new timer."""
-    try:
-        spoken = ws.spoken_path.stat().st_mtime
-        return spoken > ws.heartbeat_nonce_path.stat().st_mtime
-    except OSError:
-        return True
 
 
 def heartbeat_fire() -> None:
@@ -1028,7 +1030,8 @@ def heartbeat_fire() -> None:
     another failure while the API still refuses — arms the next timer.  A timer
     that carried a question delivers the hold instead — the loop is asked, and
     answering it without a tool call lets it rest — and stands down as well when
-    a turn is under way: a question never lands in the middle of work.
+    the main agent sent a request since: that turn's end asks or leaves a new
+    timer, and a question never lands in the middle of work.
     """
     if len(sys.argv) < 3:
         sys.exit(0)
@@ -1041,7 +1044,7 @@ def heartbeat_fire() -> None:
     if not ws.active_path.exists() or current != nonce:
         sys.exit(0)
     if nonce.startswith(QUESTION_NONCE):
-        if turn_opened_since_arm(ws):
+        if ws.turn_path.exists():
             sys.exit(0)
         hand_hold(ws, read_anchor(ws), rest=True)
     sys.stderr.write(HEARTBEAT_NOTICE)
@@ -1468,7 +1471,6 @@ def on_command() -> None:
     ws.advisor_running_path.unlink(missing_ok=True)
     ws.advisor_stopped_path.unlink(missing_ok=True)
     ws.asked_path.unlink(missing_ok=True)
-    ws.spoken_path.unlink(missing_ok=True)
     ws.advice_path.unlink(missing_ok=True)
     ws.narration_path.unlink(missing_ok=True)
     save_ledger(ws.ledger_path, {**ledger, "phase": FRESH, "anomalies": 0})
