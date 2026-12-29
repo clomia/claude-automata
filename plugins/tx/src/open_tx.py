@@ -4,7 +4,9 @@ The open skill states the opened-branch fact; this entry point owns reaching
 it.  A transaction opens on the base — cut from the latest `origin/<base>`,
 fail-closed on a failed fetch: the integrity boundary must not open on a stale
 base — or on a parked transaction, cut from its head: the new one joins the
-stack and lands with it.
+stack and lands with it.  A checkout that holds nothing the base does not is as
+good as the base: git lets one worktree at a time have the base branch, so a
+linked worktree stands detached on it, or on a fresh branch of its own.
 """
 
 import re
@@ -14,7 +16,9 @@ import sys
 from src.repo import (
     current_branch,
     fetch_base,
+    git,
     is_parked,
+    is_tx_branch,
     note_branch,
     resolve_base_or_exit,
 )
@@ -37,12 +41,18 @@ def main() -> None:
     branch = current_branch()
     stacking = branch is not None and is_parked(branch)
     if branch != base and not stacking:
-        print(
-            f"On '{branch}', not the base '{base}' — switch to it "
-            "(or close the open transaction) first.",
-            file=sys.stderr,
-        )
-        raise SystemExit(1)
+        refusal = None
+        if branch and is_tx_branch(branch):
+            refusal = f"'{branch}' is still open — close it first (/tx:close)."
+        elif git("merge-base", "--is-ancestor", "HEAD", f"origin/{base}") is None:
+            refusal = (
+                f"On '{branch}', which holds commits the base '{base}' does not —"
+                f" switch to '{base}' first, or, where another worktree has it"
+                f" checked out: git switch --detach origin/{base}"
+            )
+        if refusal:
+            print(refusal, file=sys.stderr)
+            raise SystemExit(1)
 
     status = subprocess.run(
         ["git", "status", "--porcelain"], capture_output=True, text=True, check=False

@@ -12,6 +12,7 @@ fails, so a non-repository session or a missing prerequisite never breaks the
 loop.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -19,6 +20,7 @@ from pathlib import Path
 
 TX_BRANCH_RE = re.compile(r"^tx-")
 ORIGIN_HEAD_REMEDY = "git remote set-head origin --auto"
+FETCH_TRIES = 3
 
 
 def git(*args: str) -> str | None:
@@ -176,8 +178,30 @@ def sync_paused() -> bool:
     return bool(marker and marker.exists())
 
 
+def fetch(*args: str) -> bool:
+    """Fetch from origin.  The worktrees of a repository share its tracking refs,
+    so of two fetches at once the slower finds the ref already moved and fails —
+    a lost race, not a broken remote.  That failure alone is tried again."""
+    for _ in range(FETCH_TRIES):
+        try:
+            result = subprocess.run(
+                ["git", "fetch", "--quiet", *args],
+                capture_output=True,
+                text=True,
+                check=False,
+                env={**os.environ, "LC_ALL": "C"},
+            )
+        except OSError:
+            return False
+        if result.returncode == 0:
+            return True
+        if "cannot lock ref" not in result.stderr:
+            return False
+    return False
+
+
 def fetch_base(base: str) -> bool:
-    return git("fetch", "--quiet", "origin", base) is not None
+    return fetch("origin", base)
 
 
 def base_ahead_count(base: str) -> int | None:

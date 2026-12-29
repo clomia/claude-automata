@@ -68,7 +68,7 @@ claude plugin update tx@claude-automata
 /tx:close                        # archive, docs gate, then land (squash-merge, settle every trace) or park
 ```
 
-- **`/tx:open`** — from the base branch with a clean tree, cuts `tx-<slug>` off
+- **`/tx:open`** — from the base branch (or a linked worktree, below) with a clean tree, cuts `tx-<slug>` off
   the latest `origin/<base>` (or, on a parked transaction, on top of it), seeds
   the repo when needed (OpenSpec scaffold +
   CI workflow + a best-effort server-side branch-protection attempt), then
@@ -128,6 +128,18 @@ commit per transaction, in order.
   lone transaction is named in the merge request itself).
 - `origin/<base>` moving under a stack is one rebase away: the sync remedy the
   guards print carries the parked branches along (`--update-refs`).
+
+## In a linked worktree
+
+git lets one worktree at a time check out the base branch. Any other worktree of
+the repository opens and lands all the same — several at once, each its own
+transaction — and the one that has the base is never moved:
+
+- `/tx:open` works in a checkout that holds no commit the base lacks: detached on
+  `origin/<base>`, or on the fresh branch `claude --worktree` makes.
+- A landing ends there detached on the merged `origin/<base>`, and the next
+  transaction opens from it. Making and removing worktrees stays with git and
+  Claude Code.
 
 ## The seed
 
