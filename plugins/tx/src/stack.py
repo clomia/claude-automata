@@ -40,7 +40,7 @@ CHECKS_SETTLE_SECONDS = 30
 # One `land` waits this long on running checks, the wait above included, before
 # it hands the wait back (exit 3); with the merge's own wait it stays inside
 # the ten minutes a foreground command gets.
-CHECKS_WAIT_SECONDS = 420
+CHECKS_WAIT_MINUTES = 7
 MERGE_WAIT_SECONDS = 120
 PASSING = ("SUCCESS", "SKIPPED", "NEUTRAL")
 RUN_RE = re.compile(r"/actions/runs/(\d+)")
@@ -351,9 +351,9 @@ def merge(slug: str, pulls: list[dict]) -> None:
         )
 
 
-def settle(base: str, branches: list[str], remotes: list[str]) -> bool:
+def settle(base: str, branches: list[str], remotes: list[str]) -> str:
     """Leave no trace of a landed stack. Where another worktree has the base checked
-    out, this one ends detached on it; returns whether it did."""
+    out, this one ends detached on it; returns that other one, or ""."""
     for remote in remotes:
         subprocess.run(
             ["git", "push", "--quiet", "origin", "--delete", remote],
@@ -362,7 +362,7 @@ def settle(base: str, branches: list[str], remotes: list[str]) -> bool:
         )
     fetch("--prune", "origin")
     # This checkout is on the transaction, so whoever holds the base is another.
-    held = bool(git("for-each-ref", "--format=%(worktreepath)", f"refs/heads/{base}"))
+    held = git("for-each-ref", "--format=%(worktreepath)", f"refs/heads/{base}") or ""
     target = ("--detach", f"origin/{base}") if held else (base,)
     if git("switch", "--quiet", *target) is None:
         refuse(f"the stack is merged, but switching to {base} failed — settle by hand")
@@ -371,6 +371,15 @@ def settle(base: str, branches: list[str], remotes: list[str]) -> bool:
     for branch in branches:
         git("branch", "--quiet", "-D", branch)
     return held
+
+
+def follow(base: str, holder: str) -> bool:
+    """Bring the worktree that has the base along, where the repository asks for it
+    (`git config tx.baseFollows true`). False when it could not come."""
+    if git("config", "--type=bool", "--get", "tx.baseFollows") != "true":
+        return True
+    merged = git("-C", holder, "merge", "--quiet", "--ff-only", f"origin/{base}")
+    return merged is not None
 
 
 def prepare(
@@ -448,14 +457,22 @@ def park() -> None:
 
 
 def land() -> None:
-    args = parser("land").parse_args()
+    out = parser("land")
+    out.add_argument(
+        "--wait",
+        type=int,
+        default=CHECKS_WAIT_MINUTES,
+        metavar="MINUTES",
+        help="how long to wait for the checks before exiting 3",
+    )
+    args = out.parse_args()
     base, slug, branches, remotes, pulls = prepare(args, landing=True)
     top = pulls[-1]
     # The gate runs on the top alone, so the top speaks for the stack: it is
     # light only when every transaction in it is.
     light = (args.light or is_light(top)) and all(is_light(pr) for pr in pulls[:-1])
     set_light(slug, top, light)
-    deadline = time.monotonic() + CHECKS_WAIT_SECONDS
+    deadline = time.monotonic() + 60 * args.wait
     drafts = [pr for pr in pulls if pr["isDraft"]]
     for pr in drafts:
         # A draft opened a moment ago must have the run of its opening before
@@ -479,13 +496,15 @@ def land() -> None:
             )
         time.sleep(10)
     merge(slug, pulls)
-    detached = settle(base, branches, remotes)
+    holder = settle(base, branches, remotes)
     print("landed " + " ".join(f"#{pr['number']}" for pr in pulls))
-    if detached:
+    if holder:
         print(
             f"Another worktree has '{base}' checked out, so this one stands detached"
             f" on origin/{base}; the next transaction opens from here."
         )
+        if not follow(base, holder):
+            print(f"{holder} did not follow: git merge --ff-only failed there.")
     if any(pr.get("narrow") for pr in pulls):
         print(
             "This token cannot read check runs: the workflow runs and commit"
