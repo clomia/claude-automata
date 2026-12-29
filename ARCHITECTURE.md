@@ -43,7 +43,8 @@ person ── purpose ──> anchor
 ## 언어
 
 산문은 한국어, 식별자와 역할의 이름은 영어, 그림은 영어다. 소유자가 읽는 정본은 한국어이고, 기계가 내는 말(hook의 message, metadata)과
-사용자가 처음 만나는 글(tx README, INSTALL)과 판단의 글(judgment.md)은 영어다.
+사용자가 처음 만나는 글(tx README, INSTALL)과 판단의 글(judgment.md)은 영어다. 소유자가 제 말로 준 원칙은
+어디서나 그 말 그대로 둔다.
 
 ## 결정
 

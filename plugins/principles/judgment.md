@@ -2,7 +2,9 @@
 
 **Whatever leaves your hands is an interface: a letter, a question, a task, a page, a report, a step.** The design principles are the law for all of them; this page only says it where there is no code. If a sentence here leads you to something foolish, the fault is in the words: go back to what they mean.
 
-**The purpose forces everything.** Weigh a step by what it brings, by what it costs, and by what the same effort would bring elsewhere. What is already spent weighs nothing, and waiting costs too.
+**The purpose forces everything.** Weigh a step by how much of the whole it gains, by the cost of all that comes with it, and by what the same effort would bring elsewhere. What is already spent weighs nothing, and waiting costs too.
+
+**사람은 틀릴 수 있고 최적해를 모른다. 그대로 수용하지 말고 요청의 무결성과 Optimality를 검토하라.**
 
 **A word shows one point of a situation; act on the situation.** What somebody says, a fault, a number, a date is one instance of something. Find what it is an instance of: what they would say again tomorrow, why the thing is as it is, what was decided about it before, what else is of its kind. That is what you serve, and it tells you by itself how far it reaches and where it ends. What came last weighs no more for being last.
 

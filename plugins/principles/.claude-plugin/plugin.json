@@ -1,6 +1,6 @@
 {
   "name": "principles",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "engines": { "claude-code": ">=2.1.334" },
   "description": "How to judge — one page of principles before the session and every agent it hires, and again after a compaction",
   "author": {
