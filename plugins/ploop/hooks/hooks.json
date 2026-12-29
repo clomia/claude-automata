@@ -178,7 +178,7 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
             "args": ["heartbeat"],
             "asyncRewake": true,
-            "timeout": 11100,
+            "timeout": 700000,
             "statusMessage": "ploop: heartbeat"
           }
         ]

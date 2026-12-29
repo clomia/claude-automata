@@ -10,15 +10,18 @@ import json
 import os
 import re
 import sys
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
 from src.prompt import (
     CONTEXT_CAP,
+    cut_text,
     deadline_status,
     format_advice_history,
     format_anchor_notice,
+    format_arrivals,
     format_directive,
     format_end_notice,
     format_hold,
@@ -29,9 +32,11 @@ from src.prompt import (
     format_summary_note,
     frontmatter_fault,
     loop_kind,
+    named_inbox,
     named_memory,
     own_end,
     own_rest,
+    utf16,
 )
 from src.state import (
     ADVISING,
@@ -76,6 +81,9 @@ HEARTBEAT_SECONDS = 10800
 # five-minute prompt cache (decision 30).
 QUIET_SECONDS = 240
 QUESTION_NONCE = "ask-"
+# How long a loop at rest listens to its inbox before it is asked again; the hook's
+# timeout in hooks.json is longer.
+LISTEN_SECONDS = 7 * 24 * 3600
 
 HEARTBEAT_NOTICE = (
     "Heartbeat: 3 hours without a stop — this session has likely been asleep. "
@@ -330,6 +338,56 @@ def memory_of(ws: Workspace, event: dict) -> Path:
     return ws.memory_path if event.get("agent_id") else main_memory(ws)
 
 
+def inbox_of(ws: Workspace, anchor: str) -> Path | None:
+    named = named_inbox(anchor)
+    return ws.at(named) if named else None
+
+
+def take_arrivals(ws: Workspace, anchor: str, room: int = CONTEXT_CAP) -> str:
+    """What is due in the inbox, oldest first, or "". A taken file waits under a dot
+    until the turn that got it has ended: a session that dies before loses nothing."""
+    inbox = inbox_of(ws, anchor)
+    if inbox is None or not inbox.is_dir():
+        return ""
+    now, room, due = time.time(), room - 500, []
+    for path in inbox.iterdir():
+        try:
+            if path.is_file() and path.name[0] != "." and path.stat().st_mtime <= now:
+                due.append((path.stat().st_mtime, path))
+        except OSError:
+            continue
+    entries = []
+    for _, path in sorted(due):
+        taken = path.with_name(f".taken-{uuid.uuid4().hex[:8]}-{path.name}")
+        try:
+            text = path.read_text(errors="replace").strip()
+            if entries and len(utf16(text)) > 2 * room:
+                break
+            path.rename(taken)
+        except OSError:
+            continue
+        entries.append((taken, cut_text(text, room)))
+        room -= len(utf16(entries[-1][1])) // 2 + len(str(taken)) + 80
+        if room <= 0:
+            break
+    return format_arrivals(entries, uuid.uuid4().hex[:8]) if entries else ""
+
+
+def close_arrivals(ws: Workspace, anchor: str, *, back: bool = False) -> None:
+    """The turn that got them has ended — or, with `back`, never did."""
+    inbox = inbox_of(ws, anchor)
+    if inbox is None or not inbox.is_dir():
+        return
+    for path in inbox.glob(".taken-*"):
+        token, _, name = path.name.removeprefix(".taken-").partition("-")
+        if not back:
+            path.unlink(missing_ok=True)
+        elif path.with_name(name).exists():
+            path.rename(path.with_name(f"{name}-{token}"))
+        else:
+            path.rename(path.with_name(name))
+
+
 def read_transcript_lines(transcript_path: str) -> list[str]:
     try:
         with open(transcript_path) as f:
@@ -416,7 +474,8 @@ def will_be_woken(event: dict) -> bool:
 def may_rest(anchor: str, event: dict) -> bool:
     """Of the anchor and the event alone: the stop and the heartbeat hooks run side by
     side."""
-    return own_rest(anchor) and not awaits_background(event) and will_be_woken(event)
+    woken = will_be_woken(event) or bool(named_inbox(anchor))
+    return own_rest(anchor) and not awaits_background(event) and woken
 
 
 def worked_since_launch(ws: Workspace) -> bool:
@@ -470,6 +529,10 @@ def stop() -> None:
     anchor = read_anchor(ws)
     if not may_rest(anchor, event):
         ws.compact_path.unlink(missing_ok=True)
+    close_arrivals(ws, anchor)
+    if arrived := take_arrivals(ws, anchor):
+        sys.stderr.write(arrived)
+        sys.exit(2)
     if waiting:
         sys.exit(0)
 
@@ -582,28 +645,34 @@ def pre_tool_use() -> None:
 
 def heartbeat_arm() -> None:
     """Leaves the timer of this turn's end, or only retires the older ones. Prints
-    "session nonce seconds" for the runner, which does the sleeping."""
+    "session nonce seconds", then the inbox, for the runner, which does the sleeping
+    and fires early when something is due there."""
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
     if not ws.active_path.exists():
         sys.exit(0)
     nonce, seconds = uuid.uuid4().hex, HEARTBEAT_SECONDS
     failed = event.get("hook_event_name") == "StopFailure"
-    rests = not failed and may_rest(read_anchor(ws), event)
+    anchor = read_anchor(ws)
+    rests, inbox = not failed and may_rest(anchor, event), inbox_of(ws, anchor)
     answered = ws.asked_path.exists() or compaction_due(ws)
     owes = rests and worked_since_launch(ws) and not answered
     if owes:
         nonce, seconds = QUESTION_NONCE + nonce, QUIET_SECONDS
+    elif rests:
+        nonce, seconds = QUESTION_NONCE + nonce, LISTEN_SECONDS
     ws.heartbeat_nonce_path.write_text(nonce)
-    if owes or not rests:
-        sys.stdout.write(f"{ws.session_id} {nonce} {seconds}")
+    if owes or inbox or not rests:
+        listen = f"\n{inbox}" if inbox else ""
+        sys.stdout.write(f"{ws.session_id} {nonce} {seconds}{listen}")
 
 
 def heartbeat_fire() -> None:
-    """Wakes the session, unless a later turn's end took over."""
+    """Wakes the session, unless a later turn's end took over. A third argument says
+    that something arrived before the time was up."""
     if len(sys.argv) < 3:
         sys.exit(0)
-    session_id, nonce = sys.argv[1], sys.argv[2]
+    session_id, nonce, early = sys.argv[1], sys.argv[2], len(sys.argv) > 3
     ws = Workspace.from_env(session_id)
     try:
         current = ws.heartbeat_nonce_path.read_text()
@@ -611,10 +680,17 @@ def heartbeat_fire() -> None:
         sys.exit(0)
     if not ws.active_path.exists() or current != nonce:
         sys.exit(0)
+    anchor = read_anchor(ws)
+    under_way = ws.turn_path.exists()
+    if not under_way and (arrived := take_arrivals(ws, anchor)):
+        sys.stderr.write(arrived)
+        sys.exit(2)
+    if early:
+        sys.exit(0)
     if nonce.startswith(QUESTION_NONCE):
-        if ws.turn_path.exists():
+        if under_way:
             sys.exit(0)
-        hand_hold(ws, read_anchor(ws), rest=True)
+        hand_hold(ws, anchor, rest=True)
     sys.stderr.write(HEARTBEAT_NOTICE)
     sys.exit(2)
 
@@ -638,6 +714,7 @@ def reanchor() -> None:
             main_memory(ws),
             ws.candidates_path,
             amended=ws.amended_path.exists(),
+            inbox=inbox_of(ws, anchor),
         ),
     )
 
@@ -705,12 +782,13 @@ def post_tool_batch() -> None:
     if loop_agent(event):
         sys.exit(0)
     agent = agent_key(event)
-    if ws.briefed_path(agent).exists():
-        sys.exit(0)
-    if not ws.compacting_path(agent).exists():
-        sys.exit(0)
-    if claim(ws.briefed_path(agent)):
-        deliver_context("PostToolBatch", format_prepare_notice(memory_of(ws, event)))
+    due = ws.compacting_path(agent).exists() and claim(ws.briefed_path(agent))
+    brief = format_prepare_notice(memory_of(ws, event)) if due else ""
+    room = CONTEXT_CAP - len(utf16(brief)) // 2
+    main = not event.get("agent_id")
+    arrived = take_arrivals(ws, read_anchor(ws), room) if main else ""
+    if brief or arrived:
+        deliver_context("PostToolBatch", brief + arrived)
 
 
 def prepare_command() -> None:
@@ -854,6 +932,13 @@ def launch() -> None:
         block_expansion(f"{fault} Fix the anchor and launch again.")
     if unmet := unmet_prerequisites(event):
         block_expansion(PREREQUISITE_HEADER + "\n\n" + "\n".join(unmet))
+    if named := named_inbox(anchor):
+        try:
+            Path(project_dir(event), os.path.expanduser(named)).mkdir(
+                parents=True, exist_ok=True
+            )
+        except OSError:
+            block_expansion(f"The anchor's inbox cannot be a directory: {named}")
     ws.clear_round_state()
     ws.memory_path.mkdir(parents=True, exist_ok=True)
     ws.log_path.write_text(f"[[ ANCHOR ]]\n\n{anchor}\n\n")
@@ -861,7 +946,10 @@ def launch() -> None:
     ws.project_path.write_text(project_dir(event))
     ws.active_path.touch()
     memory = main_memory(ws)
-    notice = format_launch_notice(anchor, memory, ws.candidates_path)
+    close_arrivals(ws, anchor, back=True)
+    notice = format_launch_notice(
+        anchor, memory, ws.candidates_path, inbox_of(ws, anchor)
+    )
     text = format_memory_text(memory, CONTEXT_CAP - len(notice) - 2)
     deliver_context("UserPromptExpansion", f"{notice}\n\n{text}" if text else notice)
 
@@ -900,4 +988,5 @@ def on_command() -> None:
     ws.advice_path.unlink(missing_ok=True)
     ws.narration_path.unlink(missing_ok=True)
     save_ledger(ws.ledger_path, {**ledger, "phase": FRESH, "anomalies": 0})
+    close_arrivals(ws, read_anchor(ws), back=True)
     ws.active_path.touch()

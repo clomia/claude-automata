@@ -9,12 +9,14 @@ session을 되밀고, 독립 advisor가 완수를 인증할 때 끝난다. loop�
 ## Glossary
 
 - **main** — loop를 도는 session agent(depth 0). anchor를 소유하고 작업을 위임하는 orchestrator다.
-- **anchor** — main을 붙들어 매는 글. `{session}_anchor.md`에 산다. frontmatter가 `deadline:`·`end:`·`rest:`·`memory:`를 싣는다.
+- **anchor** — main을 붙들어 매는 글. `{session}_anchor.md`에 산다. frontmatter가 `deadline:`·`end:`·`rest:`·`memory:`·`inbox:`를
+  싣는다.
 - **round** — 정지와 정지 사이.
 - **directive** — advisor loop가 매 정지에 받는 상비 지침: narrator 호출, 자기감사, 조건부 advisor 호출.
 - **hold** — `end: own`인 loop가 directive 대신 받는 것: directive에서 narrator와 advisor를 걷어낸 나머지.
 - **쉼(rest)** — `rest: own`인 loop가 armed인 채, 깨울 것이 turn을 열 때까지 request 없이 있는 것.
 - **memory** — loop가 compaction 너머로 들고 가는 것의 자리.
+- **inbox** — anchor가 이름 지은 directory. 거기 놓인 file 하나가 도착 하나다.
 - **candidates** — repo로 승격하기를 기다리는 사실과 용어의 대기열.
 - **loop.log** — flight recorder. round의 서사, 감사 보고, 사람을 기다린 멈춤이 시간순으로 쌓인다.
 - **bare 정지** — directive를 받고 tool을 한 번도 쓰지 않은 정지.
@@ -23,6 +25,7 @@ session을 되밀고, 독립 advisor가 완수를 인증할 때 끝난다. loop�
 
 ```
 main works ── stops
+   |  something is due in the inbox                -> it is handed over
    |  not armed, or background work awaited        -> passes
    |  `end: own`
    |     may rest, and worked or answered already  -> passes (asked after 4 min of silence)
@@ -64,7 +67,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 | `full` · `compact` | context가 70%를 넘었을 때의 수치(gauge), main이 부른 compaction |
 | `compacting_{agent}` · `briefed_{agent}` | compaction이 가까움(gauge·PreCompact), 이번 cycle의 지시를 받음 |
 | `amend_token` · `amended` | 열린 rebalance, 개정된 anchor |
-| `heartbeat_nonce` | 마지막 turn 끝의 timer. 값이 바뀌면 앞선 timer가 물러난다 |
+| `heartbeat_nonce` | 마지막 turn 끝의 timer. 값이 바뀌면 앞선 timer가 물러난다. `.now`는 inbox를 볼 때의 지금이다 |
 | `advice.md` · `narration.md` | advisor와 narrator가 쓴다. system temp에 있다 — 보호된 `~/.claude` 아래의 `Write`는 막힐 수 있다 |
 
 ## Hooks
@@ -145,6 +148,17 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
     않고 길이만 묶는다: 명령의 문자열로 가려 보려던 시도는 끝없는 목록이 됐다. 정지마다, 그리고 API가 실패한 turn 끝에 timer
     하나를 남기고 새 것이 앞선 것을 물린다. 자는 것은 sh다 — uv는 python 위에 남아 무겁다. 쉴 수 있는 정지에는 남기지 않는다.
     session cron은 30일에 사라지고 monitor는 없는 host가 있다. (`docs/research/asyncrewake-stop-hook-2026.md`)
+
+### 도착
+
+32. **inbox — file 하나가 도착 하나다.** loop에 닿는 길은 여럿이고 저마다 잃는 때가 있다: monitor는 session과 함께 죽고, session cron은
+    놓친 시각을 다시 울리지 않고 30일에 끝나며, 다른 session의 message는 살아 있는 session에만 간다. directory는 그 셋을 하나로
+    만든다 — 놓는 쪽은 무엇이든 되고, 받을 쪽이 없는 동안 file은 그 자리에 있다. **시각은 수정 시각이다**: 앞날이면 그때 도착한다.
+    되풀이는 cron이 file을 놓는 것이고 ploop은 예약을 갖지 않는다. 형식이 없으므로 가르칠 것도 없다. 점으로 시작하는 이름은 쓰는
+    중이다. **받은 turn이 끝나야 사라진다.** 그 전에는 이름 앞에 `.taken-`을 달고 있고, launch와 재개가 되돌린다. 일하는 loop는 tool
+    사이나 정지에서 받고, 쉬는 loop는 timer를 지키던 sh가 5초마다 보다가 깨운다 — 그래서 inbox가 있는 loop는 다른 깨울 것 없이도
+    쉰다. session이 죽으면 sh도 물러난다: 남아서 집으면 받을 사람이 없다. 남이 쓰는 자리라 본문은 매번 새로 지은 표시 사이에 놓는다.
+    기각: 채널마다의 연결 — 놓는 program의 것이다; anchor 없이 듣기 — 청하지 않은 loop를 깨운다.
 
 ### compaction
 
