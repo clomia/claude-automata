@@ -22,6 +22,8 @@ from src.repo import (
     has_origin,
     is_parked,
     is_tx_branch,
+    landed_notice,
+    landed_place,
     origin_head_remedy,
     parked_branches,
     rebase_cmd,
@@ -59,6 +61,8 @@ def build_messages(branch: str, base: str, paused: bool) -> list[str]:
                     "resolve and `git rebase --continue`, or `git rebase --abort`."
                 )
             ]
+        if landed_place(base):
+            return [f"[branch-state-warn] {landed_notice(base)}"]
         return []  # plain detached is an investigation state — tx prescriptions do not apply
     if branch == base:
         messages = [

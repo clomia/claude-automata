@@ -74,6 +74,32 @@ def parked_notice(branch: str) -> str:
     return f"'{branch}' is parked — open a transaction on top of it (/tx:open)."
 
 
+def landed_place(base: str, directory: str | None = None) -> bool:
+    """True iff this detached checkout is where a landing left it.
+
+    A landing ends detached on the merged base where another worktree has the
+    base branch (stack.settle), and that place is closed as the base is.  git's
+    own record of HEAD tells it from any other detached checkout — a bisect, a
+    tag under investigation — which the guards leave alone: the last move came
+    from a transaction straight to `origin/<base>`, and nothing moved it since.
+    """
+    prefix = ("-C", directory) if directory else ()
+    moved = git(*prefix, "log", "-g", "-1", "--format=%gs", "HEAD") or ""
+    return bool(
+        re.fullmatch(
+            rf"checkout: moving from tx-\S+ to origin/{re.escape(base)}", moved
+        )
+    )
+
+
+def landed_notice(base: str) -> str:
+    """The one prescription every guard gives there."""
+    return (
+        f"This checkout stands on the merged '{base}', where a landing left it — "
+        "open a transaction first (/tx:open)."
+    )
+
+
 def has_origin() -> bool:
     """Whether an `origin` remote is configured — without one, tx does not apply."""
     return git("remote", "get-url", "origin") is not None
