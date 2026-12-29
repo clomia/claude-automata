@@ -1174,6 +1174,16 @@ class TestOwnRest:
         assert turn_ends(spoken=False, tool=False) == (2, [])  # an event: asked now
         assert fires(handoff)[0] == 0  # and the waiting timer stands down
 
+        for opened_by_a_person in (True, False):  # a turn is under way: no silence
+            code, handoff = turn_ends(spoken=True, tool=True)
+            if opened_by_a_person:
+                later = time.time() + 5
+                os.utime(ws.spoken_path, (later, later))
+            else:
+                ws.spoken_path.unlink()
+            assert fires(handoff) == (0, "", "")
+            assert not ws.asked_path.exists()  # still owed at that turn's end
+
         code, handoff = turn_ends(spoken=True, tool=True)
         code, _, err = fires(handoff)  # the talk is over
         assert code == 2 and err.startswith("Re-read your anchor")

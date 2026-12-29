@@ -547,7 +547,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     turn도 arm한다**(2026-12): 그런 turn에는 Stop이 오지 않아(StopFailure), Stop에만 걸린 timer는 마지막 하나가
     울린 뒤 끊겼다 — 그 wake의 turn도 실패하면 아무것도 남지 않아, usage limit이나 장애 뒤의 loop는 사람이
     돌아올 때까지 잤다(reset이 24시간 넘게 남은 limit에는 harness의 자동 재개도 시작되지 않는다). 같은 timer를
-    StopFailure에도 걸면 실패한 wake가 다음 timer를 남기고, API가 답하는 첫 wake에서 loop가 이어진다 — 원인을
+    StopFailure에도 걸면 실패한 wake가 다음 timer를 남기고, API가 답하는 첫 wake에서 loop가 이어진다(주간 한도만 예외다 —
+    수용한 한계) — 원인을
     가리지 않고 3h로 상한한다는 같은 원리다(실측 2026-12, 2.1.335: 닿지 않는 endpoint로 연 session에서
     StopFailure의 `asyncRewake` hook이 exit 2로 session을 깨웠고, 그 turn의 실패가 다시 hook을 불렀다 — 문서는
     이 event의 exit code를 버린다고 적지만 background wake는 그 밖이다). **대체된 timer는 1분 안에
@@ -650,9 +651,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     mode를 빼며 elicitation을 취소한다: guard가 하는 일이지만 user·managed·`--settings`에서만 듣고 hook이
     켜짐을 볼 수 없다 — 운영자가 더하는 겹일 수는 있어도 guard를 대신하지 못한다). **usage limit의 자동
     재개에는 상한이 있다**(interactive-mode 문서): 사람의 prompt 없이 세 번까지이고, reset이 24시간 넘게
-    남은 limit(주간 한도)에는 대기 자체가 시작되지 않는다 — 그 뒤의 깨움은 heartbeat의 몫이다(결정 19: 실패한
-    turn도 timer를 남긴다). 비무인
-    session에서 guard는 marker 부재로 즉시 무음이라 사람의 dialog는 평소대로다.
+    남은 limit(주간 한도)에는 대기 자체가 시작되지 않는다 — 그 뒤의 깨움은 heartbeat의 몫이나(결정 19), 주간 한도의
+    메뉴는 그것도 막는다(수용한 한계). 비무인 session에서 guard는 marker 부재로 즉시 무음이라 사람의 dialog는 평소대로다.
 26. **anchor가 제 끝을 선언한다 — `end: own`의 loop는 붙들되 감사하지 않는다.** frontmatter `end: own`은
     `deadline:`처럼 anchor의 사실이다: 끝은 anchor 자신의 것이고(run의 끝은 운영 도구의 완료 command, purpose의
     끝은 `/ploop:off`뿐) 어떤 loop agent도 인증하지 않는다 — 인증할 것이 없으니 advisor가 없고, advisor가 없으니
@@ -821,7 +821,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     지나가고, 물음은 사라지지 않고 **미뤄진다** — 사람이 열지 않은 다음 turn의 끝에, 또는 30분의 침묵 뒤에 온다. 버리지
     않는 이유: 사람이 일을 맡기고 떠난 turn이 "계속할까요"로 멈추면 다음 event까지 묻는 자가 없고, 그것이 정지를
     붙드는 이유다. 미뤄진 물음은 heartbeat의 timer를 탄다: arm이 넘기는 간격과 nonce(`ask-`)만 다르고, 새 turn 끝이 앞선
-    것을 물리므로 대화 하나에 많아야 한 번 온다. 30분은 대화 속의 멈춤보다 길고, prompt cache가 식거나(1시간) idle
+    것을 물리므로 대화 하나에 많아야 한 번 온다. 그 사이 turn이 열렸으면 — gauge가 표시를 다시 쓰거나 거뒀으면 — 울리지
+    않고 물러난다: 도는 일 한가운데에 물음이 떨어지지 않고, 그 turn의 끝이 다시 판정한다. 30분은 대화 속의 멈춤보다 길고, prompt cache가 식거나(1시간) idle
     compaction이 context를 가져가기(약 54분) 전이라 그 request가 아직 싸다. 누가 열었는지는 gauge가 엔진에게서 듣는다:
     command hook에는 답이 없고(`UserPromptSubmit`은 background의 알림에도 오며 `source`를 싣지 않는다 — 2.1.354 실측,
     `docs/research/turn-origin-2026.md`), 표시가 없으면 모든 turn이 종전대로 물음을 받는다. loop 자신의 command는 사람의
@@ -926,6 +927,10 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
 - **docent의 해설은 기록 기반 추론이다** — 기록에 없는 "왜"의 재구성은 오귀속할 수 있다. 교리의
   관측/추론 구분·round 인용이 그 경계를 표시하고, compaction 이후에는 main도 그 기억을 갖지 않으므로
   기록이 최선의 증인이라는 전제는 advisor loop와 공유한다.
+- **주간 한도에 선 loop는 heartbeat가 깨우지 못한다** — 그 한도에서 turn이 끝나면 harness가 `/rate-limit-options` 메뉴를 띄우고,
+  메뉴가 떠 있는 동안 `asyncRewake`의 wake는 배달되지 않는다(실측 2026-12, 2.1.358). 사람이 메뉴를 닫아야 밀린 wake가
+  닿는다. harness가 주는 답은 `CLAUDE_CODE_RETRY_WATCHDOG` — turn이 끝나지 않고 reset까지 기다린다 — 이고, 켜는 것은
+  운영자다: 사람이 앉은 session이 한도에서 보는 것도 함께 바뀐다.
 - **무인 session으로 돌아온 사람도 guard를 받는다** — 질문·승인 요청이 deny되고(결정 25), Manual처럼 묻는
   mode로 `--resume`하면 모든 권한 요청이 deny돼 session을 사실상 쓸 수 없다. 무인 판정은 session
   단위라 사람의 작업은 새 session으로 한다. deny는 안전 방향이라 해악은 불편에 그친다.
