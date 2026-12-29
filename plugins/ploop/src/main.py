@@ -6,8 +6,9 @@ narrate the finished round, keep working, or convene the advisor.  The advisor
 is the completion gate: only its verdict certifies completion.  An anchor that
 declares its own end (frontmatter `end: own`) has no gate: its loop holds every
 stop, never ends itself, and runs neither loop agent (decision 26); one that also
-declares its own rest (`rest: own`) is held once after work and then rests while
-something alive will wake it (decision 30).  The active
+declares its own rest (`rest: own`) is held once after work — a person's turn
+later than others — and then rests while something alive will wake it (decision
+30).  The active
 marker written at /ploop:launch gates the loop; the unattended guard is gated
 by the session having launched at all (guard).
 
@@ -23,7 +24,7 @@ the active gate quietly so the next stop passes (exit 0, the round state
 preserved for resume), on re-arms it so the next stop presents the directive
 (exit 2).  off is the quiet counterpart to auto-termination — no end recap.
 
-Prompt submission is otherwise a non-event for ploop — no hook fires on a typed
+Prompt submission is otherwise a non-event for ploop — no hook here fires on a typed
 user turn, task notification, or scheduled wakeup, so they all pass through an
 armed loop untouched.  An ESC only cuts the turn (no hook fires on an interrupt
 either): the loop stays armed and resumes at the next stop, so the way to pause
@@ -127,6 +128,13 @@ DECLINE_NOTICE = (
 # of sleeping forever.  Should the harness ever stop delivering the wake,
 # behavior degrades to the pre-heartbeat status quo — no new harm.
 HEARTBEAT_SECONDS = 10800
+
+# The question an own-rest loop owes after a turn a person opened waits for this
+# much silence (decision 30): longer than the pauses of a talk, and well inside
+# the hour in which the prompt cache still holds the context and idle compaction
+# has not taken it.  Its timer is the heartbeat's own, told apart by its nonce.
+QUIET_SECONDS = 1800
+QUESTION_NONCE = "ask-"
 
 HEARTBEAT_NOTICE = (
     "Heartbeat: 3 hours without a stop — this session has likely been asleep. "
@@ -734,6 +742,23 @@ def may_rest(anchor: str, event: dict) -> bool:
     return own_rest(anchor) and not awaits_background(event) and will_be_woken(event)
 
 
+def hand_hold(ws: Workspace, anchor: str, rest: bool | None) -> None:
+    """Hand an own-end loop's stop back with the hold, and end the hook (exit 2).
+    An own-rest loop — `rest` not None — is thereby asked."""
+    if rest is not None:
+        ws.asked_path.touch()
+    sys.stderr.write(
+        format_hold(
+            memory_path=ws.memory_path,
+            candidates_path=ws.candidates_path,
+            deadline=deadline_status(anchor, datetime.now().astimezone()),
+            amended=ws.amended_path.exists(),
+            may_rest=rest,
+        )
+    )
+    sys.exit(2)
+
+
 def stop() -> None:
     """Stop hook: record the flight, judge the round, then end the loop or arm the next.
 
@@ -785,24 +810,14 @@ def stop() -> None:
     # Nothing to certify: no slice, ledger, token or count, so no stop can end
     # an own-end loop — /ploop:off or the session's end does.  An own-rest loop
     # that was asked and has done nothing since has answered: the stop passes,
-    # the loop still armed.
+    # the loop still armed.  So does the stop of a turn a person opened — their
+    # answer stands last, and what is owed is asked later (heartbeat_arm).
     anchor = read_anchor(ws)
     if own_end(anchor):
         rest = may_rest(anchor, event) if own_rest(anchor) else None
-        if rest and ws.asked_path.exists():
+        if rest and (ws.asked_path.exists() or ws.spoken_path.exists()):
             sys.exit(0)
-        if rest is not None:
-            ws.asked_path.touch()
-        sys.stderr.write(
-            format_hold(
-                memory_path=ws.memory_path,
-                candidates_path=ws.candidates_path,
-                deadline=deadline_status(anchor, datetime.now().astimezone()),
-                amended=ws.amended_path.exists(),
-                may_rest=rest,
-            )
-        )
-        sys.exit(2)
+        hand_hold(ws, anchor, rest)
 
     ledger = load_ledger(ws.ledger_path)
     phase = ledger["phase"]
@@ -970,31 +985,38 @@ def heartbeat_arm() -> None:
     ("session nonce seconds"); outside an armed loop it prints nothing, and
     the wrapper stands down without sleeping.  So it does at a stop where the
     loop may rest: the nonce alone is written, which retires the older timers,
-    and what is alive to wake the session has the watch (decision 30).  A turn
-    the API failed answered nothing, and always leaves a timer.
+    and what is alive to wake the session has the watch (decision 30) — unless
+    the turn was a person's and left the question open, which then waits out
+    QUIET_SECONDS of silence.  A turn the API failed answered nothing, and
+    always leaves a timer.
     """
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
     if not ws.active_path.exists():
         sys.exit(0)
-    nonce = uuid.uuid4().hex
-    ws.heartbeat_nonce_path.write_text(nonce)
+    nonce, seconds = uuid.uuid4().hex, HEARTBEAT_SECONDS
     failed = event.get("hook_event_name") == "StopFailure"
-    if not failed and may_rest(read_anchor(ws), event):
-        sys.exit(0)
-    sys.stdout.write(f"{ws.session_id} {nonce} {HEARTBEAT_SECONDS}")
+    rests = not failed and may_rest(read_anchor(ws), event)
+    owes = rests and ws.spoken_path.exists() and not ws.asked_path.exists()
+    if owes:
+        nonce, seconds = QUESTION_NONCE + nonce, QUIET_SECONDS
+    ws.heartbeat_nonce_path.write_text(nonce)
+    if owes or not rests:
+        sys.stdout.write(f"{ws.session_id} {nonce} {seconds}")
 
 
 def heartbeat_fire() -> None:
     """Second phase of the heartbeat timer: wake the session or stand down.
 
-    Runs HEARTBEAT_SECONDS after the turn end that armed it, unless the
+    Runs once the interval of the turn end that armed it is over, unless the
     wrapper saw that nonce replaced first (bin/ploop-hook).  Stands down
     (exit 0) when the loop ended or paused (active marker gone) or a later turn
     end wrote a newer nonce — its own timer owns the watch.  Otherwise the
     session was silent for the whole interval: exit 2 delivers HEARTBEAT_NOTICE
     as the wake (asyncRewake), and the woken turn's own end — a stop, or
-    another failure while the API still refuses — arms the next timer.
+    another failure while the API still refuses — arms the next timer.  A timer
+    that carried a question delivers the hold instead: the loop is asked, and
+    answering it without a tool call lets it rest.
     """
     if len(sys.argv) < 3:
         sys.exit(0)
@@ -1006,6 +1028,8 @@ def heartbeat_fire() -> None:
         sys.exit(0)
     if not ws.active_path.exists() or current != nonce:
         sys.exit(0)
+    if nonce.startswith(QUESTION_NONCE):
+        hand_hold(ws, read_anchor(ws), rest=True)
     sys.stderr.write(HEARTBEAT_NOTICE)
     sys.exit(2)
 
@@ -1430,6 +1454,7 @@ def on_command() -> None:
     ws.advisor_running_path.unlink(missing_ok=True)
     ws.advisor_stopped_path.unlink(missing_ok=True)
     ws.asked_path.unlink(missing_ok=True)
+    ws.spoken_path.unlink(missing_ok=True)
     ws.advice_path.unlink(missing_ok=True)
     ws.narration_path.unlink(missing_ok=True)
     save_ledger(ws.ledger_path, {**ledger, "phase": FRESH, "anomalies": 0})

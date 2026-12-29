@@ -133,6 +133,13 @@ class Workspace:
         return self.path("asked")
 
     @property
+    def spoken_path(self) -> Path:
+        """Stands while the latest turn is one a person's words opened — left by
+        hooks/gauge.ts, the only one told; its absence says nothing more than
+        that nobody is known to have spoken (decision 30)."""
+        return self.path("spoken")
+
+    @property
     def heartbeat_nonce_path(self) -> Path:
         return self.path("heartbeat_nonce")
 
@@ -238,6 +245,7 @@ class Workspace:
             self.heartbeat_nonce_path,
             self.tool_batch_path,
             self.asked_path,
+            self.spoken_path,
             self.advice_path,
             self.narration_path,
             self.candidates_path,

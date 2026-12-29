@@ -30,6 +30,7 @@ from src.main import (
     PLAN_MODE_DENIAL,
     PREPARE_MARGIN_TOKENS,
     QUESTION_DENIAL,
+    QUIET_SECONDS,
     amend_anchor,
     awaits_background,
     compact_note,
@@ -1137,6 +1138,51 @@ class TestOwnRest:
         assert left_a_timer is not rests
         assert beat(hook_event_name="StopFailure")[1] is True
 
+    def test_a_persons_turn_ends_with_its_answer_and_is_asked_later(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Whatever a turn a person opened did, its stop passes: the answer
+        stands last.  The question it owes is not lost — it waits out a silence
+        on a timer of its own, which hands over the hold, or for the next turn
+        nobody typed.  A turn that owes nothing leaves no timer."""
+        self.launch_state(tmp_path, monkeypatch)
+        ws = Workspace.from_env("s1")
+        alive = {"background_tasks": [MONITOR]}
+
+        def turn_ends(*, spoken, tool):
+            """The turn's stop and what its heartbeat hook hands the runner."""
+            if spoken:
+                ws.spoken_path.touch()
+            else:
+                ws.spoken_path.unlink(missing_ok=True)
+            if tool:
+                run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)
+            code = run_hook(stop, monkeypatch, capsys, **self.EVENT, **alive)[0]
+            handoff = run_hook(
+                heartbeat_arm, monkeypatch, capsys, **self.EVENT, **alive
+            )[1]
+            return code, handoff.split()
+
+        def fires(handoff):
+            monkeypatch.setattr("sys.argv", ["heartbeat-fire", *handoff[:2]])
+            return run_hook(heartbeat_fire, monkeypatch, capsys)
+
+        assert turn_ends(spoken=False, tool=True) == (2, [])
+        assert turn_ends(spoken=True, tool=False) == (0, [])  # nothing owed
+        code, handoff = turn_ends(spoken=True, tool=True)
+        assert (code, handoff[2]) == (0, str(QUIET_SECONDS))
+        assert turn_ends(spoken=False, tool=False) == (2, [])  # an event: asked now
+        assert fires(handoff)[0] == 0  # and the waiting timer stands down
+
+        code, handoff = turn_ends(spoken=True, tool=True)
+        code, _, err = fires(handoff)  # the talk is over
+        assert code == 2 and err.startswith("Re-read your anchor")
+        assert "answer without a tool call: the loop rests" in err
+        assert turn_ends(spoken=False, tool=False) == (0, [])
+
+        ws.spoken_path.touch()  # nothing alive to wake it: held, whoever spoke
+        assert run_hook(stop, monkeypatch, capsys, **self.EVENT)[0] == 2
+
 
 # ── compaction preparation ──
 
@@ -1253,20 +1299,22 @@ class TestCompactionPreparation:
         assert str(ws.memory_path) in brief_of(out)
         assert run_hook(post_tool_batch, monkeypatch, capsys, **main) == (0, "", "")
 
-    def test_the_gauge_leaves_the_mark_the_hooks_brief_on(self, tmp_path, monkeypatch):
-        """The gauge module is the other half of that mark, in another
-        language: it writes it for an armed session's agent at the same margin.
-        A name or a figure changed on one side alone silences it."""
+    def test_the_gauge_leaves_the_marks_the_hooks_judge_by(self, tmp_path, monkeypatch):
+        """The gauge module is the other half of two marks, in another
+        language: an armed session's agent within the same margin, and a turn a
+        person opened.  A name or a figure changed on one side alone silences
+        it.  And it is the plugin's one module: Claude Code refuses to load a
+        plugin that lists a second (2.1.354)."""
         ws, _, _ = self.arm(tmp_path, monkeypatch)
         hooks = Path(__file__).parents[1] / "hooks"
         gauge = (hooks / "gauge.ts").read_text()
-        for path in (ws.active_path, ws.compacting_path("${agent}")):
+        marks = (ws.active_path, ws.compacting_path("${agent}"), ws.spoken_path)
+        for path in marks:
             assert "${session}" + path.name.removeprefix(ws.session_id) in gauge
         assert "[^A-Za-z0-9_-]" in gauge
         assert f"const MARGIN = {PREPARE_MARGIN_TOKENS:_}\n" in gauge
-        assert json.loads((hooks / "hooks.json").read_text())["modules"] == [
-            "./gauge.ts"
-        ]
+        modules = json.loads((hooks / "hooks.json").read_text())["modules"]
+        assert modules == ["./gauge.ts"]
 
     def test_only_the_windows_compaction_moves_the_mark(
         self, tmp_path, monkeypatch, capsys
