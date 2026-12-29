@@ -601,6 +601,11 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     종료권으로 보존된다(결정 14). purpose anchor는 이 instruction 밖이다 — 그 cadence는 결정 26이다
     (define-purpose가 `end: own`을 쓴다; key 없이 쓰인 purpose anchor는 advisor loop로 돌고 instruction이
     종결 token을 막는다).
+    **harness가 주는 판정자로 바꾸지 않는다** (2026-12 문서, 2.1.358까지). `/goal`은 같은 자리에서 정지를 되돌리지만
+    그 evaluator는 대화만 읽고 tool을 부르지 않아 상태를 실측하지 못하고, 완수 없는 anchor는 "impossible" 판정이
+    풀어 버린다 — 대화가 스스로 증명하는 짧은 목표에는 `/goal`이 더 싸고, loop는 그 자리를 다투지 않는다. Stop의
+    agent hook(`type: "agent"`)은 tool을 쥔 판정자라 소집의 간접(결정 2)을 없앨 자리지만, experimental이고 매 정지마다
+    판정한다 — 여기서 폐지한 per-round 구독이다. 소집 시점을 main이 정할 수 있게 되면 다시 본다.
 23. **narration은 per-stop, narrator는 main이 직접 호출한다.** 감사가 드물어지면 "마지막 감사 이후
     전체"가 한 slice가 되어 narrator context를 넘을 수 있다 — per-stop cadence는 slice를 구조적으로
     한 round로 bound하고, loop.log를 실시간 flight recorder로 유지하며(docent·recap·감사 입력의 단일
