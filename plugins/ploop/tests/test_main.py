@@ -2014,6 +2014,7 @@ class TestSubagentStop:
     def test_advisor_stop_clears_running_and_records_provenance(
         self, tmp_path, monkeypatch
     ):
+        (tmp_path / "s1_anchor.md").touch()
         (tmp_path / "s1_advisor_running").touch()
         arrange(
             tmp_path,
@@ -2028,6 +2029,7 @@ class TestSubagentStop:
         """The stop payload has carried the bare name as well as the scoped
         registration name — both forms must clear the marker, else it strands
         and stalls the loop."""
+        (tmp_path / "s1_anchor.md").touch()
         (tmp_path / "s1_advisor_running").touch()
         arrange(
             tmp_path,
@@ -2036,6 +2038,16 @@ class TestSubagentStop:
         )
         subagent_stop()
         assert not (tmp_path / "s1_advisor_running").exists()
+
+    def test_a_session_without_a_loop_keeps_no_trace(self, tmp_path, monkeypatch):
+        arrange(
+            tmp_path,
+            monkeypatch,
+            json.dumps({"session_id": "s1", "agent_type": "advisor"}),
+        )
+        with pytest.raises(SystemExit):
+            subagent_stop()
+        assert not list(tmp_path.glob("s1_*"))
 
     def test_narrator_stop_leaves_marker(self, tmp_path, monkeypatch):
         (tmp_path / "s1_advisor_running").touch()

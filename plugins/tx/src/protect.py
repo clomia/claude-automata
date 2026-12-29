@@ -1,5 +1,5 @@
 """Block edits to tracked files where the base is checked out or a transaction is
-parked. When it cannot tell, it blocks. It never touches the network."""
+parked. It never touches the network."""
 
 import json
 import sys
@@ -48,7 +48,3 @@ def main() -> None:
 
     print(f"[branch-protect-block] {reason}", file=sys.stderr)
     sys.exit(2)
-
-
-if __name__ == "__main__":
-    main()

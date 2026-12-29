@@ -193,7 +193,9 @@ class GitHub:
             return "", ""
         if args[:2] == ["pr", "ready"]:
             number = int(args[2])
-            self.pulls[number]["draft"] = False
+            self.pulls[number]["draft"] = "--undo" in args
+            if "--undo" in args:
+                return "", ""
             if not self.pulls[number].get("opening") and self.gate(number):
                 self.gated_runs.append(number)  # the opening's run, created too late
             if self.gate(number):
@@ -487,6 +489,16 @@ def test_parked_transactions_stack_and_land_together(world, monkeypatch, capsys)
     assert run(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
     assert run(repo, "branch", "--list", "tx-*") == ""
     assert all((repo / f"{name}.txt").exists() for name in "abc")
+
+
+def test_a_landing_that_ended_waiting_parks_as_a_draft(world, monkeypatch, capsys):
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    github.gated_outcome = "pending"
+    assert close(monkeypatch, capsys, stack.land, "a")[0] == 3
+    assert not github.pulls[1]["draft"]
+    assert close(monkeypatch, capsys, stack.park, "a")[1] == "parked tx-a: #1 (draft)\n"
+    assert github.pulls[1]["draft"]
 
 
 @pytest.mark.parametrize(

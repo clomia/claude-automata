@@ -175,7 +175,7 @@ def handlers(settings: dict, event: str, mark: str) -> list[dict]:
     return [
         {**group, "hooks": [handler]}
         for group in (groups if isinstance(groups, list) else [])
-        for handler in group["hooks"]
+        for handler in group.get("hooks") or []
         if mark in str(handler.get("command"))
     ]
 

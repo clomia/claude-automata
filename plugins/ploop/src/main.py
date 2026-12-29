@@ -736,7 +736,7 @@ def subagent_stop() -> None:
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
     agent_type = str(event.get("agent_type") or event.get("subagent_type") or "")
-    if agent_type not in ADVISOR_TYPES:
+    if agent_type not in ADVISOR_TYPES or not ws.anchor_path.exists():
         sys.exit(0)
     ws.advisor_running_path.unlink(missing_ok=True)
     ws.advisor_stopped_path.touch()

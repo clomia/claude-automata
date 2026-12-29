@@ -252,6 +252,9 @@ def test_a_session_is_held_against_what_its_machine_converged_to(tmp_path, monke
     assert not updater.unconverged(
         versions, {**CONVERGED_SETTINGS, "permissions": {"defaultMode": "plan"}}
     )
+    start = [*CONVERGED_SETTINGS["hooks"]["SessionStart"], {"matcher": "startup"}]
+    hosts = {**CONVERGED_SETTINGS["hooks"], "SessionStart": start}
+    assert not updater.unconverged(versions, {**CONVERGED_SETTINGS, "hooks": hosts})
 
     # a record in an earlier form — a time, versions under a path, or one
     # without the hooks — is none

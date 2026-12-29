@@ -56,8 +56,8 @@ const synod = async (agoraName, task, opts = {}) => {
 const outcome = (status, extra = {}) =>
   halted ? { status: 'interrupted', at: halted, agoraPath, ...extra } : { status, agoraPath, ...extra }
 
-// 한 stage의 독립 agent는 lane 수만큼만 동시에 돈다 — 폭의 근거는 root ARCHITECTURE.md 결정 기록.
-// 하나가 죽어도 run은 계속된다.
+// 한 stage의 독립 agent는 lane 수만큼만 동시에 돈다 — 폭의 근거는 root ARCHITECTURE.md.
+// 한 호출이 던져도 나머지는 돈다.
 const WIDTH = 4
 const lanes = async (tasks) => {
   const out = new Array(tasks.length).fill(null)
@@ -362,7 +362,7 @@ ${agoraPath}/ 전체(계획들과 review-* 검수 기록)를 읽어 context를 �
 검수 내용을 기반으로 각 계획의 proposal.md를 제자리에서 개선하라.
 계획의 분할·병합·폐기는 ${plansDir}/ 에 같은 형식으로 반영하라.
 ${PRINCIPLE}
-개선이 끝나면 최종 계획들의 실행 순서를 ${agoraPath}/doc-manager/execution-order.md 에 기록하고, 그 순서를 계획 name 배열로 반환하라 — 이 배열에 있는 계획만 실행된다.`,
+개선이 끝나면 최종 계획들의 실행 순서를 계획 name 배열로 반환하라 — 이 배열에 있는 계획만 실행된다.`,
   { label: 'refine', schema: ORDER_SCHEMA },
 )
 // Refine은 계획을 분할·병합·폐기할 수 있다 — executionOrder가 실행 집합의 정본이다.

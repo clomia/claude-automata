@@ -11,4 +11,4 @@ ENTRIES = {
 }
 
 sys.argv = sys.argv[1:]
-ENTRIES[sys.argv[0]]()
+sys.exit(ENTRIES[sys.argv[0]]())

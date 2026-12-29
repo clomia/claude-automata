@@ -27,7 +27,7 @@ Claude Code ends its turn the moment it believes it's finished, and loses the de
 | Plugin | Memory role |
 |---|---|
 | **ploop** | working memory: a single session sails autonomously for days; an independent advisor judges every completion claim |
-| **tx** | consolidation: the screening gate into long-term memory (independent verify, CI, squash merge) |
+| **tx** | consolidation: the screening gate into long-term memory (verify, CI, squash merge) |
 | **refine** | re-grounding: large-scale workflows that eliminate technical debt |
 
 Long-term memory is the repository's own git-tracked text, not a database. Recall is grep. Whatever never passes the gate dies with the loop, on purpose.
@@ -49,7 +49,7 @@ Your agent reads [INSTALL.md](https://github.com/clomia/claude-automata/blob/mai
 /ploop:launch [anchor text]    # hand it to the loop in a fresh bypassPermissions session
 ```
 
-Declare the mission done and a hook blocks the stop, demanding an audit by an independent advisor with access to the whole story; the loop ends only when the advisor certifies completion.
+Declare the mission done and a hook blocks the stop, demanding an audit by an independent advisor with access to the whole story.
 
 ```
 agent   › Mission accomplished. Stopping.
@@ -63,8 +63,8 @@ Six rounds later the advisor ends the turn. [Watch a full round on the site.](ht
 
 <br>
 
-- init sets Auto-Compact; keep it on. The loop runs unattended: open its session with `claude --permission-mode bypassPermissions` (it refuses to launch otherwise), and nothing in it waits for a human — every approval it would ask for is declined and the loop moves on.
-- `/ploop:off` pauses the loop. `/ploop:on` resumes or restores it, even after an accidental ESC, an API error, or a session limit (interrupt with ESC first if a turn is running). Nothing else stops the loop.
+- Keep Auto-Compact on. The loop runs unattended: open its session with `claude --permission-mode bypassPermissions` (it refuses to launch otherwise), and nothing in it waits for a human — every approval it would ask for is declined and the loop moves on.
+- `/ploop:off` pauses the loop. `/ploop:on` resumes or restores it, even after an accidental ESC, an API error, or a session limit (interrupt with ESC first if a turn is running).
 - `/ploop:docent` reports the loop's progress. Run it in a **separate session, same directory**: questions go to the docent, and the loop session stays untouched.
 - `/ploop:prepare-compact` goes before a manual `/compact`: the agent clears its work environment of what has served its purpose, then brings the loop memory up to date. Ahead of an automatic compaction the loop is told the same on its own.
 - `/ploop:rebalance` is the mid-course review of a long loop: the agent reviews the path so far, the path ahead and its strategy from the records, and amends the anchor itself where the direction has moved.

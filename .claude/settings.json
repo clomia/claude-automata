@@ -5,7 +5,6 @@
 	"idleCompaction": false,
 	"effortLevel": "xhigh",
 	"includeCoAuthoredBy": false,
-	"gitAttribution": false,
 	"enableAllProjectMcpServers": true,
 	"autoMemoryEnabled": false,
 	"disableAgentView": true,

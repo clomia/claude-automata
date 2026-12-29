@@ -54,11 +54,11 @@ hook 등록 없이 동작해야 하고(MUST — hooks.json에 docent 항목이 �
 #### Scenario: 교리 주입
 
 - **WHEN** 사용자가 별도 session에서 `/ploop:docent`를 호출하면
-- **THEN** docent 교리와 resolver 사용법이 주입되고 ploop의 어떤 hook도 fire하지 않는다
+- **THEN** docent 교리와 resolver 사용법이 주입된다
 
 ### Requirement: Resolver는 호출 project의 loop만 열거한다
 
-`docent` console script는 data dir의 `{session}_anchor.md` glob으로 loop들을 발견하되, 호출 project directory에서 launch된
+resolver는 data dir의 `{session}_anchor.md` glob으로 loop들을 발견하되, 호출 project directory에서 launch된
 것으로 판정된 session("적힌 directory가 loop의 귀속이다")만 출력해야 한다(MUST). 그 밖 — 타 directory launch·판정 불가 — 은 출력해서는 안
 되며(MUST NOT), 숨긴 개수를 내용 없는 1행으로 고지해야 한다(SHALL — 무언의 절삭 금지). `--exclude-converged` flag가 주어지면 phase가 converged인
 session을 추가로 제외하고 제외 개수를 1행 고지해야 한다(SHALL).
@@ -105,7 +105,7 @@ slice·ledger·memory·candidates)를 출력해야 한다(SHALL). 정렬은 acti
 
 resolver는 호출 project directory를 `--project-dir` flag → `CLAUDE_PROJECT_DIR` env → process cwd 순으로 해석해야
 하며(SHALL), 빈 문자열 flag·env는 미설정으로 취급해야 한다(MUST). docent skill은 resolver 호출에 `--project-dir
-"${CLAUDE_PROJECT_DIR}"`를 관통시켜야 한다(SHALL) — Bash 환경에는 CLAUDE_* 변수가 주입되지 않으므로(실측 2026-07, v2.1.216) skill 본문
+"${CLAUDE_PROJECT_DIR}"`를 관통시켜야 한다(SHALL) — Bash 환경에는 `CLAUDE_PROJECT_DIR`이 없으므로(실측 2026-12, 2.1.354) skill 본문
 placeholder 치환이 유일한 전달 lane이다.
 
 #### Scenario: 빈 flag는 미설정이다
@@ -125,13 +125,8 @@ cwd → process cwd)를 `{session}_project`에 기록해야 한다(SHALL). round
 
 ### Requirement: 적힌 directory가 loop의 귀속이다
 
-session은 launch provenance 기록(`{session}_project`)이 해석된 path와 같을 때만 이 directory의 것이다(SHALL). 기록이 없거나 읽을 수 없는
-session은 노출해서는 안 되고(MUST NOT) 숨김 개수로만 고지되며, 한 session의 손상이 목록 전체를 죽여서는 안 된다(MUST NOT).
-
-#### Scenario: 다른 곳에서 launch된 loop
-
-- **WHEN** session의 provenance 기록이 타 directory를 가리키면
-- **THEN** 그 session은 출력에 없고 숨김 개수에 계수된다
+session은 launch provenance 기록(`{session}_project`)이 해석된 path와 같을 때만 이 directory의 것이다(SHALL). 기록이 없거나 읽을 수 없으면
+판정 불가이고, 한 session의 손상이 목록 전체를 죽여서는 안 된다(MUST NOT).
 
 #### Scenario: 기록을 읽을 수 없다
 

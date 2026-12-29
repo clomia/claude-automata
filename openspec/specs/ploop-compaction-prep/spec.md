@@ -49,8 +49,7 @@ compaction SHALL deliver nothing.
 
 The harness's figures SHALL be read through its hooks-module interface, which is early access, and only for
 the main agent and subagents on the main agent's model. Where that interface gives nothing — turned off,
-failing, changed, or silent for the agent — briefs SHALL be sent on the announcement alone, and
-no other behavior of the loop SHALL change.
+failing, changed, or silent for the agent — briefs SHALL be sent on the announcement alone.
 
 #### Scenario: The interface gives nothing
 
@@ -79,8 +78,8 @@ agent now knows, with the memory's path. It SHALL name no kind of thing to clear
 ### Requirement: An agent hears of its compaction ahead, and none is held
 
 In an armed loop, an agent — the main agent or a subagent other than the loop's advisor and narrator — SHALL
-get the same brief once between two of its compactions, at its first tool batch after either of these holds, and
-otherwise never: the harness's own figures put its context within 60,000 tokens of its compaction point, or the
+get the same brief once between two of its compactions, at its first tool batch after either of these holds:
+the harness's own figures put its context within 60,000 tokens of its compaction point, or the
 harness has announced an automatic compaction of the agent. The loop SHALL never block or delay a compaction.
 
 #### Scenario: Context nears the harness's compaction point

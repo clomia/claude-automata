@@ -451,6 +451,8 @@ def park() -> None:
     args = parser("park").parse_args()
     _, slug, branches, _, pulls = prepare(args, landing=False)
     set_light(slug, pulls[-1], args.light or is_light(pulls[-1]))
+    if not pulls[-1]["isDraft"]:  # a landing that ended waiting left it ready
+        gh("pr", "ready", str(pulls[-1]["number"]), "--undo", "--repo", slug)
     note_branch(branches[-1], "parked", "true")
     under = f" on #{pulls[-2]['number']}" if len(pulls) > 1 else ""
     print(f"parked {branches[-1]}: #{pulls[-1]['number']} (draft){under}")

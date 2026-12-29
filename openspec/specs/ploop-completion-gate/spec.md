@@ -63,7 +63,7 @@ SHALL NOT enter the judgment.
 
 #### Scenario: Second silence is the emergency stop
 
-- **WHEN** a second consecutive anomaly occurs
+- **WHEN** a bare stop is the second consecutive anomaly
 - **THEN** the loop ends stating no completion verdict was issued, the phase stays
   advising, and the end notice directs a loop-log recap
 
@@ -88,10 +88,9 @@ with the malfunction cause.
 
 ### Requirement: Per-stop narration is the flight recorder
 
-The hook SHALL cut each round's transcript slice at every armed stop of an advisor loop, and the directive
-SHALL have the main agent run the narrator on it each round. The narration read at the next stop SHALL be
-appended to the loop log as that round's entry; audit reports SHALL be appended verbatim as Audit entries; a
-skipped narrator relay SHALL degrade to an unnarrated round, never an anomaly. The advisor's action-history
+The hook SHALL cut a round's transcript slice with every directive it hands over, and the directive SHALL have
+the main agent run the narrator on it. The narration read at the next stop SHALL be appended to the loop log as
+that round's entry; a skipped narrator relay SHALL degrade to an unnarrated round, never an anomaly. The advisor's action-history
 input SHALL be the loop log followed by the freshest narration.
 
 #### Scenario: Narration lands one stop behind
@@ -136,8 +135,8 @@ cleared at the arm.
 
 - **WHEN** a report file exists at a stop with no provenance (token unconsumed,
   no advisor stop observed)
-- **THEN** no verdict is recorded — the stop is judged working or bare on its
-  transcript growth and the file is cleared as the next round arms
+- **THEN** no verdict is recorded — the stop is judged working or bare and the file is
+  cleared as the next round arms
 
 #### Scenario: Provenance survives PreToolUse drift
 

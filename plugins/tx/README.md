@@ -19,7 +19,8 @@ independent agent with a clean context; it is worth its cost for a complex chang
   `npx` at a version tx pins; nothing is installed.
 - GitHub CLI (`gh`), its token with the `workflow` scope. A fine-grained token needs write access to Contents, Pull
   requests and Workflows, and read access to Actions and Commit statuses. GitHub gives such a token no check runs, so a
-  landing says when it could not see an App's; make that check required, and GitHub holds the merge for it.
+  landing says when it could not see an App's; make that check required, and GitHub holds the merge for it. The first
+  landing of a series sets the repository's squash title to the pull request's, which takes admin rights.
 
 ```
 claude plugin install tx@claude-automata
@@ -59,7 +60,7 @@ is overwritten.
 | `branch-protect-block` | edits | Blocks editing tracked files on the base and on a parked transaction |
 | `base-commit-block` | `git commit` | Blocks committing there, for what an edit guard cannot see |
 | `branch-state-warn` | session start | Says where the branch stands: on the base, parked, open for long, behind |
-| `git-sync` | stop | Holds the stop of a transaction the base has moved ahead of, until it is rebased |
+| `git-sync` | stop | Asks for a rebase when the base has moved ahead of the transaction |
 
 `/tx:git-sync-off` pauses the last one for work a rebase would invalidate, per worktree, until `/tx:git-sync-on`. A close
 rebases all the same.

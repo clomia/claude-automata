@@ -55,8 +55,8 @@ const synod = async (agoraName, task, opts = {}) => {
 const outcome = (status, extra = {}) =>
   halted ? { status: 'interrupted', at: halted, agoraPath, ...extra } : { status, agoraPath, ...extra }
 
-// 한 stage의 독립 agent는 lane 수만큼만 동시에 돈다 — 폭의 근거는 root ARCHITECTURE.md 결정 기록.
-// 하나가 죽어도 run은 계속된다.
+// 한 stage의 독립 agent는 lane 수만큼만 동시에 돈다 — 폭의 근거는 root ARCHITECTURE.md.
+// 한 호출이 던져도 나머지는 돈다.
 const WIDTH = 4
 const lanes = async (tasks) => {
   const out = new Array(tasks.length).fill(null)

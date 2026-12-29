@@ -22,7 +22,7 @@ anchor without frontmatter or without the key declares no deadline.
 #### Scenario: Timezone missing
 
 - WHEN the frontmatter holds `deadline: 2026-08-04T22:00`
-- THEN the deadline is unreadable and its raw value is surfaced, not dropped
+- THEN the deadline is unreadable and the start of its raw value is surfaced
 
 #### Scenario: No declaration
 
@@ -57,7 +57,7 @@ machinery SHALL NOT pause, stop, or gate the loop on the deadline.
 #### Scenario: Unreadable declaration
 
 - **WHEN** the frontmatter's `deadline:` value cannot be parsed as an aware datetime
-- **THEN** the directive surfaces `deadline: unreadable:` with the raw value and
+- **THEN** the directive surfaces `deadline: unreadable:` with the start of the raw value and
   keeps the normal branches
 
 #### Scenario: No deadline declared

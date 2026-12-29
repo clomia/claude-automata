@@ -1,5 +1,5 @@
 """The unattended contract — ploop and refine answer the same dialogs of their
-own unattended sessions, with the same words (root ARCHITECTURE, 무인 계약).
+own unattended sessions, with the same words (root ARCHITECTURE.md).
 
 Each plugin owns its guard (plugin runtimes share no code), so nothing but this
 check keeps the two copies from drifting apart: the wiring, and the answers the

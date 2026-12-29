@@ -189,7 +189,3 @@ def main() -> None:
             deny(f"[base-commit-block] {landed_notice(base)}")
         if is_parked(branch, target):
             deny(f"[base-commit-block] {parked_notice(branch)}")
-
-
-if __name__ == "__main__":
-    main()
