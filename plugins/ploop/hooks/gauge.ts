@@ -1,17 +1,22 @@
 import type { EngineInterface, Register, TurnStepResult } from 'claude-code'
 
-// What only the engine knows, read where the engine knows it.  Two marks in an
-// armed loop, both for the hooks to judge by: an agent's context came within
-// the margin of the size at which the engine will compact it (decision 28),
-// and the main agent sent a request since its last stop (decision 30).
+// What only the engine knows, read where the engine knows it.  Marks in an
+// armed loop, for the hooks to judge by: an agent's context came within the
+// margin of the size at which the engine will compact it (decision 28), how
+// full the main agent's is once that is worth a quiet point (decision 31), and
+// that the main agent sent a request since its last stop (decision 30).  And
+// the one act only the engine offers: the compaction the main agent called for,
+// as its turn ends (decision 31).
 // This surface is early access and may change between releases: whatever it
 // stops giving leaves no mark, and the hooks carry on alone.  A plugin has one
 // hooks module — a second entry in hooks.json keeps the whole plugin from
 // loading.
 const MARGIN = 60_000
+const FULL = 0.7
 
 let mainModel: string | undefined
 let data: string | undefined
+let compacting = false
 
 // The path its marks begin with, while the session's loop is armed.
 const armed = async ($: EngineInterface) => {
@@ -37,26 +42,55 @@ const near = async (
     usage.output_tokens
   const { context } = await $.session.usage({ breakdown: 'summary' })
   const threshold = context.breakdown?.autoCompactThreshold ?? 0
+  if (agentId === undefined) {
+    const full = `${session}_full`
+    const share = threshold > 0 ? tokens / threshold : 0
+    if (share >= FULL) await $.fs.write(full, `${Math.round(100 * share)}`)
+    else if (await $.fs.exists(full)) await $.fs.remove(full)
+  }
   if (!(threshold > MARGIN && tokens >= threshold - MARGIN)) return
   const agent = (agentId ?? '').replace(/[^A-Za-z0-9_-]/g, '_') || 'main'
   await $.fs.write(`${session}_compacting_${agent}`, '')
 }
 
-const underWay = async ($: EngineInterface, agentId: string | undefined) => {
+const underWay = async ($: EngineInterface, agentId: string | undefined, index: number) => {
   if (agentId !== undefined) return
   const session = await armed($)
-  if (session) await $.fs.write(`${session}_turn`, '')
+  if (!session) return
+  await $.fs.write(`${session}_turn`, '')
+  const call = `${session}_compact`
+  if (index === 0 && (await $.fs.exists(call))) await $.fs.remove(call)
+}
+
+// One turn's end can be told twice, and the second must not compact again: the
+// flag is read and set with nothing awaited in between.
+const compact = async ($: EngineInterface) => {
+  const session = await armed($)
+  const call = `${session}_compact`
+  if (!session || !(await $.fs.exists(call)) || (await $.fs.read(call)) !== 'due') return
+  if (compacting) return
+  compacting = true
+  try {
+    await $.session.compact()
+  } finally {
+    compacting = false
+  }
 }
 
 export const register: Register = on => {
   on('turn.step', async function* ($, e, next) {
     try {
-      await underWay($, e.agentId)
+      await underWay($, e.agentId, e.index)
     } catch {}
     const response = yield* next(e)
     try {
       await near($, e.agentId, response.usage)
     } catch {}
     return response
+  })
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    if (e.agentId === undefined && e.reason === 'answer') compact($).catch(() => {})
+    return result
   })
 }

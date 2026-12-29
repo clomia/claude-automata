@@ -5,8 +5,8 @@
 ploop loop과 refine workflow는 실사용 전부가 무인이다 — 사람의 개입이 필요한 작업은 애초에 바닐라
 Claude Code로 한다(owner, 2026-09-28, 반년 운용 관측). 그런데 무인 run을 멈춰 세우는 dialog가 남아
 있다: bypass 모드에서도 harness는 critical-path `rm`·`AskUserQuestion`·plan 승인·MCP elicitation을
-사람에게 묻고, plan 승인은 idle로 절대 풀리지 않는다. lora worker는 이 틈을 자체 hook 네 개와
-settings로 메워 왔다 — 같은 보장이 plugin 밖에 중복돼 있고, lora 밖의 사용자는 무방비다.
+사람에게 묻고, plan 승인은 idle로 절대 풀리지 않는다. 한 소비자의 worker는 이 틈을 자체 hook 네 개와
+settings로 메워 왔다 — 같은 보장이 plugin 밖에 중복돼 있고, 그 밖의 사용자는 무방비다.
 
 동시에 `claude-automata init`이 project `.claude/settings.json`에 쓰는
 `permissions.defaultMode="bypassPermissions"`는 harness가 project scope에서 무시한다 — 무효일 뿐
@@ -51,5 +51,5 @@ settings로 메워 왔다 — 같은 보장이 plugin 밖에 중복돼 있고, l
   `.github/workflows/site-truth-check.yml`, root `pyproject.toml` 0.3.4 → 0.4.0.
 - README.md·README.ko.md·site(en·ko)·root ARCHITECTURE.md, 이 repo의 `.claude/settings.json`.
 - `docs/research/unattended-dialogs-2026.md` — 실측 기록.
-- 하류(follow-up, 이 transaction 밖): lora가 중복 장치(hook 네 개·EnterPlanMode deny·AFK timeout·
+- 하류(follow-up, 이 transaction 밖): 그 소비자가 중복 장치(hook 네 개·EnterPlanMode deny·AFK timeout·
   askUserQuestionTimeout)를 걷고 plugin pin을 올린다.

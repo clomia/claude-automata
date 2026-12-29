@@ -17,6 +17,7 @@ ENTRIES = {
     "prepare-command": main.prepare_command,
     "rebalance-command": main.rebalance_command,
     "amend-anchor": main.amend_anchor,
+    "compact-at-rest": main.compact_at_rest,
     "guard": main.guard,
     "launch": main.launch,
     "off-command": main.off_command,

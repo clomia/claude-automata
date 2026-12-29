@@ -226,6 +226,8 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `{session}_asked` | hook (Stop) | 쉼을 선언한 loop에 hold로 물었고 그 뒤로 main이 tool을 쓰지 않았다는 marker — main의 tool batch·`/ploop:on`·launch가 지움(결정 30) |
 | `{session}_turn` | gauge | 마지막 정지 뒤로 main이 request를 보냈다는 표시 — 정지가 지움(결정 30) |
 | `{session}_thresholds.json` | hook (SessionStart `compact`) | model별로 이 session에서 window가 일으킨 마지막 compaction이 가져간 context 크기 — 다음 compaction이 올 자리(결정 28) |
+| `{session}_full` | gauge | main의 context가 compaction 지점의 몇 %인지, 70% 이상인 동안 — 그 아래의 request(gauge)·main의 compaction·launch가 지움(결정 31) |
+| `{session}_compact` | `compact-at-rest` · hook (PostToolBatch) | main이 부른 compaction — 부른 batch가 끝나면 `due`, 그 뒤의 tool batch·쉴 수 없는 정지·다음 turn(gauge)·compaction·launch가 지움(결정 31) |
 | `{session}_compacting_{agent}` | gauge · hook (PreCompact) | 그 agent(`main` 또는 subagent id)의 compaction이 가깝거나(gauge) 진행 중(PreCompact)이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
 | `{session}_briefed_{agent}` | hook (PostToolBatch) | 그 agent가 이번 cycle의 정비 지시를 받았다는 marker — 그 agent의 compaction과 launch가 지움(결정 28) |
 | `{session}_heartbeat_nonce` | hook (heartbeat) | 마지막 armed turn 끝의 heartbeat nonce — timer는 자는 동안 1분마다, 그리고 fire에서 이 값을 본다: 다르면 자멸(더 새 turn 끝이 감시를 소유), 3h 내내 같으면 wake (launch가 지움) |
@@ -303,8 +305,9 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·읽지 못하는 `end:`·`rest:`·prerequisite(결정 18) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
 | **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
-| **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop에서: main의 batch면 tool-batch marker를 찍고(결정 24) `asked`를 지우고(결정 30), agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
-| **gauge** (hooks module) | `turn.step` | 한 request의 앞뒤 (main·subagent) | armed loop에서: 앞에서 main의 것이면 turn이 도는 표시를 남기고(정지가 거둔다 — 결정 30), 뒤에서 그 agent의 context가 엔진의 compaction 지점 6만 token 안이면 표시를 남긴다(결정 28) — 관찰만 하고, 어긋나면 아무것도 남기지 않는다 |
+| **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop에서: main의 batch면 tool-batch marker를 찍고(결정 24) `asked`를 지우고(결정 30) 부른 compaction을 `due`로 옮기거나 거두고(결정 31), agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
+| **gauge** (hooks module) | `turn.step` | 한 request의 앞뒤 (main·subagent) | armed loop에서: 앞에서 main의 것이면 turn이 도는 표시를 남기고(정지가 거둔다 — 결정 30), 뒤에서 main의 context가 70% 이상이면 그 수치를 적고 아니면 거두며(결정 31), 그 agent의 context가 엔진의 compaction 지점 6만 token 안이면 표시를 남긴다(결정 28) — 관찰만 하고, 어긋나면 아무것도 남기지 않는다 |
+| **gauge** (hooks module) | `turn.complete` | main의 turn이 답으로 끝난 직후 | armed loop에서: main이 부른 compaction이 `due`면 실행한다(결정 31) |
 | **PreToolUse** | `Agent` | main이 Agent 호출 | `advisor` 호출이면 1회용 token 검사 → 허용(소비 + `advisor_running` set) 또는 `exit 2` deny(round당 audit 1회 rate limit) · 제 끝을 선언한 anchor의 armed loop면 advisor·narrator 모두 `exit 2` deny(결정 26) |
 | **PreToolUse** | `EnterPlanMode` | plan mode 진입 시도 | **guard**(결정 25): 무인 session이면 진입 전 deny — 비무인 session은 무음 |
 | **PermissionRequest** | (전체) | harness가 사람에게 물으려 할 때 | **guard**: 무인 session이면 tool별 사유로 deny(질문·plan 승인 포함) — 비무인 session은 무음 |
@@ -735,7 +738,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     `docs/research/compaction-gate-2026.md`). 그래서 session의 첫 cycle부터 맞고 transcript의 지연도 없다.
     **gauge는 얹힌 것이지 받치는 것이 아니다**: 그 interface는 early access다 — 타입 정의가 release 사이의
     무예고 변경을 적고, Anthropic이 원격으로 끌 수 있고, `disableAllHooks`·`allowManagedModsOnly`가 막는다.
-    그래서 gauge는 hook이 읽는 표시를 남길 뿐이고(여기서 하나, 결정 30에서 하나), 표시가 없는 자리에서는 아래의 관측이 그대로
+    그래서 이 정비에서 gauge는 hook이 읽는 표시를 남길 뿐이고, 표시가 없는 자리에서는 아래의 관측이 그대로
     일한다 — module이 load되지 않아도, 그 hook이 throw해도(엔진은 그 hook만 건너뛰고 request의 결과를
     둔다) command hook은 전부 돈다(실측). session의 수치는 main의 model 것이라, 다른 model의 subagent에는
     gauge가 말하지 않는다. gauge는 agent의 종류도 올 compaction의 종류도 모른 채 표시를 남기므로, 표시를
@@ -834,6 +837,22 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     active marker — launch와 재개만이 찍는다 — 보다 뒤인지로 가른다. 기각: harness의 `idle_prompt` Notification — 60초로 정해져
     묶음을 쪼개고, 사람이 자판을 건드린 뒤로는 오지 않아 물음을 잃는다; 사람이 연 turn에만 더 긴 대기 — 가르는 기계가 되돌아오고,
     얻는 것은 읽는 사람 아래의 물음 하나가 늦게 오는 것뿐이다.
+31. **쉬는 자리에서의 compaction — main이 부르고, 마지막 행위일 때만 선다.** window가 일으키는 compaction은 일의 한가운데에
+    온다: 정비 지시(결정 28)가 앞서도, 잘리는 것은 그때 쥐고 있던 원문이다. 쉬는 loop에는 잃을 것이 없는 자리가 있다 — 남은 것이
+    기다림뿐이고 그 전부를 memory나 파일에서 다시 이어받을 수 있을 때다. 그 자리인지는 밖에서 알 수 없다: 조용함은 반쯤 된
+    변경에도, 잠깐 자리를 비운 대화에도 있다. 그래서 main에게 묻는다 — 새 물음이 아니라 침묵 뒤에 이미 가는 hold(결정 30)에
+    한 줄로, context가 compaction 지점의 70%를 넘었을 때만. 70%는 owner의 운영 수치다. **너무 이른 것이 더 나쁜 실수다**: 늦으면
+    window가 정비 지시와 함께 거두지만, 이르면 진행 중인 일의 원문이 사라지고 돌아오지 않는다. 모든 의심은 그래서 하지 않는 쪽으로
+    기운다. 답은 침묵이 아니라 행위(`compact-at-rest`)다 — tool 없는 답은 이미 쉼을 뜻한다. 부름은 그 turn의 **마지막 행위일 때만
+    선다**: 뒤따른 tool batch, background에 남은 일, 깨울 것 없는 정지, 다음 turn이 그것을 거둔다. 그래서 정비가 부름보다 먼저이고,
+    부름은 남은 물음의 답이기도 하다. 문구는 "열린 일이 있는가"를 묻지 않는다: 남의 답을 기다리는 일도 열린 일이라, 그 물음은
+    다시 이어받을 수 있는 자리에서도 그대로 두라는 답을 얻는다. 가르는 것은 다시 이어받을 수 있는가이고, 그대로 두어야 할 넷 — 반쯤 된 변경, 이어 갈 결과, 이어지는 대화,
+    원문이 필요한 text — 은 이름으로 적는다(`docs/research/compaction-at-rest-2026.md`). **실행은 gauge의 것이다**: command hook에는
+    compaction을 시작할 길이 없고 엔진은 `$.session.compact()`를 turn 사이에 준다. 결정 28이 early access를 받치는 자리에 두지 않은 것과
+    어긋나지 않는다 — gauge가 돌지 않으면 수치가 없어 물음에 그 줄이 없고, 부름이 실행되지 않으면 loop는 쉬던 대로 쉰다. 한 turn의
+    끝이 두 번 알려질 수 있어 실행 중에는 다시 부르지 않는다. **쉼을 선언하지 않은 loop에는 없다**: 거기서는 끝날 때까지 열린
+    일이 있다. 기각: 사용량과 조용한 시간만 보고 밖에서 `/compact`를 치기 — 반쯤 된 변경 앞에서도 친다; 부름을 정비 앞에 두기 — 그 뒤의
+    tool이 정비인지 새 일인지 기계가 가르지 못한다; 쉴 때마다 묻기 — 자리가 남은 context에서는 얻을 것이 없다.
 
 ---
 
@@ -869,15 +888,15 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
    `subagent_type`은 scoped 정확 일치). 표류하면 in-flight marker가 leak해 stuck-active가 되고
    `/ploop:on`이 복구한다(결정 13의 수용 trade-off와 동일 경로).
 6. **gauge의 interface는 early access다** — hooks module의 표면(`turn.step`과 그 응답의 `usage`,
-   `$.session.usage()`의 `autoCompactThreshold`, `$.process.hookEnv()`, `$.session.id()`, `$.fs`)은 release
+   `turn.complete`, `$.session.usage()`의 `autoCompactThreshold`, `$.process.hookEnv()`, `$.session.id()`, `$.fs`)은 release
    사이에 예고 없이 바뀔 수 있고 원격·정책으로 꺼질 수 있다. 어긋나면 gauge는 표시를 남기지 않고 정비
    지시는 관측으로 degrade한다 — 첫 cycle의 지시가 요약 계산이 시작된 뒤로 밀리고, 그 뒤 cycle은 한
    request 늦는다. 쉼을 선언한 loop의 물음은 도는 turn에 떨어질 수 있다(결정 30). loop의 정지·감사·재정박은 command
    hook의 것이라 닿지 않는다(결정 28). **plugin 하나에 module은 하나다**: `modules`의 둘째 항목은 plugin 전체의 load를
-   거부당하고(실측 2.1.354), 한 file은 통째로 검사돼 한 줄이 어긋나면 두 표시가 함께 사라진다. 같은 표면은
-   compaction을 직접 실행하고(`$.session.compact`) 합쳐진 settings를 읽고(`$.settings.read`) agent를 띄우는
-   (`$.agent.spawn`) 길도 주지만 들이지 않는다 — gauge가 표시만 남기는 것과 같은 까닭이다: 꺼졌을 때
-   loop의 순서가 달라지는 자리에 early access를 두지 않는다.
+   거부당하고(실측 2.1.354), 한 file은 통째로 검사돼 한 줄이 어긋나면 그 일이 모두 함께 멎는다. 같은 표면은
+   합쳐진 settings를 읽고(`$.settings.read`) agent를 띄우는(`$.agent.spawn`) 길도 주지만 들이지 않는다: 꺼졌을 때 loop의
+   순서가 달라지는 자리에 early access를 두지 않는다. 실행하는 것은 하나, main이 부른 compaction이다(`$.session.compact` —
+   결정 31): 꺼져도 쉬는 loop는 쉬던 대로 쉰다.
 
 
 ---
@@ -974,11 +993,11 @@ ploop/
 ├── skills/prepare-compact/SKILL.md   # /ploop:prepare-compact — compaction 앞 정비: 작업 환경 정리와 memory 최신화 (지시는 prepare_command hook이 배달)
 ├── skills/rebalance/SKILL.md         # /ploop:rebalance — 중간 점검과 anchor 개정 (brief는 rebalance_command hook이 배달)
 ├── hooks/hooks.json                  # UserPromptExpansion(launch·off·on·prepare-compact·rebalance) + SessionStart(compact) + PreCompact + PreToolUse(Agent·EnterPlanMode) + PostToolBatch + PermissionRequest·Elicitation·Notification(guard) + Stop(gate + asyncRewake heartbeat) + SubagentStop · `modules`(gauge.ts)
-├── hooks/gauge.ts                    # hooks module — 엔진만 아는 둘에 표시를 남긴다: compaction 지점에 다가선 agent, 도는 turn (early access interface, 결정 28·30)
+├── hooks/gauge.ts                    # hooks module — 엔진만 아는 것에 표시를 남기고(compaction 지점에 다가선 agent, 도는 turn, 차 가는 context) main이 부른 compaction을 실행한다 (early access interface, 결정 28·30·31)
 ├── tsconfig.json                     # gauge.ts의 type check — 엔진이 plugin folder에 까는 타입을 가리킨다
 ├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 1분씩 자며 대체되면 물러난다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
 ├── src/                              # hook 구현 (runtime 의존성 없음)
-│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·post_tool_batch·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor)
+│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·post_tool_batch·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor·compact_at_rest)
 │   ├── docent.py                     # docent resolver — session 열거·기록 경로 해석 (read-only, `docent` console script)
 │   ├── state.py                      # Workspace(session 파일 경로의 단일 창구) + 5field ledger(advice_history·round_start_line·anomalies·phase·round) + phase 상수 · preserve-by-default load/저장
 │   └── prompt.py                     # anchor frontmatter(deadline·end) + audit-history format + standing directive 조립(narrator·advisor verbatim 호출·deadline 양방 배달) + loop 종류의 notice·hold

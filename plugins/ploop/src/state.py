@@ -52,6 +52,10 @@ FRESH = "fresh"  # just launched/resumed — the next stop arms without judging
 ADVISING = "advising"  # rounds running — the next stop reads, judges, then arms
 CONVERGED = "converged"  # the advisor certified completion — /ploop:on refuses
 
+# A call to compact (Workspace.compact_path).
+CALLED = "called"
+DUE = "due"
+
 
 @dataclass(frozen=True)
 class Workspace:
@@ -139,6 +143,21 @@ class Workspace:
         by the stop.  A stop another hook held is followed by a request too.  Its
         absence says no more than that no request is known (decision 30)."""
         return self.path("turn")
+
+    @property
+    def full_path(self) -> Path:
+        """Says how full the main agent's context is, in percent of where it will
+        be compacted, while that is worth a quiet point (hooks/gauge.ts) — a
+        compaction takes it down (decision 31)."""
+        return self.path("full")
+
+    @property
+    def compact_path(self) -> Path:
+        """The main agent's call to compact as its turn ends, CALLED until the
+        tool batch that made it is over and DUE from then on.  Whatever shows the
+        call out of date takes it down: a later tool batch, a stop at which the
+        loop may not rest, the next turn (decision 31)."""
+        return self.path("compact")
 
     @property
     def heartbeat_nonce_path(self) -> Path:
@@ -246,6 +265,8 @@ class Workspace:
             self.heartbeat_nonce_path,
             self.tool_batch_path,
             self.asked_path,
+            self.full_path,
+            self.compact_path,
             self.advice_path,
             self.narration_path,
             self.candidates_path,
