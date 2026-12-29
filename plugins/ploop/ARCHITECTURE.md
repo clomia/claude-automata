@@ -30,7 +30,8 @@ anchor가 제 끝을 선언하면(frontmatter `end: own`) 인증할 것이 없�
 - **round** — 정지와 정지 사이의 시간 구간. advisor 호출과 무관하게 매 정지 전진하며,
   narrator가 각 round의 slice를 서사화해 loop.log(flight recorder)에 쌓는다.
 - **memory** — main이 loop가 잃으면 안 되는 것(상태·전략·발견·도구·자료)을 두는
-  directory(`{session}_memory/`). compaction과 재부팅을 넘어 남고, 형태는 main이 정한다(결정 27).
+  자리. ploop의 directory(`{session}_memory/`)이거나 anchor가 이름 지은 곳이다(`memory:`). compaction과 재부팅을 넘어 남고,
+  형태는 main이 정한다(결정 27).
 - **candidates** — main이 승격 대기 사실·용어 후보를 측정 방법과 함께 축적하는 memory 안의
   파일(승격 대기열). 승격 아니면 폐기가 대기열의 존재 이유다.
 - **anchor** — main을 anchor에 붙들어 매는 SSoT. transcript 바깥 외부 파일(`{session}_anchor.md`)에
@@ -214,8 +215,8 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `{session}_advice_history.md` | hook | advisor 입력의 audit-history (XML `<audit-N>`) |
 | `advice.md` (temp) | advisor (`Write`) | 감사 보고 또는 종결 token (유일 channel) — 비보호 temp라 auto mode Write 승인 · main·hook이 읽음 · prose 격리 |
 | `narration.md` (temp) | narrator (`Write`) | round 서사 (advice와 동일 channel) — main이 매 round 직접 생산 지시 · hook이 loop.log로 append · advisor가 최신분을 분석 입력으로 읽음 |
-| `{session}_memory/` | main | loop의 memory — 형태는 main이 정한다(문서·코드·자료·query할 수 있는 저장소) · launch가 만들고(이전 anchor가 남긴 것은 그대로) 아무도 지우지 않는다 · 주소는 candidates와 같은 경로로 배달된다(결정 27) |
-| `{session}_memory/candidates.md` | main | 승격 대기열 (자유 형식) — launch가 경로를 최초 배달·compaction 재정박이 재공급·directive(제 끝을 선언한 anchor의 loop에선 hold)가 매 정지 재안내 · 비어있지 않으면 advisor 입력에 조건부 1행 · launch만 지움(off·on·종료는 보존) · 종료 notice가 잔량 drain을 지시 |
+| `{session}_memory/` | main · worker | loop의 memory — 형태는 쓰는 쪽이 정한다(문서·코드·자료·query할 수 있는 저장소) · launch가 만들고(이전 anchor가 남긴 것은 그대로) 아무도 지우지 않는다 · 주소는 candidates와 같은 경로로 배달된다 · anchor가 `memory:`로 다른 곳을 이름 지으면 main의 것은 그곳이다(결정 27) |
+| `{session}_memory/candidates.md` | main | 승격 대기열 (자유 형식) — launch가 경로를 최초 배달·compaction 재정박이 재공급·directive(제 끝을 선언한 anchor의 loop에선 hold)가 매 정지 재안내 · 비어있지 않으면 advisor 입력에 조건부 1행 · 기계는 지우지 않는다 · 종료 notice가 잔량 drain을 지시 |
 | `{session}_loop.log` | hook | flight recorder — `[[ Round N ]]` 서사(한 정지 지연)·`[[ Audit K ]]` 보고 전문·`[[ Stall ]]` 사람을 기다린 dialog(결정 25)·`[[ Anchor amended ]]` 개정된 anchor 전문(결정 29)의 시간순 append · launch가 `[[ ANCHOR ]]` 원문으로 새로 시작 · advisor의 action-history 입력이자 종료 요약·docent의 소스 |
 | `{session}_advisor_token` | hook | round당 audit 1회 인가 token (Stop set · PreToolUse 소비) |
 | `{session}_advisor_running` | hook | advisor in-flight marker (PreToolUse set · SubagentStop clear) |
@@ -304,6 +305,7 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 | **UserPromptExpansion** | `ploop:prepare-compact` | slash command 확장(제출 전) | 사람이 `/compact` 앞에 부른다: 정비 지시(작업 환경 정리 → memory 최신화)를 `additionalContext`로 배달 — loop를 launch한 적 없는 session이면 차단(결정 28) |
 | **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·읽지 못하는 `end:`·`rest:`·prerequisite(결정 18) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
+| **SessionStart** | `compact` | compaction 직후 | **remember**: armed loop의 anchor가 file을 memory로 이름 지었으면 그 본문을 `additionalContext`로 놓는다(결정 27) — subagent의 compaction, directory, 이름 없는 anchor에는 무음 |
 | **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
 | **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop에서: main의 batch면 tool-batch marker를 찍고(결정 24) `asked`를 지우고(결정 30) 부른 compaction을 `due`로 옮기거나 거두고(결정 31), agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
 | **gauge** (hooks module) | `turn.step` | 한 request의 앞뒤 (main·subagent) | armed loop에서: 앞에서 main의 것이면 turn이 도는 표시를 남기고(정지가 거둔다 — 결정 30), 뒤에서 main의 context가 70% 이상이면 그 수치를 적고 아니면 거두며(결정 31), 그 agent의 context가 엔진의 compaction 지점 6만 token 안이면 표시를 남긴다(결정 28) — 관찰만 하고, 어긋나면 아무것도 남기지 않는다 |
@@ -587,7 +589,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     hook 계약 — 확장된 prompt와 나란히 실린다)로 경로를 함께 배달한다. 차단 3종과는 배타다. 주소가
     첫 Stop에야 도착하면 round 0의 지시는 지시대상 없는 dangling reference가 되고, main은 그것을
     자기 경로로 해소한다 — 그러면 경로를 소유한 기계 전부(advisor 입력의 조건부 라인, 종료 notice의
-    drain, 다음 launch의 reset)가 빈 파일을 읽는 채로 정상처럼 보인다. 관측 신호가 없는 divergence라
+    drain)가 빈 파일을 읽는 채로 정상처럼 보인다. 관측 신호가 없는 divergence라
     "첫 directive에서의 self-healing"(main의 자발적 이주에 의존)으로는 bound되지 않는다. directive의 상시
     라인은 유지 — launch는 최초 공급, compaction 재정박(mechanism 2)이 재공급, directive(제 끝을 선언한
     anchor의 loop에선 hold)는 매 정지의 재안내로 역할이 갈린다. loop의 종류도 launch가 같은 turn에 말해야 할
@@ -702,9 +704,21 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     묻지 않고 통과한다 — 실측 2026-12-02, 2.1.334: bypass session에서 data dir 아래 Write·Edit·Bash 쓰기와
     subagent의 Write가 PermissionRequest 0회로 성공했고, 공식 permission-modes 문서의 protected-path 표도
     bypassPermissions를 Allowed로 적는다. candidates는 memory 안의 파일이 되어 같은 내구성을 얻는다 — 대기열
-    계약(주소 배달·advisor 조건부 라인·drain)은 그대로다. **기계는 memory를 읽지도 고치지도 지우지도
-    않는다** — queue 하나만 예외다(비어있음을 읽고, launch가 비운다). relaunch도 지우지 않는다: 삭제는
-    비가역이고, 같은 session의 relaunch는 같은 context 계보라 이전 기억이 여전히 그 main의 것이다. advisor
+    계약(주소 배달·advisor 조건부 라인·drain)은 그대로다. **기계는 memory를 고치지도 지우지도
+    않는다**: relaunch도 그렇다 — 삭제는 비가역이고, 같은 session의 relaunch는 같은 context 계보라 이전 기억이 여전히 그 main의
+    것이다. queue도 같다(종전에는 launch가 비웠다: anchor를 고쳐 다시 launch하는 운영자가 승격 전의 사실을 소리 없이 잃었다). 읽는
+    것은 둘뿐이다 — queue의 비어있음, 그리고 anchor가 이름 지은 file의 본문. **자리는 anchor가 정할 수 있다** (`memory:`, 0.79.0):
+    끝이 없는 loop는 session을 갈아탄다. session에 묶인 directory는 새 session에 닿지 않아, 그런 loop의 anchor는 제 기억이 다른 곳에
+    있다고 산문으로 말해야 했고 기계는 매 정지와 compaction마다 제 주소를 되말했다 — 두 주소의 화해는 main의 몫이었다. 이제 한 주소다:
+    이름 지은 곳(launch directory에서의 상대 경로, 절대 경로, `~`)이 모든 배달에서 main의 memory다. **file이면 본문도 놓는다** —
+    launch와 compaction 뒤, 곧 main의 context에 그것이 없는 두 자리에서. 주소만으로는 읽을지가 main의 판단에 달리는데, 무엇을
+    잊었는지는 잊은 쪽이 모른다(anchor를 pointer로 두지 않는 것과 같은 까닭). directory는 어느 것이 그 본문인지 말하지 않으므로 주소만
+    간다. 본문은 재정박과 다른 hook(`remember`)이 나른다: harness는 hook 출력의 한도(10,000자)를 hook마다 따로 세므로 anchor와
+    기억이 서로의 자리를 먹지 않는다. 넘치는 본문은 잘라 싣고 잘렸다고 말한다 — 온전해 보이는 반쪽은 다시 읽히지 않는다. **이름 지은 곳은
+    main만의 것이다**: subagent의 정비 지시와 요약 지시는 ploop의 directory를 가리킨다. 한 agent 앞에 놓이는 글을 여럿이 고치지
+    않는다. queue는 어느 경우에나 ploop의 directory에 있다 — 기계가 읽는 file은 기계가 아는 자리에 둔다. 개정(결정 29)은 `memory:`를
+    바꿀 수 있다: 자리이지 loop의 종류가 아니다. 기각: 이름 짓지 않은 loop의 memory에서도 본문을 놓기 — 무엇이 그 본문인지 정해진 이름이
+    없고, 청하지 않은 loop의 context가 바뀐다. advisor
     입력에도 싣지 않는다 — memory는 main의 서사이고 판정은 상태가 한다(결정 22). 장기기억이 아니다: gate를
     지나지 않았고 loop와 함께 죽으며, 남길 가치는 candidates를 거쳐 repo로 간다(root MEMORY.md). memory
     이전에 launch된 loop는 정지에서 수렴한다 — directory가 생기고, 매 정지가 temp의 옛 queue를 memory의 queue로
@@ -846,8 +860,8 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     기운다. 답은 침묵이 아니라 행위(`compact-at-rest`)다 — tool 없는 답은 이미 쉼을 뜻한다. 부름은 그 turn의 **마지막 행위일 때만
     선다**: 뒤따른 tool batch, background에 남은 일, 깨울 것 없는 정지, 다음 turn이 그것을 거둔다. 그래서 정비가 부름보다 먼저이고,
     부름은 남은 물음의 답이기도 하다. 문구는 "열린 일이 있는가"를 묻지 않는다: 남의 답을 기다리는 일도 열린 일이라, 그 물음은
-    다시 이어받을 수 있는 자리에서도 그대로 두라는 답을 얻는다. 가르는 것은 다시 이어받을 수 있는가이고, 그대로 두어야 할 넷 — 반쯤 된 변경, 이어 갈 결과, 이어지는 대화,
-    원문이 필요한 text — 은 이름으로 적는다(`docs/research/compaction-at-rest-2026.md`). **실행은 gauge의 것이다**: command hook에는
+    다시 이어받을 수 있는 자리에서도 그대로 두라는 답을 얻는다. 가르는 것은 다시 이어받을 수 있는가이고, 그대로 두어야 할 경우를
+    나열하지 않아도 그 물음이 가른다(`docs/research/compaction-at-rest-2026.md`). **실행은 gauge의 것이다**: command hook에는
     compaction을 시작할 길이 없고 엔진은 `$.session.compact()`를 turn 사이에 준다. 결정 28이 early access를 받치는 자리에 두지 않은 것과
     어긋나지 않는다 — gauge가 돌지 않으면 수치가 없어 물음에 그 줄이 없고, 부름이 실행되지 않으면 loop는 쉬던 대로 쉰다. 한 turn의
     끝이 두 번 알려질 수 있어 실행 중에는 다시 부르지 않는다. **쉼을 선언하지 않은 loop에는 없다**: 거기서는 끝날 때까지 열린
@@ -997,9 +1011,9 @@ ploop/
 ├── tsconfig.json                     # gauge.ts의 type check — 엔진이 plugin folder에 까는 타입을 가리킨다
 ├── bin/ploop-hook                    # uv 가용성 check wrapper + heartbeat의 3h 상주(sh가 1분씩 자며 대체되면 물러난다 — uv는 exec돼도 상주) + armed 아닌 session의 tool batch를 uv 이전에 끝냄
 ├── src/                              # hook 구현 (runtime 의존성 없음)
-│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·compact_note·post_tool_batch·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor·compact_at_rest)
+│   ├── main.py                       # hook entrypoint(stop·pre_tool_use·heartbeat_arm·heartbeat_fire·subagent_stop·guard·reanchor·remember·compact_note·post_tool_batch·prepare_command·rebalance_command·launch·off_command·on_command) + CLI entry(amend_anchor·compact_at_rest)
 │   ├── docent.py                     # docent resolver — session 열거·기록 경로 해석 (read-only, `docent` console script)
 │   ├── state.py                      # Workspace(session 파일 경로의 단일 창구) + 5field ledger(advice_history·round_start_line·anomalies·phase·round) + phase 상수 · preserve-by-default load/저장
-│   └── prompt.py                     # anchor frontmatter(deadline·end) + audit-history format + standing directive 조립(narrator·advisor verbatim 호출·deadline 양방 배달) + loop 종류의 notice·hold
+│   └── prompt.py                     # anchor frontmatter(deadline·end·rest·memory) + audit-history format + standing directive 조립(narrator·advisor verbatim 호출·deadline 양방 배달) + loop 종류의 notice·hold
 └── tests/                            # 구현 독립 (stdin/stdout/disk 구동)
 ```

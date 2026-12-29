@@ -67,6 +67,12 @@
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
             "args": ["reanchor"],
             "statusMessage": "ploop: re-anchoring"
+          },
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
+            "args": ["remember"],
+            "statusMessage": "ploop: recalling the loop memory"
           }
         ]
       }

@@ -46,6 +46,7 @@ from src.main import (
     prepare_command,
     reanchor,
     rebalance_command,
+    remember,
     stop,
     subagent_stop,
     write_audit_entry,
@@ -1246,6 +1247,89 @@ class TestCompactionAtRest:
         assert not ws.compact_path.exists()
 
 
+class TestNamedMemory:
+    """An anchor may name the place of its loop's memory; the page there is laid
+    before the main agent wherever its context holds none of it."""
+
+    PAGE = "what stands\n\nand what was agreed"
+
+    def loop(self, tmp_path, monkeypatch, named, *, kind="end: own"):
+        anchor = f"---\n{kind}\nmemory: {named}\n---\n\nkeep the page"
+        arrange_anchor(tmp_path, monkeypatch, [], anchor=anchor)
+        project = tmp_path / "project"
+        project.mkdir(exist_ok=True)
+        ws = Workspace.from_env("s1")
+        ws.project_path.write_text(str(project))
+        return ws, project
+
+    def heard(self, monkeypatch, capsys, entry, **event):
+        out = run_hook(entry, monkeypatch, capsys, session_id="s1", **event)[1]
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def test_the_named_place_takes_the_memorys_part_for_the_main_agent(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Every delivery names it — a subagent's keeps ploop's directory: a page
+        laid before one agent is not written by many."""
+        ws, project = self.loop(tmp_path, monkeypatch, '"notes/page.md"')
+        page = project / "notes" / "page.md"
+        hold = run_hook(stop, monkeypatch, capsys, session_id="s1")[2]
+        assert f"Your loop memory: {page}\n" in hold
+        assert f"Your candidates queue: {ws.candidates_path}" in hold
+        reanchored = self.heard(monkeypatch, capsys, reanchor, source="compact")
+        assert f"Your loop memory: {page}\n" in reanchored
+        note = run_hook(compact_note, monkeypatch, capsys, session_id="s1")[1]
+        worker = run_hook(
+            compact_note, monkeypatch, capsys, session_id="s1", agent_id="a1"
+        )[1]
+        assert str(page) in note and str(page) not in worker
+        assert str(ws.memory_path) in worker
+
+    def test_its_text_is_laid_again_after_a_compaction(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Whole, or cut to what the harness lets through and said to be cut.  A
+        directory, a page not written yet, a subagent and an anchor that names
+        nothing get silence."""
+        ws, project = self.loop(tmp_path, monkeypatch, "page.md")
+        assert self.heard(monkeypatch, capsys, remember) == ""
+        page = project / "page.md"
+        page.write_text(self.PAGE)
+        assert self.heard(monkeypatch, capsys, remember).endswith(self.PAGE)
+        assert self.heard(monkeypatch, capsys, remember, agent_id="a1") == ""
+
+        page.write_text("🚀" + "x" * 30_000)
+        cut = self.heard(monkeypatch, capsys, remember)
+        assert "It goes on" in cut[-60:]
+        assert len(cut.encode("utf-16-le")) == 2 * 10_000  # as the harness counts
+
+        for anchor in (f"---\nmemory: {project}\n---\nbuild", "build the thing"):
+            ws.anchor_path.write_text(anchor)
+            assert self.heard(monkeypatch, capsys, remember) == ""
+
+    def test_a_new_session_starts_with_it(self, tmp_path, monkeypatch, capsys):
+        """The page outlives the session: the launch lays it, within the one
+        context it has."""
+        self.loop(tmp_path, monkeypatch, "page.md")
+        (tmp_path / "s1_active").unlink()
+        satisfy_prerequisites(tmp_path, monkeypatch)
+        project = tmp_path / "project"
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+        (project / ".claude").mkdir()
+        (project / ".claude" / "settings.json").write_text(
+            '{"autoCompactEnabled": true}'
+        )
+        event = {
+            "command_name": "ploop:launch",
+            "command_args": "---\nmemory: page.md\n---\nkeep the page",
+            "permission_mode": "bypassPermissions",
+        }
+        (project / "page.md").write_text("y" * 30_000)
+        told = self.heard(monkeypatch, capsys, launch, **event)
+        assert told.startswith("The advisor loop is active.")
+        assert "yyy" in told and "It goes on" in told and len(told) == 10_000
+
+
 # ── compaction preparation ──
 
 WINDOW = 967_000  # where the session's model compacts
@@ -2310,12 +2394,12 @@ class TestLaunch:
         body = skill.read_text().split("---", 2)[2]
         assert "advisor" not in body and "narrator" not in body
 
-    def test_launch_makes_the_memory_and_empties_only_the_queue(
+    def test_launch_makes_the_memory_and_a_relaunch_keeps_it(
         self, tmp_path, monkeypatch, capsys
     ):
         """The memory exists from the launch on and is the agent's: a relaunch
-        keeps what an earlier anchor of the session left there and starts the
-        queue empty — the queue is the one file the machinery owns."""
+        keeps what an earlier anchor of the session left there — what it queued
+        for promotion too, wherever that queue still lay."""
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
         monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
         self.prereqs(tmp_path, monkeypatch)
@@ -2336,7 +2420,11 @@ class TestLaunch:
             launch()
         capsys.readouterr()
         assert kept.read_text() == "still true"
-        assert not queue(tmp_path).exists() and not legacy.exists()
+        assert queue(tmp_path).read_text().splitlines() == [
+            "fact from the earlier anchor",
+            "fact the earlier anchor left in system temp",
+        ]
+        assert not legacy.exists()
         assert (tmp_path / "s2_memory").is_dir()
 
     @pytest.mark.parametrize(
@@ -2345,6 +2433,7 @@ class TestLaunch:
             ("end: never", "`end:` must be `own`, or absent"),
             ("end: own\nrest: never", "`rest:` must be `own` beside `end: own`"),
             ("rest: own", "`rest:` must be `own` beside `end: own`"),
+            ("memory:", "`memory:` must name a file or a directory"),
         ],
     )
     def test_an_unreadable_kind_blocks_untouched(

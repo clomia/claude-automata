@@ -173,15 +173,26 @@ class Workspace:
 
     @property
     def memory_path(self) -> Path:
-        """The loop's memory: the directory where the main agent keeps what the
-        loop must not lose to a compaction, in whatever form it chooses.  Made
-        at launch; nothing here ever deletes it."""
+        """The memory ploop gives a loop: the directory where its agents keep what
+        the loop must not lose to a compaction, in whatever form they choose.
+        Made at launch; nothing here ever deletes it.  An anchor may name another
+        place for the main agent's (memory_at)."""
         return self.path("memory")
+
+    def memory_at(self, named: str) -> Path:
+        """The main agent's memory: where the anchor names it — from the launch
+        directory, unless absolute — else the directory above."""
+        if not named:
+            return self.memory_path
+        try:
+            launched_in = self.project_path.read_text().strip()
+        except OSError:
+            launched_in = ""
+        return Path(launched_in, os.path.expanduser(named))
 
     @property
     def candidates_path(self) -> Path:
-        """The promotion queue — a file of the memory, the one the loop
-        machinery reads (emptiness) and resets (launch)."""
+        """The promotion queue, whose emptiness the loop machinery reads."""
         return self.memory_path / "candidates.md"
 
     @property
@@ -251,9 +262,8 @@ class Workspace:
     def clear_round_state(self) -> None:
         """Remove the per-round loop state (anchor.md and active marker kept).
 
-        Only launch calls this, so the candidates queue empties exactly when a
-        fresh anchor starts — a pause, resume, or anomaly end leaves it for the
-        drain.  The rest of the memory is the main agent's and stays.
+        Only launch calls this.  The memory stays, its candidates queue too: what
+        is queued is lost nowhere but by the main agent's hand.
         """
         for path in (
             self.ledger_path,
@@ -269,8 +279,6 @@ class Workspace:
             self.compact_path,
             self.advice_path,
             self.narration_path,
-            self.candidates_path,
-            self.legacy_candidates_path,
             self.amend_token_path,
             self.amended_path,
         ):

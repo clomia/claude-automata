@@ -42,7 +42,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from src.prompt import split_frontmatter
+from src.prompt import named_memory, split_frontmatter
 from src.state import CONVERGED, Workspace, load_ledger
 
 
@@ -167,6 +167,15 @@ def describe_dir(path: Path) -> str:
     return f"{path} (empty)" if count == 0 else f"{path} ({count} files)"
 
 
+def describe_memory(ws: Workspace) -> str:
+    """The main agent's memory: ploop's directory, or what the anchor names."""
+    try:
+        memory = ws.memory_at(named_memory(ws.anchor_path.read_text()))
+    except OSError, UnicodeDecodeError:
+        memory = ws.memory_path
+    return describe(memory) if memory.is_file() else describe_dir(memory)
+
+
 def render_session(ws: Workspace) -> str:
     ledger = load_ledger(ws.ledger_path)
     active = ws.active_path.exists()
@@ -184,7 +193,7 @@ def render_session(ws: Workspace) -> str:
         f"  audit history:   {describe(ws.advice_history_path)}",
         f"  round slice:     {describe(ws.round_path)}",
         f"  ledger:          {describe(ws.ledger_path)}",
-        f"  memory:          {describe_dir(ws.memory_path)}",
+        f"  memory:          {describe_memory(ws)}",
         f"  candidates:      {describe(ws.candidates_path)}",
     ]
     transcripts = find_transcripts(ws.session_id)
