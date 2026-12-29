@@ -75,6 +75,13 @@ WORK = [{"role": "user", "content": "round directive"}] + [
 # An anchor that declares its own end — "build the thing" under the key alone.
 OWN_END_ANCHOR = "---\nend: own\n---\n\nbuild the thing"
 
+# One that also leaves its rest to the loop.
+OWN_REST_ANCHOR = "---\nend: own\nrest: own\n---\n\nanswer what arrives"
+
+# What a stop's input shows of the two things that start a session's next turn.
+MONITOR = {"id": "m1", "type": "monitor", "status": "running", "command": "tail -F x"}
+WAKEUP = {"id": "c1", "schedule": "3 9 * * *", "recurring": False, "prompt": "look"}
+
 
 def addresses(session_id):
     """The two address lines every delivery carries — the memory, then the queue."""
@@ -1022,6 +1029,115 @@ class TestStop:
         assert "Agent(" not in err
 
 
+# ── an own-end loop that may rest ──
+
+
+class TestOwnRest:
+    EVENT: ClassVar = {"session_id": "s1", "transcript_path": "/t.jsonl"}
+
+    def launch_state(self, tmp_path, monkeypatch, anchor=OWN_REST_ANCHOR):
+        """A loop as its launch leaves it: no tool batch seen, nothing asked."""
+        arrange_anchor(tmp_path, monkeypatch, [], anchor=anchor)
+        (tmp_path / "s1_tool_batch").unlink()
+
+    def test_it_is_asked_once_after_work_then_rests(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """One session's day beside a living monitor.  Work earns one question;
+        a turn that used no tool since — the answer to it, an event that asked
+        for nothing, a person's sentence — ends as it is."""
+        self.launch_state(tmp_path, monkeypatch)
+
+        def turn_ends(*, tools_of=None, background=(MONITOR,)):
+            if tools_of is not None:
+                who = {"agent_id": "a1"} if tools_of == "a subagent" else {}
+                run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT, **who)
+            code, out, err = run_hook(
+                stop,
+                monkeypatch,
+                capsys,
+                **self.EVENT,
+                background_tasks=list(background),
+                session_crons=[],
+            )
+            assert out == "" and bool(err) is (code == 2)
+            assert "answer without a tool call: the loop rests" in err or code == 0
+            return code
+
+        held, rests = 2, 0
+        assert turn_ends() == held  # launched with nothing to do
+        assert turn_ends() == rests
+        assert turn_ends() == rests  # an event, or a person's sentence
+        assert turn_ends(tools_of="main") == held
+        assert turn_ends(tools_of="main") == held  # the question turned up more
+        assert turn_ends() == rests
+        worker = {"type": "subagent", "status": "running"}
+        assert turn_ends(tools_of="main", background=(MONITOR, worker)) == rests
+        assert turn_ends(tools_of="a subagent") == held  # its result is in
+        assert turn_ends(tools_of="a subagent") == rests
+
+        satisfy_prerequisites(tmp_path, monkeypatch)
+        run_hook(
+            on_command,
+            monkeypatch,
+            capsys,
+            session_id="s1",
+            command_name="ploop:on",
+            permission_mode="bypassPermissions",
+        )
+        assert turn_ends() == held  # a resumed loop is asked again
+        assert (tmp_path / "s1_active").exists()
+
+    @pytest.mark.parametrize(
+        ("anchor", "alive", "rests"),
+        [
+            (OWN_REST_ANCHOR, {"background_tasks": [MONITOR]}, True),
+            (OWN_REST_ANCHOR, {"session_crons": [WAKEUP]}, True),
+            (OWN_REST_ANCHOR, {"background_tasks": [], "session_crons": []}, False),
+            (OWN_REST_ANCHOR, {}, False),  # the stop does not say
+            (
+                OWN_REST_ANCHOR,
+                {"background_tasks": [{**MONITOR, "status": "failed"}]},
+                False,
+            ),
+            (OWN_END_ANCHOR, {"background_tasks": [MONITOR]}, False),
+            ("build the thing", {"background_tasks": [MONITOR]}, False),
+        ],
+        ids=["monitor", "wakeup", "nothing", "unsaid", "dead", "own-end", "advisor"],
+    )
+    def test_it_rests_only_where_something_alive_will_wake_it(
+        self, tmp_path, monkeypatch, capsys, anchor, alive, rests
+    ):
+        """The rest and the heartbeat are two sides of one judgment: where the
+        loop may rest no timer is left and the older ones are retired; everywhere
+        else — an anchor that never declared a rest included — every stop is held
+        and leaves its timer.  A turn the API failed always leaves one."""
+        self.launch_state(tmp_path, monkeypatch, anchor)
+        nonce_path = tmp_path / "s1_heartbeat_nonce"
+        nonce_path.write_text("an older timer's")
+
+        def beat(**event):
+            handoff = run_hook(
+                heartbeat_arm, monkeypatch, capsys, **self.EVENT, **alive, **event
+            )[1]
+            nonce = nonce_path.read_text()
+            assert handoff in ("", f"s1 {nonce} {HEARTBEAT_SECONDS}")
+            return nonce, bool(handoff)
+
+        first = run_hook(stop, monkeypatch, capsys, **self.EVENT, **alive)
+        second = run_hook(stop, monkeypatch, capsys, **self.EVENT, **alive)
+        assert first[0] == 2
+        assert second[0] == (0 if rests else 2)
+        declared = anchor is OWN_REST_ANCHOR
+        assert ("nothing alive would" in first[2]) is (declared and not rests)
+        assert ("Only waiting remains" in first[2]) is declared
+
+        nonce, left_a_timer = beat(hook_event_name="Stop")
+        assert nonce != "an older timer's"
+        assert left_a_timer is not rests
+        assert beat(hook_event_name="StopFailure")[1] is True
+
+
 # ── compaction preparation ──
 
 WINDOW = 967_000  # where the session's model compacts
@@ -1410,13 +1526,16 @@ class TestRebalance:
             ("build the thing", "---\nend: later\n---\n\nbuild it", False),
             (OWN_END_ANCHOR, "run the thing", False),
             (OWN_END_ANCHOR, "---\ndeadline: x\nend: own\n---\n\nrun it", True),
+            (OWN_END_ANCHOR, OWN_REST_ANCHOR, False),
+            (OWN_REST_ANCHOR, OWN_END_ANCHOR, False),
+            (OWN_REST_ANCHOR, OWN_REST_ANCHOR + " sooner", True),
         ],
     )
     def test_an_amendment_keeps_the_loops_kind(
         self, tmp_path, monkeypatch, capsys, anchor, draft, accepted
     ):
         """The text may change, the frontmatter's other keys with it — not how
-        the loop ends.  A refusal leaves the anchor and the rebalance as they
+        the loop ends or rests.  A refusal leaves the anchor and the rebalance as they
         were, so the agent can amend again."""
         arrange_anchor(tmp_path, monkeypatch, WORK, anchor=anchor)
         ws = Workspace.from_env("s1")
@@ -1942,9 +2061,10 @@ class TestReanchor:
         [
             ("build the thing", "The advisor loop is active."),
             (OWN_END_ANCHOR, "No stop ends it — your anchor says what does."),
+            (OWN_REST_ANCHOR, "without a tool call rests the loop"),
             ("build the thing. " * 600, "The advisor loop is active."),
         ],
-        ids=["advisor-loop", "own-end", "past-the-cap"],
+        ids=["advisor-loop", "own-end", "own-rest", "past-the-cap"],
     )
     def test_armed_loop_reenters_kind_and_queue_ahead_of_the_anchor(
         self, tmp_path, monkeypatch, capsys, anchor, kind
@@ -2069,6 +2189,7 @@ class TestLaunch:
         own = delivered[OWN_END_ANCHOR]
         assert "No stop ends it — your anchor says what does." in own
         assert "advisor" not in own and "narrator" not in own
+        assert "rests" not in own  # a rest its anchor never declared
         skill = Path(__file__).resolve().parent.parent / "skills/launch/SKILL.md"
         body = skill.read_text().split("---", 2)[2]
         assert "advisor" not in body and "narrator" not in body
@@ -2102,9 +2223,19 @@ class TestLaunch:
         assert not queue(tmp_path).exists() and not legacy.exists()
         assert (tmp_path / "s2_memory").is_dir()
 
-    def test_unreadable_end_blocks_untouched(self, tmp_path, monkeypatch, capsys):
-        """`end:` takes `own` or nothing: a kind the hook cannot read must not arm
-        the other kind for days.  Blocked purely, ahead of any reset — the prior
+    @pytest.mark.parametrize(
+        ("declared", "fix"),
+        [
+            ("end: never", "`end:` must be `own`, or absent"),
+            ("end: own\nrest: never", "`rest:` must be `own` beside `end: own`"),
+            ("rest: own", "`rest:` must be `own` beside `end: own`"),
+        ],
+    )
+    def test_an_unreadable_kind_blocks_untouched(
+        self, tmp_path, monkeypatch, capsys, declared, fix
+    ):
+        """`end:` takes `own` or nothing, and `rest:` the same beside it: a kind
+        the hook cannot read must not arm another kind for days.  Blocked purely, ahead of any reset — the prior
         anchor's ledger and queue survive, and nothing is written or delivered."""
         monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
         monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
@@ -2124,7 +2255,7 @@ class TestLaunch:
             "sys.stdin",
             self.make_stdin(
                 command_name="ploop:launch",
-                command_args="---\nend: never\n---\n\ndo it",
+                command_args=f"---\n{declared}\n---\n\ndo it",
                 session_id="s1",
             ),
         )
@@ -2133,7 +2264,7 @@ class TestLaunch:
         assert exc.value.code == 0
         out = json.loads(capsys.readouterr().out)
         assert out["decision"] == "block"
-        assert "`end:` must be `own`, or absent" in out["reason"]
+        assert fix in out["reason"]
         assert session_files() == prior
 
     def test_command_args_become_the_anchor_verbatim(self, tmp_path, monkeypatch):

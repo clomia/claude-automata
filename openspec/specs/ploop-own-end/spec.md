@@ -4,7 +4,9 @@
 An anchor may declare that its end is its own — reached by the anchor's own act or the operator's pause,
 never certified by a loop agent. This capability governs that declaration and the loop it launches: one that
 keeps every holding device of the advisor loop and runs neither loop agent.
+
 ## Requirements
+
 ### Requirement: The anchor's frontmatter declares its own end
 
 The anchor's leading frontmatter block — where `deadline:` is read — SHALL accept the key `end:`, whose one
@@ -60,17 +62,22 @@ and the launch skill body SHALL carry no notice of the kind.
 
 ### Requirement: An own-end loop holds every stop
 
-Past the background gate, an armed own-end loop SHALL block (exit 2) every stop with the hold — the
-directive less its narrator and advisor parts: re-read the anchor, hold the state against it; work remains,
-keep working now; nothing remains, do what the anchor says comes next; the queue address. A deadline's
-status SHALL head it, inert at expiry. Stops SHALL neither write loop state nor end the loop;
-`/ploop:off` or the session's end does. Gate, heartbeat and guard SHALL be the advisor loop's.
+Past the background gate, an armed own-end loop SHALL block (exit 2) every stop with the hold: re-read the
+anchor and hold the state against it; work remains, keep working now; nothing remains, do what the anchor says
+comes next; the addresses. A deadline's status SHALL head it, inert at expiry. Stops SHALL neither write loop
+state nor end the loop. Gate, heartbeat and guard SHALL be the advisor loop's. An anchor that also declares its
+own rest is governed by ploop-own-rest.
 
 #### Scenario: Bare stops are held, never ended
 
 - **WHEN** an armed own-end loop stops again and again with nothing in the background and no tool work
 - **THEN** every stop is answered with the hold, the loop stays armed, and no ledger, round slice or audit
   token exists
+
+#### Scenario: A monitor alone changes nothing
+
+- **WHEN** an own-end loop whose anchor declares no rest stops while a monitor runs
+- **THEN** the stop is held and the heartbeat armed, as without the monitor
 
 #### Scenario: A stray in-flight marker does not silence the hold
 
@@ -104,4 +111,3 @@ admitted on the round's audit token.
 
 - **WHEN** the main agent of an armed advisor loop calls `ploop:narrator`
 - **THEN** the call passes
-

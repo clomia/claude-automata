@@ -5,7 +5,9 @@ blocks the main agent's stop (exit 2) and injects the standing round directive �
 narrate the finished round, keep working, or convene the advisor.  The advisor
 is the completion gate: only its verdict certifies completion.  An anchor that
 declares its own end (frontmatter `end: own`) has no gate: its loop holds every
-stop, never ends itself, and runs neither loop agent (decision 26).  The active
+stop, never ends itself, and runs neither loop agent (decision 26); one that also
+declares its own rest (`rest: own`) is held once after work and then rests while
+something alive will wake it (decision 30).  The active
 marker written at /ploop:launch gates the loop; the unattended guard is gated
 by the session having launched at all (guard).
 
@@ -47,7 +49,6 @@ from pathlib import Path
 
 from src.prompt import (
     deadline_status,
-    end_unreadable,
     format_advice_history,
     format_anchor_notice,
     format_directive,
@@ -57,7 +58,10 @@ from src.prompt import (
     format_prepare_notice,
     format_rebalance_brief,
     format_summary_note,
+    kind_fault,
+    loop_kind,
     own_end,
+    own_rest,
 )
 from src.state import (
     ADVISING,
@@ -177,10 +181,6 @@ PLAN_MODE_DENIAL = (
 OWN_END_REFUSAL = (
     "This loop's anchor declares its own end — no narrator or advisor runs in it."
 )
-END_VALUE_FIX = (
-    "The anchor's frontmatter `end:` must be `own`, or absent. Fix the anchor and "
-    "launch again."
-)
 
 # The loop's own agents, by the names the harness reports — scoped, and the bare
 # form SubagentStop has been observed to carry.
@@ -233,8 +233,8 @@ NO_REBALANCE_OPEN = (
     " calls (/ploop:rebalance)."
 )
 KIND_KEPT = (
-    "A rebalance keeps the loop's kind: the frontmatter `end:` stays as launched."
-    " Another kind is another loop — launch it."
+    "A rebalance keeps the loop's kind: the frontmatter `end:` and `rest:` stay as"
+    " launched. Another kind is another loop — launch it."
 )
 
 
@@ -590,7 +590,7 @@ def end_loop(ws: Workspace, ledger: dict, cause: str, *, converged: bool) -> Non
 
 def read_anchor(ws: Workspace) -> str:
     """The loop's anchor — launch records it and only a rebalance amends it,
-    never its `end:` (decision 29), so the loop's kind holds for its life.
+    never its kind (decision 29), so the kind holds for the loop's life.
     Unreadable reads as empty: no deadline, no own end."""
     try:
         return ws.anchor_path.read_text()
@@ -686,6 +686,12 @@ def arm_round(
     sys.exit(2)
 
 
+def background_tasks(event: dict) -> list[dict]:
+    """What a stop's input says is alive in the background — empty when it does
+    not say (the field is absent while the task registry is unreachable)."""
+    return [t for t in event.get("background_tasks") or [] if isinstance(t, dict)]
+
+
 def awaits_background(event: dict) -> bool:
     """True iff a stop should wait on background work instead of being answered.
 
@@ -694,18 +700,38 @@ def awaits_background(event: dict) -> bool:
     the `background_tasks` input (hooks reference, Stop input — present
     whenever the task registry is reachable).  Gate exactly the types whose
     completion is guaranteed to wake the session: subagent, workflow, MCP task
-    and running shell all wait silently.  Every other type (a monitor's watch
-    ends at its own deadline; a teammate and a cloud session promise no
+    and running shell all wait silently.  Every other type (a monitor's end is
+    not the loop's work done; a teammate and a cloud session promise no
     return), a shell past running, and an unreachable registry pass: stalling
     the loop is worse than an early directive.  Any sleep this gate allows is
     bounded by the heartbeat (decision 19).
     """
-    tasks = [t for t in event.get("background_tasks") or [] if isinstance(t, dict)]
     return any(
         t.get("type") in ("subagent", "workflow", "MCP task")
         or (t.get("type") == "shell" and t.get("status", "running") == "running")
-        for t in tasks
+        for t in background_tasks(event)
     )
+
+
+def will_be_woken(event: dict) -> bool:
+    """True iff something alive will start the session's next turn: a running
+    monitor — each line it prints does, and so does its end, whatever ends it —
+    or a scheduled wakeup (`session_crons`).  Who started the monitor makes no
+    difference: one that expires wakes the session by expiring, and the stop of
+    that turn counts anew, so no rest outlives what was to end it (measured
+    2026-12, docs/research/session-wake-sources-2026.md)."""
+    return bool(event.get("session_crons")) or any(
+        t.get("type") == "monitor" and t.get("status") == "running"
+        for t in background_tasks(event)
+    )
+
+
+def may_rest(anchor: str, event: dict) -> bool:
+    """True iff the loop may rest at this turn end (decision 30): its anchor
+    leaves that to it, nothing is awaited in the background, and something will
+    wake the session.  A function of the anchor and the event alone — the stop
+    and the heartbeat, two hooks of one event, run side by side."""
+    return own_rest(anchor) and not awaits_background(event) and will_be_woken(event)
 
 
 def stop() -> None:
@@ -757,15 +783,23 @@ def stop() -> None:
         sys.exit(0)
 
     # Nothing to certify: no slice, ledger, token or count, so no stop can end
-    # an own-end loop — /ploop:off or the session's end does.
+    # an own-end loop — /ploop:off or the session's end does.  An own-rest loop
+    # that was asked and has done nothing since has answered: the stop passes,
+    # the loop still armed.
     anchor = read_anchor(ws)
     if own_end(anchor):
+        rest = may_rest(anchor, event) if own_rest(anchor) else None
+        if rest and ws.asked_path.exists():
+            sys.exit(0)
+        if rest is not None:
+            ws.asked_path.touch()
         sys.stderr.write(
             format_hold(
                 memory_path=ws.memory_path,
                 candidates_path=ws.candidates_path,
                 deadline=deadline_status(anchor, datetime.now().astimezone()),
                 amended=ws.amended_path.exists(),
+                may_rest=rest,
             )
         )
         sys.exit(2)
@@ -934,7 +968,10 @@ def heartbeat_arm() -> None:
     whole interval).  For an armed loop this records a fresh nonce —
     superseding every older timer — and prints the wrapper's handoff line
     ("session nonce seconds"); outside an armed loop it prints nothing, and
-    the wrapper stands down without sleeping.
+    the wrapper stands down without sleeping.  So it does at a stop where the
+    loop may rest: the nonce alone is written, which retires the older timers,
+    and what is alive to wake the session has the watch (decision 30).  A turn
+    the API failed answered nothing, and always leaves a timer.
     """
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
@@ -942,6 +979,9 @@ def heartbeat_arm() -> None:
         sys.exit(0)
     nonce = uuid.uuid4().hex
     ws.heartbeat_nonce_path.write_text(nonce)
+    failed = event.get("hook_event_name") == "StopFailure"
+    if not failed and may_rest(read_anchor(ws), event):
+        sys.exit(0)
     sys.stdout.write(f"{ws.session_id} {nonce} {HEARTBEAT_SECONDS}")
 
 
@@ -1070,7 +1110,8 @@ def post_tool_batch() -> None:
     compactions.
 
     The main agent's tool batch stamps the marker the next stop reads to tell a
-    working round from a bare one (worked_since_arm).
+    working round from a bare one (worked_since_arm), and takes down the one that
+    says an own-rest loop did nothing since it was asked.
 
     Every tool batch of the main agent and of each subagent ends here, ahead of
     the agent's next request, so the brief rides additionalContext into the
@@ -1089,6 +1130,7 @@ def post_tool_batch() -> None:
     if not event.get("agent_id"):
         try:
             ws.tool_batch_path.touch()
+            ws.asked_path.unlink(missing_ok=True)
         except OSError:
             pass
     if loop_agent(event):
@@ -1167,9 +1209,9 @@ def amend_anchor() -> None:
     names the call); it is no hook and reads no event.
 
     Refused — exit 1, the reason on stderr, nothing written — when no rebalance
-    is open, when the text is blank, and when its frontmatter `end:` is
-    unreadable or differs from the launch's: the kind of loop is not the
-    rebalance's to change.  Otherwise the anchor file is rewritten, the loop
+    is open, when the text is blank, and when the kind its frontmatter declares
+    is unreadable or differs from the launch's: that is not the rebalance's to
+    change.  Otherwise the anchor file is rewritten, the loop
     log records the amendment and its provenance (the advisor reads the log as
     action-history, and the anchor file at every audit), the amended marker is
     set, and the rebalance's one amendment is spent.
@@ -1188,9 +1230,9 @@ def amend_anchor() -> None:
         refusal = NO_REBALANCE_OPEN
     elif not text:
         refusal = f"The amended anchor is empty or unreadable: {args.file}"
-    elif end_unreadable(text):
-        refusal = "The anchor's frontmatter `end:` must be `own`, or absent."
-    elif own_end(text) != own_end(read_anchor(ws)):
+    elif fault := kind_fault(text):
+        refusal = fault
+    elif loop_kind(text) != loop_kind(read_anchor(ws)):
         refusal = KIND_KEPT
     else:
         refusal = ""
@@ -1264,8 +1306,8 @@ def launch() -> None:
     anchor and log mid-flight and orphan an in-flight advisor — /ploop:off
     pauses it first; a blank anchor, because the skill body would otherwise
     announce an activation this hook never armed (a ghost loop); a frontmatter
-    `end:` other than `own`, because a kind the hook cannot read must not arm
-    the other kind for days (decision 26); and any unmet Claude Code
+    whose `end:` or `rest:` the hook cannot read, because that must not arm
+    another kind for days (decisions 26, 30); and any unmet Claude Code
     prerequisite (unmet_prerequisites — nested subagents, auto compaction,
     bypassPermissions mode), since a loop launched without them
     silently degrades or stalls — the notice lists each fix.
@@ -1278,7 +1320,7 @@ def launch() -> None:
     directory (the provenance docent scopes its listing by), arms the loop, and
     delivers into the launch turn the loop's kind, then the memory and queue
     addresses.  The kind is the anchor's fact, which the static skill body
-    cannot state truly for both kinds (decision 26).  The skill body directs
+    cannot state truly for every kind (decision 26).  The skill body directs
     the agent at the memory and the queue, so the addresses ship with the
     directive: an address that arrived only at the first stop would leave the
     opening round to invent its own, and every mechanism keyed to the real
@@ -1297,8 +1339,8 @@ def launch() -> None:
     anchor = command_text(event)
     if not anchor:
         block_expansion("The anchor is empty. Run it as /ploop:launch <anchor>.")
-    if end_unreadable(anchor):
-        block_expansion(END_VALUE_FIX)
+    if fault := kind_fault(anchor):
+        block_expansion(f"{fault} Fix the anchor and launch again.")
     if unmet := unmet_prerequisites(event):
         block_expansion(PREREQUISITE_HEADER + "\n\n" + "\n".join(unmet))
     ws.clear_round_state()
@@ -1387,6 +1429,7 @@ def on_command() -> None:
     ws.advisor_token_path.unlink(missing_ok=True)
     ws.advisor_running_path.unlink(missing_ok=True)
     ws.advisor_stopped_path.unlink(missing_ok=True)
+    ws.asked_path.unlink(missing_ok=True)
     ws.advice_path.unlink(missing_ok=True)
     ws.narration_path.unlink(missing_ok=True)
     save_ledger(ws.ledger_path, {**ledger, "phase": FRESH, "anomalies": 0})

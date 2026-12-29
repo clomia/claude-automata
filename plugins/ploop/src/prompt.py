@@ -38,8 +38,9 @@ INSTRUCTION_PATH = Path(__file__).resolve().parent.parent / "prompts" / "instruc
 # consumer would silently reopen the keep-working branch past the deadline.
 DEADLINE_EXPIRED_PREFIX = "expired"
 
-# The one value of the frontmatter `end:` key (decision 26).
-OWN_END = "own"
+# The one value of the frontmatter `end:` and `rest:` keys: the anchor leaves that
+# judgment to the loop (decisions 26, 30).
+OWN = "own"
 
 
 def self_audit(amended: bool) -> tuple[str, str]:
@@ -80,13 +81,32 @@ def split_frontmatter(anchor: str) -> tuple[dict[str, str], str]:
 def own_end(anchor: str) -> bool:
     """True iff the anchor declares its own end (frontmatter `end: own`): its
     loop holds every stop and runs no loop agent (decision 26)."""
-    return split_frontmatter(anchor)[0].get("end") == OWN_END
+    return split_frontmatter(anchor)[0].get("end") == OWN
 
 
-def end_unreadable(anchor: str) -> bool:
-    """True iff the frontmatter declares `end:` with a value other than `own` —
-    a kind the hook cannot read, which must never arm the other kind."""
-    return split_frontmatter(anchor)[0].get("end", OWN_END) != OWN_END
+def own_rest(anchor: str) -> bool:
+    """True iff an own-end anchor also declares its own rest (`rest: own`): its
+    loop is asked once after work and may then rest (decision 30)."""
+    return own_end(anchor) and split_frontmatter(anchor)[0].get("rest") == OWN
+
+
+def loop_kind(anchor: str) -> tuple[bool, bool]:
+    """The kind of loop the anchor declares, comparable across amendments."""
+    return own_end(anchor), own_rest(anchor)
+
+
+def kind_fault(anchor: str) -> str:
+    """Why the kind the frontmatter declares cannot be read — "" when it can.  A
+    kind the hook cannot read must never arm another kind."""
+    keys = split_frontmatter(anchor)[0]
+    if keys.get("end", OWN) != OWN:
+        return "The anchor's frontmatter `end:` must be `own`, or absent."
+    if "rest" in keys and (keys["rest"] != OWN or "end" not in keys):
+        return (
+            "The anchor's frontmatter `rest:` must be `own` beside `end: own`, or"
+            " absent."
+        )
+    return ""
 
 
 def deadline_status(anchor: str, now: datetime) -> str:
@@ -175,9 +195,17 @@ def format_summary_note(memory_path: Path) -> str:
 def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) -> str:
     """What the launch delivers in the turn that arms the loop: the loop's kind,
     then its addresses (decisions 21, 26, 27).  The kind is the anchor's fact, so
-    no static skill body could state it truly for both kinds."""
+    no static skill body could state it truly for every kind.  A loop that may
+    rest hears what its silence means here, before it can fall silent (decision
+    30)."""
     if own_end(anchor):
         kind = "The loop is active. No stop ends it — your anchor says what does."
+        if own_rest(anchor):
+            kind += (
+                "\nA turn you answer without a tool call rests the loop until"
+                " something wakes you — only while a monitor or a scheduled wakeup"
+                " is alive to do it."
+            )
     else:
         kind = (
             "The advisor loop is active. The advisor judges mission completion —"
@@ -257,18 +285,31 @@ def format_hold(
     candidates_path: Path,
     deadline: str = "",
     amended: bool = False,
+    may_rest: bool | None = None,
 ) -> str:
     """An own-end loop's hand-back of a stop: the standing directive with
     everything of the narrator and the advisor taken out (decision 26).  It names
     no end — no stop ends this loop, so the anchor says what comes next: a run's
     last act, a purpose's next requirement.  A declared deadline opens it as
     information; with no advisor to enforce it, no branch closes on an expiry.
-    The addresses close it, as they close the directive."""
-    lines = (
+    The addresses close it, as they close the directive.  `may_rest` is set for an
+    anchor that declares its own rest: whether something alive would wake the
+    session — the rest is offered, or what it lacks is named (decision 30)."""
+    lines = [
         *self_audit(amended),
         "Nothing remains -> do what your anchor says comes next.",
-        format_memory_notice(memory_path, candidates_path),
-    )
+    ]
+    if may_rest:
+        lines.append(
+            "Only waiting remains -> answer without a tool call: the loop rests"
+            " until something wakes you."
+        )
+    elif may_rest is not None:
+        lines.append(
+            "Only waiting remains -> first set up what will wake you, a monitor or"
+            " a scheduled wakeup: nothing alive would."
+        )
+    lines.append(format_memory_notice(memory_path, candidates_path))
     return deadline_header(deadline) + "\n".join(lines) + "\n"
 
 
