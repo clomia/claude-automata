@@ -370,6 +370,31 @@ def test_a_linked_worktree_lands_without_touching_the_one_on_the_base(
     assert run(repo, "rev-parse", "HEAD") == held and not (repo / "a.txt").exists()
 
 
+def test_the_worktree_on_the_base_follows_where_the_repository_asks(
+    world, tmp_path, monkeypatch, capsys
+):
+    """It comes along to the merged base with the files it is at work on, and one
+    that cannot come is left as it is and named."""
+    repo, github = world
+    linked = tmp_path / "linked"
+    run(repo, "worktree", "add", "-q", "--detach", str(linked), "origin/main")
+    run(repo, "config", "tx.baseFollows", "true")
+    monkeypatch.chdir(linked)
+
+    (repo / "notes.txt").write_text("mine")
+    work(linked, monkeypatch, capsys, "a")
+    code, out, _ = close(monkeypatch, capsys, stack.land, "a")
+    assert code == 0 and "did not follow" not in out
+    assert run(repo, "rev-parse", "HEAD") == run(github.origin, "rev-parse", "main")
+    assert (repo / "a.txt").exists() and (repo / "notes.txt").read_text() == "mine"
+
+    (repo / "b.txt").write_text("in the way")
+    work(linked, monkeypatch, capsys, "b")
+    code, out, _ = close(monkeypatch, capsys, stack.land, "b")
+    assert code == 0 and "did not follow" in out and github.merged() == [1, 2]
+    assert (repo / "b.txt").read_text() == "in the way"
+
+
 def test_the_guards_hold_the_place_a_landing_leaves(
     world, tmp_path, monkeypatch, capsys
 ):
@@ -490,8 +515,10 @@ def test_landing_waits_for_the_checks_and_refuses_a_failure(world, monkeypatch, 
     repo, github = world
     work(repo, monkeypatch, capsys, "a")
     github.gated_outcome = "pending"
-    code, _, err = close(monkeypatch, capsys, stack.land, "a")
+    began = stack.time.monotonic()
+    code, _, err = close(monkeypatch, capsys, stack.land, "a", "--wait", "90")
     assert code == 3 and "run land again" in err and github.merged() == []
+    assert 90 * 60 <= stack.time.monotonic() - began < 92 * 60
     assert run(repo, "rev-parse", "--abbrev-ref", "HEAD") == "tx-a"
 
     github.pulls[1]["gated"] = "fail"

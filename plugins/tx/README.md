@@ -36,12 +36,14 @@ A closed transaction can park instead of landing. Its pull request stays a draft
 of it; together they are a GitHub stack, and the close that lands lands them all, one squash commit each. A job that
 carries the [CI gate](references/ci-gate.md) then runs once, on the top, and not at all for a transaction closed with
 `--light`: the agent's judgment that the gated checks add nothing. A parked transaction is closed; a fix to it is a
-transaction on top.
+transaction on top. `land` waits seven minutes for the checks and exits 3 when they still run; `--wait <minutes>` gives it
+longer.
 
 ## In a linked worktree
 
 Any worktree opens and lands, several at once, also while another one has the base checked out: it ends detached on the
-merged base, and the next transaction opens from there.
+merged base, and the next transaction opens from there. The other worktree stays where it was, unless the repository asks
+for it to come along: `git config tx.baseFollows true`.
 
 ## The seed
 
