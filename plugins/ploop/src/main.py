@@ -655,6 +655,8 @@ def heartbeat_arm() -> None:
     failed = event.get("hook_event_name") == "StopFailure"
     anchor = read_anchor(ws)
     rests, inbox = not failed and may_rest(anchor, event), inbox_of(ws, anchor)
+    if event.get("hook_event_name") == "SessionStart" and inbox is None:
+        sys.exit(0)
     answered = ws.asked_path.exists() or compaction_due(ws)
     owes = rests and worked_since_launch(ws) and not answered
     if owes:
@@ -693,6 +695,16 @@ def heartbeat_fire() -> None:
         hand_hold(ws, anchor, rest=True)
     sys.stderr.write(HEARTBEAT_NOTICE)
     sys.exit(2)
+
+
+def resumed() -> None:
+    """No turn is under way in a process that has just come back: what looks so is a
+    dead one's."""
+    event = read_event()
+    ws = Workspace.from_env(event.get("session_id", ""))
+    if ws.active_path.exists():
+        ws.turn_path.unlink(missing_ok=True)
+        close_arrivals(ws, read_anchor(ws), back=True)
 
 
 def reanchor() -> None:
