@@ -27,11 +27,11 @@ injecting any text — the sleep it allows is bounded by the heartbeat.
 
 ### Requirement: Silence wakes an armed loop within the heartbeat interval
 
-Every stop of an armed loop SHALL arm a heartbeat: record a fresh nonce and continue as a detached 3-hour
-timer (an `asyncRewake` Stop hook process, alive across context compaction). At fire time the timer SHALL exit
-silently when the loop is no longer armed or a later stop has superseded its nonce, and SHALL otherwise end
-with exit 2 — waking the idle session with a notice that directs an audit of everything alive in the
-background. Stops outside an armed loop SHALL arm nothing.
+Every stop of an armed loop SHALL arm a heartbeat — a fresh nonce and a detached 3-hour timer, alive across
+context compaction — save a stop at which the loop may rest (ploop-own-rest). At fire time the timer SHALL exit
+silently when the loop is no longer armed or a later stop has superseded its nonce, and SHALL otherwise wake the
+idle session (exit 2) with a notice that directs an audit of everything alive in the background. Stops outside an
+armed loop SHALL arm nothing.
 
 #### Scenario: An armed stop arms the timer
 

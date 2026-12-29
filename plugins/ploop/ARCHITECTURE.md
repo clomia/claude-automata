@@ -6,7 +6,8 @@ hook이고, loop의 main 역할은 session agent 자신이다. advisor는 **완�
 advisor의 완수 인증으로만 수렴 종료하며, 매 정지의 안전 기계(directive 주입·flight
 recorder·heartbeat·background gate)는 상시 무료로 돌고 advisor는 소집될 때만 과금된다.
 anchor가 제 끝을 선언하면(frontmatter `end: own`) 인증할 것이 없어, loop는 정지를 붙들기만 하고
-감사하지 않는다(결정 26). **ploop은 무인 전용이다** — 사람이 개입할 작업은 바닐라 session의
+감사하지 않는다(결정 26) — 쉼까지 선언하면(`rest: own`) 일 뒤에 한 번 묻고, 깨울 것이 살아 있는 동안 쉬게
+둔다(결정 30). **ploop은 무인 전용이다** — 사람이 개입할 작업은 바닐라 session의
 몫이라, loop를 launch한 session에는 끝까지 사람이 없다는 전제로 dialog를 스스로 답한다(결정 25).
 
 ---
@@ -24,6 +25,8 @@ anchor가 제 끝을 선언하면(frontmatter `end: own`) 인증할 것이 없�
 - **hold** — 제 끝을 선언한 anchor의 loop가 매 armed 정지에 directive 대신 받는 것: directive에서
   narrator·advisor에 속한 것을 걷어낸 나머지 — anchor 대조 자기감사, 남은 일이 없으면 anchor가 말하는
   다음, memory와 candidates 주소(결정 26).
+- **쉼(rest)** — 쉼을 선언한 loop가 armed인 채, 깨울 것이 turn을 열 때까지 request 없이 있는 것(결정 30).
+  background를 기다리는 정지(결정 16)와 다르다 — 거기에는 돌아올 일이 있고 heartbeat가 곁에 있다.
 - **round** — 정지와 정지 사이의 시간 구간. advisor 호출과 무관하게 매 정지 전진하며,
   narrator가 각 round의 slice를 서사화해 loop.log(flight recorder)에 쌓는다.
 - **memory** — main이 loop가 잃으면 안 되는 것(상태·전략·발견·도구·자료)을 두는
@@ -130,6 +133,7 @@ main round N work ── stops
    |
    |  <-- Stop hook (active gate, background empty)
    |        anchor `end: own` -> exit 2 + stderr: the hold (nothing below runs)
+   |          `rest: own`, asked, no tool since, a waker alive -> exit 0 (rests)
    |        advisor in flight -> exit 0 (its SubagentStop resumes the loop)
    |        read narration.md (round N-1)  -> append [[ Round N-1 ]] to loop.log
    |        read advice.md (a verdict only with provenance:
@@ -202,7 +206,7 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 
 | 파일 | 작성자 | 내용 |
 |---|---|---|
-| `{session}_anchor.md` | launch hook (UserPromptExpansion) · `amend-anchor`(결정 29) | anchor 정의 (외부 보존 anchor) · frontmatter가 deadline(결정 20)과 loop의 종류(`end: own` — 결정 26)를 싣는다 · 존재 = 무인 session(결정 25) — 아무도 지우지 않는다 |
+| `{session}_anchor.md` | launch hook (UserPromptExpansion) · `amend-anchor`(결정 29) | anchor 정의 (외부 보존 anchor) · frontmatter가 deadline(결정 20)과 loop의 종류(`end: own` — 결정 26, `rest: own` — 결정 30)를 싣는다 · 존재 = 무인 session(결정 25) — 아무도 지우지 않는다 |
 | `{session}_active` | launch hook 생성 · hook 삭제 | 활성화 marker (Stop gate) |
 | `{session}_loop.json` | hook | 5field — `advice_history`(감사 기록, 길이=audit ordinal) · `round_start_line`(slice cut offset) · `anomalies`(연속 이상 counter — audit·working 정지에 0 reset) · `phase`(`fresh` 갓 launch/resume·판정 스킵 → `advising` round 진행 → `converged` 완수 인증·`/ploop:on` 거부) · `round`(진행 중 round ordinal — 매 arm 전진). `{**ledger, ...}` 병합이라 미언급 field 보존(preserve-by-default) |
 | `{session}_round.jsonl` | hook | 이번 round transcript slice `[round_start..end]` (narrator가 통째로 분석) — line cut이라 message parsing 없음 |
@@ -218,6 +222,7 @@ system temp(위 근거). 한 session에 하나의 anchor를 가정해 `session_i
 | `{session}_amend_token` | hook (UserPromptExpansion `ploop:rebalance`) | 열린 rebalance — anchor를 개정할 권한. 개정이 쓰거나 turn을 끝내는 정지가 거둔다(결정 29) |
 | `{session}_amended` | `amend-anchor` | anchor가 launch 이후 개정됐다는 marker — 재정박과 자기감사의 문구가 따른다. launch가 지움(결정 29) |
 | `{session}_tool_batch` | hook (PostToolBatch) | main의 마지막 tool batch 시각(mtime) — 정지가 audit token의 mtime과 견줘 working과 bare를 가른다(결정 24) |
+| `{session}_asked` | hook (Stop) | 쉼을 선언한 loop에 hold로 물었고 그 뒤로 main이 tool을 쓰지 않았다는 marker — main의 tool batch·`/ploop:on`·launch가 지움(결정 30) |
 | `{session}_thresholds.json` | hook (SessionStart `compact`) | model별로 이 session에서 window가 일으킨 마지막 compaction이 가져간 context 크기 — 다음 compaction이 올 자리(결정 28) |
 | `{session}_compacting_{agent}` | gauge · hook (PreCompact) | 그 agent(`main` 또는 subagent id)의 compaction이 가깝거나(gauge) 진행 중(PreCompact)이라는 표시 — 그 compaction의 끝과 launch가 지움(결정 28) |
 | `{session}_briefed_{agent}` | hook (PostToolBatch) | 그 agent가 이번 cycle의 정비 지시를 받았다는 marker — 그 agent의 compaction과 launch가 지움(결정 28) |
@@ -244,7 +249,7 @@ main도 같은 `advice.md`를 읽어 그 보고를 판단하므로 이 파일이
 1. **`/ploop:launch`** (UserPromptExpansion) — 직전 anchor의 round 상태를 reset하고 `anchor.md`·`active`를
    쓴다. main이 anchor의 지휘(위임·검증)를 시작한다. `active`가 이미 있거나(중복 launch — 진행 중인 anchor를
    덮어쓰고 in-flight advisor를 고아로 만든다) `anchor`가 비어 있거나(arm되지 않은 유령 loop) frontmatter
-   `end:`가 `own`이 아니면(읽지 못하는 종류 — 결정 26) 확장을 **차단**한다(`decision: block`) — 상태를
+   `end:`·`rest:`를 읽지 못하면(결정 26·30) 확장을 **차단**한다(`decision: block`) — 상태를
    건드리지 않아 돌던 loop가 무사하다.
 2. **prompt 제출은 event가 아니다** — prompt 경로에 hook이 없다(결정 15). 타이핑된 turn·task-notification·
    scheduled wakeup·ESC 어느 것도 loop 상태를 건드리지 않고, armed loop는 다음 정지에서 재개된다.
@@ -293,18 +298,18 @@ pointer는 두지 않는다(agent가 drift를 자각해야 작동하는데 goal 
 |---|---|---|---|
 | **UserPromptExpansion** | `ploop:rebalance` | slash command 확장(제출 전) | 사람이 중간 점검을 부른다: 점검 brief(기록의 경로·개정 call·focus)를 `additionalContext`로 배달하고 anchor 개정의 권한을 연다 — loop가 없거나 advisor가 종결한 anchor면 차단(결정 29) |
 | **UserPromptExpansion** | `ploop:prepare-compact` | slash command 확장(제출 전) | 사람이 `/compact` 앞에 부른다: 정비 지시(작업 환경 정리 → memory 최신화)를 `additionalContext`로 배달 — loop를 launch한 적 없는 session이면 차단(결정 28) |
-| **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·`own` 아닌 `end:`·prerequisite(결정 18) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
+| **UserPromptExpansion** | `ploop:launch` · `ploop:off` · `ploop:on` | slash command 확장(제출 전) | launch: round reset + memory 생성 + `anchor`·`active` 기록 + loop 종류의 notice·memory와 candidates 경로를 `additionalContext`로 배달(결정 21·26·27) — `active` 존재·빈 `anchor`·읽지 못하는 `end:`·`rest:`·prerequisite(결정 18) 미충족이면 차단(배달 없음) · off: `active` 삭제(round 상태 보존, in-flight 무관) — 비활성이면 차단 · on: `phase`→`fresh` 정규화·counter reset(history 보존) + `active` 기록(stuck·active도 wake) — `anchor`/`loop.log` 부재·`converged`·prerequisite 미충족이면 차단 |
 | **SessionStart** | `compact` | compaction 직후 | armed loop면 loop 종류의 notice·memory와 candidates 주소 + anchor 원문을 `additionalContext`로 재주입(mechanism 2) — subagent의 compaction(`agent_id`)에는 주입하지 않는다 · compact된 agent의 cycle을 닫는다: window가 일으킨 compaction이면 기준을 적고, 표시와 지시 marker를 지움(결정 28) · 비활성 session은 즉시 exit 0 |
 | **PreCompact** | (전체) | 요약 계산의 시작 (main·subagent) | **막지 않는다**(결정 28): armed loop면 stdout으로 요약에 loop memory를 알리고, window가 일으킨 compaction이면 그 agent에 표시를 남긴다 — loop agent·비활성 session은 무음 |
-| **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop에서: main의 batch면 tool-batch marker를 찍고(결정 24), agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
+| **PostToolBatch** | (전체) | 한 tool batch 직후 (main·subagent) | armed loop에서: main의 batch면 tool-batch marker를 찍고(결정 24) `asked`를 지우고(결정 30), agent가 기준에 6만 token 안으로 다가왔거나 compaction 표시가 서 있으면 정비 지시를 `additionalContext`로 cycle에 한 번 보낸다(결정 28) — armed 아닌 session은 runner가 uv 이전에 끝낸다 |
 | **gauge** (hooks module) | `turn.step` | 한 request 직후 (main·subagent) | armed loop에서: 그 agent의 context가 엔진의 compaction 지점 6만 token 안이면 표시를 남긴다(결정 28) — 관찰만 하고, 어긋나면 아무것도 남기지 않는다 |
 | **PreToolUse** | `Agent` | main이 Agent 호출 | `advisor` 호출이면 1회용 token 검사 → 허용(소비 + `advisor_running` set) 또는 `exit 2` deny(round당 audit 1회 rate limit) · 제 끝을 선언한 anchor의 armed loop면 advisor·narrator 모두 `exit 2` deny(결정 26) |
 | **PreToolUse** | `EnterPlanMode` | plan mode 진입 시도 | **guard**(결정 25): 무인 session이면 진입 전 deny — 비무인 session은 무음 |
 | **PermissionRequest** | (전체) | harness가 사람에게 물으려 할 때 | **guard**: 무인 session이면 tool별 사유로 deny(질문·plan 승인 포함) — 비무인 session은 무음 |
 | **Elicitation** | (전체) | MCP server의 입력 요청 | **guard**: 무인 session이면 decline |
 | **Notification** | 멈춤 5종 | 사람을 기다리는 대기 | **guard**: 무인 session이면 loop.log에 `[[ Stall ]]` 기록 |
-| **Stop** | (전체) | main이 종료 시도 | 열린 rebalance를 닫는다(background를 기다리는 정지는 제외 — 결정 29) → active gate → **background gate**(`background_tasks`: subagent·workflow·running shell 조용히 대기, monitor·비running·그 외 통과) → `end: own`이면 hold로 `exit 2`(결정 26) → **in-flight guard** → narration append → 판정(보고/token/오작동/working/bare) → `exit 2`+stderr(standing directive, 종료 시엔 종료 notice+log recap) 또는 `exit 0`(허용) |
-| **Stop** | (전체, `asyncRewake`) | main이 종료 시도 | **heartbeat**(결정 19): armed loop면 arm이 nonce를 기록·handoff하고 wrapper sh 자신이 3h를 1분씩 자며 nonce가 바뀌면 그 자리에서 무음 자멸 — fire 시 nonce 최신·armed면 `exit 2`로 잠든 session을 깨워 background audit 지시, 아니면 무음 자멸. 비활성 session은 즉시 exit 0 |
+| **Stop** | (전체) | main이 종료 시도 | 열린 rebalance를 닫는다(background를 기다리는 정지는 제외 — 결정 29) → active gate → **background gate**(`background_tasks`: subagent·workflow·running shell 조용히 대기, monitor·비running·그 외 통과) → `end: own`이면 hold로 `exit 2`(결정 26 — 쉼을 선언했고 쉴 수 있으면 `exit 0`, 결정 30) → **in-flight guard** → narration append → 판정(보고/token/오작동/working/bare) → `exit 2`+stderr(standing directive, 종료 시엔 종료 notice+log recap) 또는 `exit 0`(허용) |
+| **Stop** | (전체, `asyncRewake`) | main이 종료 시도 | **heartbeat**(결정 19): armed loop면 arm이 nonce를 기록·handoff하고(쉴 수 있는 정지에서는 기록만 — 결정 30) wrapper sh 자신이 3h를 1분씩 자며 nonce가 바뀌면 그 자리에서 무음 자멸 — fire 시 nonce 최신·armed면 `exit 2`로 잠든 session을 깨워 background audit 지시, 아니면 무음 자멸. 비활성 session은 즉시 exit 0 |
 | **StopFailure** | (전체, `asyncRewake`) | API 오류로 끝난 turn | **heartbeat**: 같은 arm — Stop이 오지 않는 끝에도 timer가 남는다(결정 19) |
 | **SubagentStop** | (전체) | subagent 종료 | `advisor` 종료면 `advisor_running` clear (in-flight 추적) |
 
@@ -455,7 +460,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     1회 "영원히 잠들 수 있다"는 교정 지시를 냈으나(`gated_shells` marker로 중복 방지), 잠이 3h로 상한된 뒤 그
     경고의 위협 주장은 거짓이 되고 교정 내용은 heartbeat audit이 실제 발생 시점에 나르므로 지시와 marker를
     철거했다(archive `2026-07-30-ploop-silent-shell-gate`) — stop 시점의 gate는 이제 할 말이 없다.
-    `monitor`는 gate하지 않는다 — 감시는 제 기한(최대 30분)에 끝나고 그 끝은 loop의 일이 끝났다는 뜻이
+    `monitor`는 gate하지 않는다 — 감시의 끝(Claude가 띄운 것은 최대 30분, plugin의 것은 session의 끝)은 loop의 일이 끝났다는 뜻이
     아니다; `teammate`·`cloud session`은 돌아온다는 약속이 없다. 그 외 타입·미지
     타입·**running이 아닌 status의 shell**(list에 잔류한 terminal shell이 advisor를 영구 유예하는 구멍)·field
     부재(task registry 도달 불가 — 명세상 이때만 배열이 빠진다)는 gating하지 않는다: 실패 방향은 이른
@@ -520,7 +525,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     2026-07: producer가 죽은 `until [ -s f ]; do sleep 60; done` — 32.8시간 손실)이 마지막으로 남으면 gate는
     wake 근거 0으로 exit 0을 반복하고, hook은 stop에만 돌므로 **정지 후에는 loop 자신의 어떤 코드도 구제할 수
     없다**. 사람 감독자가 이를 막는 방식은 단속이 아니라 관찰이다 — 몇 시간의 침묵을 보면 "뭐 하고 있나"를
-    묻는다. heartbeat가 그 trigger를 그대로 재현한다: **armed loop의 모든 turn 끝 — stop, 그리고 API 오류로
+    묻는다. heartbeat가 그 trigger를 그대로 재현한다: **armed loop의 모든 turn 끝 — stop(쉴 수 있는 정지는 빼고 — 결정 30), 그리고 API 오류로
     끝난 turn(StopFailure) — 이 `asyncRewake` hook으로 3h timer를 남기고**(fresh nonce가 이전 timer 전부를 대체; 3h 잠은 wrapper sh 자신(~1MB)이 1분씩 잔다 — `exec uv`는
     python으로 exec하지 않고 ~26MB로 상주하므로(실측 2026-07) python은 arm(nonce 기록·handoff 출력)과 fire 두
     순간만 돌며, fire의 exit code·stderr는 wrapper의 것으로 전파돼 harness가 관측한다), fire 시점에
@@ -656,7 +661,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     narrator·advisor 호출을 모두 `exit 2`로 거부한다 — agent listing이 모든 session에서 advisor를 종결 권위로
     소개하므로, "loop agent 없음"은 hold의 문구가 아니라 gate의 사실이어야 한다. `end:`의 다른 값은 빈
     anchor처럼 launch를 차단한다 — 읽지 못하는 선언이 다른 종류를 며칠 arm해서는 안 된다. 종류는 쓰일 때마다
-    `anchor.md`에서 읽는다: launch가 쓰고 개정(결정 29)도 `end:`는 바꾸지 못하므로 marker가 필요 없다. 선언이
+    `anchor.md`에서 읽는다: launch가 쓰고 개정(결정 29)도 종류는 바꾸지 못하므로 marker가 필요 없다. 선언이
     command가 아니라 key인 이유: key를 모르는 구버전 plugin은 그 anchor로 오늘의 advisor loop를 돌 뿐이지만,
     모르는 command는 launch를 실패시킨다. **loop notice는 skill 본문을 떠났다**: 정적 본문은 anchor에 따라
     갈릴 수 없고 그 첫 문장(loop는 advisor의 판정으로만 끝난다)은 이 종류에서 거짓이며, 조건부 문구는 모든
@@ -771,7 +776,7 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     entry(`amend-anchor` — main이 Bash로 부르는 runner entry)가 듣는다. 권한은 그 turn의 것이다: 개정 한
     번에 쓰이고, 쓰이지 않으면 turn을 끝내는 정지가 거둔다. background를 기다릴 뿐인 정지는 거두지
     않는다 — 검토를 위임한 rebalance가 살아 있어야 한다. 시간 만료는 두지 않았다: turn의 끝이 권한의
-    끝이다. **개정이 못 바꾸는 것은 loop의 종류다**: `end:`가 달라지면 다른 loop이고(결정 26) 그것은
+    끝이다. **개정이 못 바꾸는 것은 loop의 종류다**: `end:`나 `rest:`가 달라지면 다른 loop이고(결정 26·30) 그것은
     launch의 일이다. deadline을 포함해 그 밖의 전부는 개정의 것이고, 개정의 옳음은 기계가 판정하지 않는다 —
     보고가 사람에게 가고, loop log의 `[[ Anchor amended ]]`가 전문과 출처를 남겨 advisor가
     action-history에서 본다(advisor는 감사마다 anchor file을 읽으므로 개정본이 곧 판정 기준이다). **옛
@@ -783,6 +788,25 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
     loop가 없는 session과 advisor가 종결한 anchor는 차단한다. 기각: main이 `anchor.md`를 직접 고치는 길
     (검증·기록·marker가 정지 시점의 사후 탐지로 밀린다), Stop hook이 초안 file을 집어 가는 길(거부가 보고
     뒤에 온다).
+30. **anchor가 제 쉼을 선언한다 — `rest: own`의 loop는 일 뒤에 한 번 묻고, 깨울 것이 지키는 동안 쉬게 둔다.** 끝이 없는
+    loop에도 할 일이 없는 때는 있다: 남은 것이 바깥의 답이나 어떤 시각뿐일 때다. 종전에는 그 정지도 hold로
+    되돌려, 할 일 없는 깨움 하나가 harness의 cap까지 request 아홉을 썼고(실측 2026-12, 2.1.354) 그 뒤의 잠은
+    heartbeat가 3시간마다 깨웠다 — 며칠을 쌓은 context를 그때마다 다시 읽는다. `rest: own`은 `end: own` 곁에서만
+    서고, 같은 말로 같은 뜻을 싣는다: 언제 쉴지의 판단이 loop의 것이다. **전역 행동이 아니라 선언인 이유**: 정지
+    입력의 monitor는 다른 plugin이 다른 까닭으로 띄운 것일 수 있다 — 그것만 보고 쉬게 하면 일을 남기고 멈춘 무인
+    session이 되밀림도 heartbeat도 없이 잠든다. **답은 tool 없는 turn이다**(결정 24와 harness의 cap이 쓰는 선):
+    hold가 `asked` marker를 세우고 main의 tool batch가 지우므로, marker를 만난 정지는 물은 뒤로 아무 일도 하지 않은
+    정지다 — hold에 대한 답이든, 할 일 없는 event든, 사람의 한마디든 그대로 지나간다. 일을 한 turn은 다시 한 번
+    물음을 받는다. 규칙은 launch와 재정박의 notice가 말한다: 침묵의 뜻을 아는 main의 침묵만이 신호다(결정 14).
+    **깨울 것은 harness가 세어 준다**: running `monitor`와 `session_crons`. monitor는 출력 줄마다, 그리고 어떻게 끝나든 그
+    끝으로 turn을 열고 예약된 wakeup도 그렇다(`docs/research/session-wake-sources-2026.md`) — 그래서 monitor의 출처를
+    가리지 않고, 자는 동안 깨울 것이 죽었는지 지켜볼 기계도 두지 않는다: 그 죽음이 깨우고, 그 turn의 정지가 다시
+    센다. 깨울 것이 없으면 쉬지 않는다 — own-end loop처럼 매 정지를 붙들고 timer를 남기며, hold가 빠진 것을
+    말한다. **timer는 쉴 수 있는 정지에 남기지 않는다**: arm은 stop과 나란히 도는 별도의 hook이라 marker가 아니라
+    event와 anchor만의 판정(`may_rest`)을 공유하고, nonce만 새로 써서 앞선 timer를 물린다. 그 조건에서 hold된 정지는
+    turn이 이어져 다음 끝이 판정한다. API가 실패한 turn은 답한 것이 아니라 언제나 timer를 남긴다(결정 19). 기각: 답의
+    정해진 글 — 산문을 기계 신호로 읽고, 사람의 말마다 round가 붙는다; `/ploop:off` — 일 뒤의 물음과 재정박까지
+    끈다; background shell로 기다리기 — event마다 새로 띄워야 하고 그 사이를 듣지 못하며 heartbeat가 깨운다.
 
 ---
 
@@ -866,6 +890,10 @@ wrapper를 호출한다 — 경로 placeholder가 shell tokenization을 거치�
 - **제 끝을 선언한 loop에는 감사도 flight recorder도 없다** — 끝이 loop 밖에 있다는 anchor 작성자의
   선언이 그 대가를 진다(결정 26). 기록은 anchor와 `[[ Stall ]]`뿐이라 docent는 그 loop의 행로를
   transcript로 재구성한다.
+- **쉬는 loop는 말로만 답한 일을 붙들지 않는다** — 쉼을 선언한 loop가 일이 필요한 event에 tool 없이 답하면 그
+  정지는 지나간다(결정 30). 다시 묻는 길은 사람의 말마다 round를 붙인다. 살아 있으나 이 loop의 기다림을 듣지 않는
+  monitor도 기계는 가리지 못하고, 정지 입력에 없는 깨움(channel·다른 session의 message)은 세지 못한다 — 그것만으로
+  깨는 loop는 예약된 wakeup 하나를 곁에 둔다.
 - **재정박이 hook 출력 cap에 닿는 anchor 길이는 앞에 실리는 배달만큼 줄어든다** — 0.57.3이 통째로 싣던
   9,576–9,863자 anchor(당시 queue 경로 기준)가 0.58부터 첫 2,000자 미리보기로 닿고, 0.59의 memory 주소
   한 줄이 그 경계를 그만큼 더 내린다; 앞에 실린 notice·주소는 그

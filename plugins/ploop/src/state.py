@@ -126,6 +126,13 @@ class Workspace:
         return self.path("tool_batch")
 
     @property
+    def asked_path(self) -> Path:
+        """Stands from the hold that asked an own-rest loop what remains until the
+        main agent's next tool batch: a stop that finds it follows a turn in
+        which nothing was done (decision 30)."""
+        return self.path("asked")
+
+    @property
     def heartbeat_nonce_path(self) -> Path:
         return self.path("heartbeat_nonce")
 
@@ -230,6 +237,7 @@ class Workspace:
             self.advisor_stopped_path,
             self.heartbeat_nonce_path,
             self.tool_batch_path,
+            self.asked_path,
             self.advice_path,
             self.narration_path,
             self.candidates_path,

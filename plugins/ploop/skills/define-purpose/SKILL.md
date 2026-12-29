@@ -35,4 +35,5 @@ agent는 Purpose로부터 **스스로 요구사항을 만들며 나아가야 한
 - harness(CLAUDE.md, rules 등)가 제공하는 내용은 중복이니 anchor에 넣지 마라.
 - ROI(분량 대비 정보)가 높은 문서를 작성하라 — 중요한 단어만 남기고, 작성 후 더 irreducible하게 줄일 수 있는지 재검토하라.
 - anchor 최상단 frontmatter로 `end: own`을 선언하고, anchor가 제 끝을 스스로 말하게 하라 — `/ploop:off` 외에는 끝나지 않으며, 남은 일이 없으면 Purpose에서 다음 요구사항을 도출한다.
+- (선택) 일이 바깥의 event로 오는 purpose에만 `end: own` 곁에 `rest: own`을 선언한다. 남은 것이 기다림뿐이면 loop는 깨울 것(monitor·예약된 wakeup)이 살아 있는 동안 쉰다. 미선언이 기본이다 — 스스로 일을 찾아야 하는 purpose를 재우지 마라.
 - 구조는 Background → Purpose → Constraint → Reference 순이다. `# Purpose`(나아갈 방향)와 `# Constraint`(허용 범위)는 필수, `# Background`(방향의 배경)와 `# Reference`(URL·파일 경로)는 선택이며, section은 자유롭게 추가할 수 있다.

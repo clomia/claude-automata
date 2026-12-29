@@ -3,7 +3,9 @@
 ## Purpose
 A loop that runs for weeks needs its course reviewed, and its anchor falls behind what the work has taught.
 This capability lets a person call that review, and makes it the one occasion on which the anchor is amended.
+
 ## Requirements
+
 ### Requirement: A person can call a rebalance
 
 `/ploop:rebalance [focus]` SHALL deliver, in the turn it is run, a brief that asks the main agent to review the
@@ -59,17 +61,18 @@ and change nothing.
 ### Requirement: An amendment keeps the kind of loop
 
 An amendment SHALL be refused — changing nothing and leaving the rebalance open — when the new text is blank,
-or when its frontmatter `end:` is unreadable or differs from the anchor's. Every other part of the anchor, its
-deadline included, MAY change.
+or when what its frontmatter declares of the loop's end and rest (`end:`, `rest:`) is unreadable or differs from
+the anchor's. Every other part of the anchor, its deadline included, MAY change.
 
 #### Scenario: The kind would change
 
-- **WHEN** the new text declares `end: own` where the anchor does not, or drops it where the anchor does
+- **WHEN** the new text declares `end: own` or `rest: own` where the anchor does not, or drops either where the
+  anchor does
 - **THEN** the amendment is refused and the rebalance stays open
 
 #### Scenario: The rest changes
 
-- **WHEN** the new text keeps the anchor's `end:` and changes its body or its deadline
+- **WHEN** the new text keeps the anchor's `end:` and `rest:` and changes its body or its deadline
 - **THEN** the amendment is accepted
 
 ### Requirement: An amendment is recorded and governs from then on
@@ -98,4 +101,3 @@ SHALL start unamended.
 
 - **WHEN** a new anchor is launched in the session
 - **THEN** its stops and re-anchorings call it the anchor
-
