@@ -23,7 +23,8 @@ person ── purpose ──> anchor
 | [MEMORY.md](MEMORY.md) | 무엇이 기억이고 어떻게 들어가는가 |
 | [plugins/ploop/ARCHITECTURE.md](plugins/ploop/ARCHITECTURE.md) | loop |
 | [plugins/tx/README.md](plugins/tx/README.md) | transaction |
-| plugins/refine/skills/\*/principles.md | 정제의 판단 |
+| [design.md](plugins/principles/design.md) · [judgment.md](plugins/principles/judgment.md) | 판단의 원칙 |
+| [plugins/refine/skills/docs/principles.md](plugins/refine/skills/docs/principles.md) | 문서를 정제하는 원칙 |
 | [INSTALL.md](INSTALL.md) | 설치된 상태 |
 | `openspec/specs/` | 무엇을 하는가 |
 
@@ -32,6 +33,7 @@ person ── purpose ──> anchor
 - **서로를 모른다.** plugin은 다른 plugin을 부르거나 그 상태를 읽지 않는다. 하나만 설치해도 죽은 말이 남지 않는다.
 - **같은 Stop을 둘이 듣는다.** tx의 sync nudge는 hook이 이어 준 정지에서 비켜서므로 ploop의 round 안으로 rebase가 끼어들지 않는다.
 - **청소도 gate를 지난다.** refine의 결과도 tx로 land한다.
+- **refine:code는 설계 원칙의 사본으로 판단한다.** `tests/test_principles.py`가 묶는다.
 - **loop는 repository를 더럽히지 않는다.** ploop의 상태는 밖에 있고, 들어가는 길은 승격뿐이다.
 - **자율 run은 사람을 기다리지 않는다.** ploop과 refine은 `bypassPermissions`에서만 시작하고, 남은 dialog를 거절로 답한다. 두 guard의
   답은 글자까지 같고 `tests/test_unattended_contract.py`가 묶는다. 상태를 나누지 않으려고 사본을 둔다.
@@ -55,6 +57,8 @@ metadata)과 사용자가 처음 만나는 글(tx README, INSTALL)은 영어다.
   settings에 적힌 `bypassPermissions`는 무시되면서 사용자의 mode까지 가린다.
 - **checkout은 없는 plugin을 스스로 채운다.** repository의 settings는 plugin을 켤 뿐 설치하지 않으므로 commit된 `SessionStart` hook 하나가
   맡는다. 있는 것은 옮기지 않는다. (`docs/research/project-plugins-first-session-2026.md`)
+- **원칙의 글은 청한 곳에만 간다.** `principles`는 session과 고용된 agent 모두에게 닿는 유일한 길인 hook으로 나르고, marketplace가 꺼 둔
+  채로 싣는다. output style은 main에만 닿고, rule은 repository마다 사본이 된다.
 - **끝난 이름은 marketplace가 말한다.** `renames`의 `null`이 catalog를 받은 machine마다 그 key를 걷는다.
 - **behavior를 바꾸는 정제 workflow는 없다.** 결함을 찾아 고치는 workflow는 발견을 늘리는 쪽으로 발산했다. 정제는 표현만 만지고, 경계를
   고치는 일은 mission이 한다.

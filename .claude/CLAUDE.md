@@ -10,7 +10,7 @@
 ## Irreducible
 
 코드와 문서를 통틀어 모든 표현은 중복과 불일치 없이 irreducible해야 한다.  
-이 지침은 귀하의 `design-principles.md`과도 align된다.
+이 지침은 귀하의 설계 원칙과도 align된다.
 
 ## CLI Tools
 

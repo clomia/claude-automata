@@ -31,7 +31,8 @@
 		"ploop@claude-automata": true,
 		"refine@claude-automata": true,
 		"tx@claude-automata": true,
-		"version-up@claude-automata": true
+		"version-up@claude-automata": true,
+		"principles@claude-automata": true
 	},
 	"permissions": {
 		"deny": [

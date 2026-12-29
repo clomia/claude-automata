@@ -37,7 +37,13 @@ def manifest() -> dict:
 
 
 def plugin_names() -> list[str]:
-    return [plugin["name"] for plugin in manifest()["plugins"]]
+    """What a repository gets by adopting the kit: a plugin the marketplace holds off
+    is for the repository to turn on."""
+    return [
+        plugin["name"]
+        for plugin in manifest()["plugins"]
+        if plugin.get("defaultEnabled", True)
+    ]
 
 
 def requirements() -> list[tuple[tuple[str, ...], object]]:

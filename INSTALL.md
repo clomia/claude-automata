@@ -20,7 +20,9 @@ attends needs nothing else.
   `autoCompactWindow` `1000000`, `idleCompaction` `false`, `autoMemoryEnabled` `false`, the depth to which agents may
   delegate, a turn that waits out a usage limit instead of ending there, the
   `clomia/claude-automata` marketplace with its plugins enabled, and one `SessionStart` hook that installs those plugins
-  in a checkout that lacks them. Without the hook a fresh clone would work without the tx gate.
+  in a checkout that lacks them. Without the hook a fresh clone would work without the tx gate. One plugin stays off:
+  `principles`, a page on how to judge for every session and every agent it hires. A repository that wants it sets
+  `principles@claude-automata` to `true` in `enabledPlugins`.
 - **The user knows what an autonomous run is.** ploop loops and refine workflows start only in a session opened with
   `claude --permission-mode bypassPermissions` — a mode no repository can grant, so init writes none — and from then on
   refuse by themselves every approval a person would be asked for.

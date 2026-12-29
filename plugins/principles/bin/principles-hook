@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# principles-hook <event> — hand the page over as that event's context. A session's
+# start would take plain text, an agent's start takes JSON alone.
+
+page=$(cat "${0%/*}/../design.md" "${0%/*}/../judgment.md" |
+    sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "s/$(printf '\t')/\\\\t/g" | awk '{ printf "%s\\n", $0 }')
+printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}' "$1" "$page"

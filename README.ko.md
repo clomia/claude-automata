@@ -32,6 +32,8 @@ Claude Code는 끝났다고 믿는 순간 turn을 끝내고, 다음 compaction�
 
 장기기억은 database가 아니라 repository의 git 추적 text 그 자체입니다. 회상은 grep입니다. gate를 통과하지 못한 것은 의도적으로 loop와 함께 죽습니다.
 
+청하기 전에는 꺼져 있는 것이 하나 더 있습니다: **principles**는 session과 session이 고용하는 모든 agent 앞에 판단의 원칙 한 장을 놓습니다.
+
 ## 시작하기
 
 다음 지시를 Claude Code에 입력하세요:

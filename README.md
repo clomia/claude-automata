@@ -32,6 +32,8 @@ Claude Code ends its turn the moment it believes it's finished, and loses the de
 
 Long-term memory is the repository's own git-tracked text, not a database. Recall is grep. Whatever never passes the gate dies with the loop, on purpose.
 
+One more is off until you ask for it: **principles** puts a page on how to judge before the session and every agent it hires.
+
 ## Getting started
 
 Enter the following instruction in Claude Code:
