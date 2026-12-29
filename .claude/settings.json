@@ -2,6 +2,7 @@
 	"model": "opus[1m]",
 	"autoCompactEnabled": true,
 	"autoCompactWindow": 1000000,
+	"idleCompaction": false,
 	"effortLevel": "xhigh",
 	"includeCoAuthoredBy": false,
 	"gitAttribution": false,
@@ -9,7 +10,8 @@
 	"autoMemoryEnabled": false,
 	"disableAgentView": true,
 	"env": {
-		"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5"
+		"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5",
+		"CLAUDE_CODE_RETRY_WATCHDOG": "1"
 	},
 	"extraKnownMarketplaces": {
 		"claude-plugins-official": {

@@ -15,6 +15,8 @@ PREREQUISITES = {
     "autoMemoryEnabled": False,
     "autoCompactEnabled": True,
     "autoCompactWindow": 1_000_000,
+    # An hour of silence would compact a conversation of 200,000 tokens.
+    "idleCompaction": False,
     "model": "opus[1m]",
 }
 
@@ -44,6 +46,9 @@ def requirements() -> list[tuple[tuple[str, ...], object]]:
     return [
         *(((key,), value) for key, value in PREREQUISITES.items()),
         (("env", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"), "5"),
+        # A turn at a usage limit waits for the reset instead of ending in a menu,
+        # behind which nothing wakes the session.
+        (("env", "CLAUDE_CODE_RETRY_WATCHDOG"), "1"),
         (
             ("extraKnownMarketplaces", MARKETPLACE, "source"),
             {"source": "github", "repo": MARKETPLACE_REPO},
