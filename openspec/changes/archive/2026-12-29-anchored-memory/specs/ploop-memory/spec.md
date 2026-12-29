@@ -1,0 +1,79 @@
+## ADDED Requirements
+
+### Requirement: The anchor may name where the memory lies
+
+The anchor's leading frontmatter MAY hold `memory:` with a path — absolute, from the home directory, or from the
+launch directory. That place SHALL then be the main agent's memory in every delivery that names one. A `memory:`
+without a value SHALL block the launch with a reason. A loop whose anchor names no place SHALL deliver what it
+delivers without this capability.
+
+#### Scenario: A named page
+
+- **WHEN** an armed loop whose anchor holds `memory: notes/page.md` stops, or its main agent is compacted
+- **THEN** the hold, the directive, the brief and the re-anchoring name that file under the launch directory
+
+#### Scenario: Nothing named
+
+- **WHEN** a loop whose anchor holds no `memory:` runs
+- **THEN** its deliveries name ploop's directory, and no text of the memory is laid
+
+### Requirement: The named place is the main agent's alone
+
+The loop machinery SHALL only read the named place. A subagent's deliveries SHALL keep naming ploop's directory,
+and the candidates queue SHALL stay there.
+
+#### Scenario: A worker is compacted
+
+- **WHEN** a subagent of that loop nears its compaction
+- **THEN** its brief and its summary note name ploop's directory
+
+### Requirement: The named text is laid before the main agent
+
+Where the anchor names a file that holds text, the launch and every compaction of the main agent SHALL lay that
+text before it, read anew, without costing the anchor its room. A text longer than the harness lets through SHALL
+be cut and said to be cut.
+
+#### Scenario: After a compaction
+
+- **WHEN** the main agent of such a loop is compacted
+- **THEN** the rebuilt context holds the anchor and the file's present text
+
+#### Scenario: A new session
+
+- **WHEN** the same anchor is launched in a new session
+- **THEN** the launch turn carries the text as the earlier loop left it
+
+#### Scenario: Too long
+
+- **WHEN** the text exceeds the room
+- **THEN** its beginning is laid, and the last line says that it goes on in the file
+
+#### Scenario: No text to lay
+
+- **WHEN** the named place is a directory, or a file that is empty or not there yet
+- **THEN** its address is delivered and nothing is laid
+
+## MODIFIED Requirements
+
+### Requirement: Every loop has a memory that outlasts compaction and reboot
+
+An arming `/ploop:launch` SHALL provide the session's memory: a directory outside the repository and the
+system temp directory, existing from the launch on. Its form is its agents', and the loop machinery SHALL never
+rewrite or delete what they keep there, the candidates queue (`ploop-candidates`) included; of the queue it reads
+whether it is empty. A launch whose expansion is blocked SHALL change nothing of the memory.
+
+#### Scenario: Loop armed
+
+- **WHEN** `/ploop:launch <anchor>` arms the loop
+- **THEN** the session's memory directory exists, outside the repository and outside system temp
+
+#### Scenario: Relaunch in the same session
+
+- **WHEN** a later launch arms a new anchor in a session whose memory already holds files and a non-empty
+  queue
+- **THEN** the files and the queue are untouched
+
+#### Scenario: System temp is cleared mid-loop
+
+- **WHEN** the system temp directory is cleared while the loop is paused or asleep
+- **THEN** the memory and the queue inside it are intact

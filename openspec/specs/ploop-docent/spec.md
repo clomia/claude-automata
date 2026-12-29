@@ -116,7 +116,7 @@ slice·ledger·memory·candidates)를 출력해야 한다(SHALL). 정렬은 acti
 #### Scenario: memory가 기록 표면에 있다
 
 - **WHEN** 이 directory에서 launch된 loop이 있을 때 resolver를 실행하면
-- **THEN** 그 session의 memory directory 경로가 그 안의 파일 수(또는 부재·비어있음)와 함께 출력된다
+- **THEN** 그 session의 memory 경로 — ploop의 directory, 또는 anchor가 이름 지은 곳 — 가 담긴 양(또는 부재·비어있음)과 함께 출력된다
 
 ### Requirement: Launch directory 판정
 

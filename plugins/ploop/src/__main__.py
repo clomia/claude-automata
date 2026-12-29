@@ -12,6 +12,7 @@ ENTRIES = {
     "heartbeat-fire": main.heartbeat_fire,
     "subagent-stop": main.subagent_stop,
     "reanchor": main.reanchor,
+    "remember": main.remember,
     "compact-note": main.compact_note,
     "post-tool-batch": main.post_tool_batch,
     "prepare-command": main.prepare_command,

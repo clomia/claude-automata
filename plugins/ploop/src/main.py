@@ -49,6 +49,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from src.prompt import (
+    CONTEXT_CAP,
     deadline_status,
     format_advice_history,
     format_anchor_notice,
@@ -56,11 +57,13 @@ from src.prompt import (
     format_end_notice,
     format_hold,
     format_launch_notice,
+    format_memory_text,
     format_prepare_notice,
     format_rebalance_brief,
     format_summary_note,
-    kind_fault,
+    frontmatter_fault,
     loop_kind,
+    named_memory,
     own_end,
     own_rest,
 )
@@ -621,6 +624,17 @@ def read_anchor(ws: Workspace) -> str:
         return ""
 
 
+def main_memory(ws: Workspace) -> Path:
+    """Where the main agent keeps the loop's memory (decision 27)."""
+    return ws.memory_at(named_memory(read_anchor(ws)))
+
+
+def memory_of(ws: Workspace, event: dict) -> Path:
+    """The memory of the agent an event fired in.  A place the anchor names is the
+    main agent's alone: a page laid before one agent is not written by many."""
+    return ws.memory_path if event.get("agent_id") else main_memory(ws)
+
+
 def read_transcript_lines(transcript_path: str) -> list[str]:
     """The transcript's lines (append-only, so line numbers stay valid).
 
@@ -695,7 +709,7 @@ def arm_round(
         advice_history_path=ws.advice_history_path,
         advice_path=ws.advice_path,
         narration_path=ws.narration_path,
-        memory_path=ws.memory_path,
+        memory_path=main_memory(ws),
         candidates_path=ws.candidates_path,
         candidates_pending=candidates_pending(ws),
         deadline=deadline_status(anchor, datetime.now().astimezone()),
@@ -787,7 +801,7 @@ def hand_hold(ws: Workspace, anchor: str, rest: bool | None) -> None:
         ws.asked_path.touch()
     sys.stderr.write(
         format_hold(
-            memory_path=ws.memory_path,
+            memory_path=main_memory(ws),
             candidates_path=ws.candidates_path,
             deadline=deadline_status(anchor, datetime.now().astimezone()),
             amended=ws.amended_path.exists(),
@@ -1117,11 +1131,28 @@ def reanchor() -> None:
         "SessionStart",
         format_anchor_notice(
             anchor,
-            ws.memory_path,
+            main_memory(ws),
             ws.candidates_path,
             amended=ws.amended_path.exists(),
         ),
     )
+
+
+def remember() -> None:
+    """SessionStart hook (matcher: compact): lay the text of the memory the anchor
+    names before the main agent again (decision 27).
+
+    A hook of its own beside reanchor: the harness caps each hook's context by
+    itself, so neither the anchor nor the memory costs the other its room.
+    Silent outside an armed loop, for a subagent, and where the anchor names no
+    memory or names a directory.
+    """
+    event = read_event()
+    ws = Workspace.from_env(event.get("session_id", ""))
+    if event.get("agent_id") or not ws.active_path.exists():
+        sys.exit(0)
+    if text := format_memory_text(main_memory(ws)):
+        deliver_context("SessionStart", text)
 
 
 def subagent_stop() -> None:
@@ -1177,7 +1208,7 @@ def compact_note() -> None:
         pass
     if loop_agent(event):
         sys.exit(0)
-    sys.stdout.write(format_summary_note(ws.memory_path))
+    sys.stdout.write(format_summary_note(memory_of(ws, event)))
 
 
 def post_tool_batch() -> None:
@@ -1223,7 +1254,7 @@ def post_tool_batch() -> None:
     if not (ws.compacting_path(agent).exists() or near_compaction(ws, event)):
         sys.exit(0)
     if claim(ws.briefed_path(agent)):
-        deliver_context("PostToolBatch", format_prepare_notice(ws.memory_path))
+        deliver_context("PostToolBatch", format_prepare_notice(memory_of(ws, event)))
 
 
 def prepare_command() -> None:
@@ -1242,7 +1273,7 @@ def prepare_command() -> None:
     if not ws.unattended:
         block_expansion(NO_LOOP_TO_PREPARE)
     ws.adopt_memory()
-    deliver_context("UserPromptExpansion", format_prepare_notice(ws.memory_path))
+    deliver_context("UserPromptExpansion", format_prepare_notice(main_memory(ws)))
 
 
 def rebalance_command() -> None:
@@ -1271,7 +1302,7 @@ def rebalance_command() -> None:
     records = {"anchor": ws.anchor_path, "loop log": ws.log_path}
     if ws.advice_history_path.exists():
         records["audit history"] = ws.advice_history_path
-    records["loop memory"] = ws.memory_path
+    records["loop memory"] = main_memory(ws)
     deliver_context(
         "UserPromptExpansion",
         format_rebalance_brief(
@@ -1309,7 +1340,7 @@ def amend_anchor() -> None:
         refusal = NO_REBALANCE_OPEN
     elif not text:
         refusal = f"The amended anchor is empty or unreadable: {args.file}"
-    elif fault := kind_fault(text):
+    elif fault := frontmatter_fault(text):
         refusal = fault
     elif loop_kind(text) != loop_kind(read_anchor(ws)):
         refusal = KIND_KEPT
@@ -1405,26 +1436,24 @@ def launch() -> None:
     anchor and log mid-flight and orphan an in-flight advisor — /ploop:off
     pauses it first; a blank anchor, because the skill body would otherwise
     announce an activation this hook never armed (a ghost loop); a frontmatter
-    whose `end:` or `rest:` the hook cannot read, because that must not arm
-    another kind for days (decisions 26, 30); and any unmet Claude Code
-    prerequisite (unmet_prerequisites — nested subagents, auto compaction,
-    bypassPermissions mode), since a loop launched without them
-    silently degrades or stalls — the notice lists each fix.
+    the hook cannot read (frontmatter_fault), because that must not arm another
+    loop for days; and any unmet Claude Code prerequisite (unmet_prerequisites),
+    since a loop launched without them silently degrades or stalls — the notice
+    lists each fix.
 
     A real launch clears the prior anchor's round state, makes the memory
-    (whatever an earlier anchor of this session left there stays — only the
-    queue was cleared), starts the round log with the anchor text (an anchor
+    (whatever an earlier anchor of this session left there stays, the queue
+    too), starts the round log with the anchor text (an anchor
     owns one log, and its final summary reads the anchor first; the finished
     log survives ordinary turns), writes the anchor, records the launch
     directory (the provenance docent scopes its listing by), arms the loop, and
     delivers into the launch turn the loop's kind, then the memory and queue
-    addresses.  The kind is the anchor's fact, which the static skill body
+    addresses, then the text of a memory the anchor names.  The kind is the anchor's fact, which the static skill body
     cannot state truly for every kind (decision 26).  The skill body directs
     the agent at the memory and the queue, so the addresses ship with the
     directive: an address that arrived only at the first stop would leave the
     opening round to invent its own, and every mechanism keyed to the real
-    queue (the advisor's conditional line, the drain directive, the next
-    launch's reset) would then be reading an empty file while the queue filled
+    queue (the advisor's conditional line, the drain directive) would then be reading an empty file while the queue filled
     elsewhere — a divergence with no signal (decision 21).
     """
     event = read_event()
@@ -1438,7 +1467,7 @@ def launch() -> None:
     anchor = command_text(event)
     if not anchor:
         block_expansion("The anchor is empty. Run it as /ploop:launch <anchor>.")
-    if fault := kind_fault(anchor):
+    if fault := frontmatter_fault(anchor):
         block_expansion(f"{fault} Fix the anchor and launch again.")
     if unmet := unmet_prerequisites(event):
         block_expansion(PREREQUISITE_HEADER + "\n\n" + "\n".join(unmet))
@@ -1448,10 +1477,10 @@ def launch() -> None:
     ws.anchor_path.write_text(anchor)
     ws.project_path.write_text(project_dir(event))
     ws.active_path.touch()
-    deliver_context(
-        "UserPromptExpansion",
-        format_launch_notice(anchor, ws.memory_path, ws.candidates_path),
-    )
+    memory = main_memory(ws)
+    notice = format_launch_notice(anchor, memory, ws.candidates_path)
+    text = format_memory_text(memory, CONTEXT_CAP - len(notice) - 2)
+    deliver_context("UserPromptExpansion", f"{notice}\n\n{text}" if text else notice)
 
 
 def off_command() -> None:

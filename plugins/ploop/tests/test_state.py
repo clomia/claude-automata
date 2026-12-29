@@ -98,8 +98,8 @@ class TestWorkspace:
             assert "s1" in path
 
     def test_clear_round_state_keeps_anchor_log_and_memory(self, tmp_path, monkeypatch):
-        """Launch's reset empties the queue and nothing else of the memory —
-        what the agent keeps there is its own."""
+        """Launch's reset takes nothing of the memory — what the agent keeps
+        there is its own, what it queued for promotion included."""
         monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
         ws = Workspace(data_dir=tmp_path, session_id="s1")
         ws.adopt_memory()
@@ -115,7 +115,6 @@ class TestWorkspace:
             ws.advisor_running_path,
             ws.advice_path,
             ws.narration_path,
-            ws.candidates_path,
         )
         for path in (
             *round_state,
@@ -124,13 +123,15 @@ class TestWorkspace:
             ws.active_path,
             ws.log_path,
             kept,
+            ws.candidates_path,
             learned,
             other,
         ):
             path.touch()
         ws.clear_round_state()
         assert not any(path.exists() for path in (*round_state, *cycle_marks))
-        assert kept.exists() and learned.exists() and other.exists()
+        assert kept.exists() and ws.candidates_path.exists()
+        assert learned.exists() and other.exists()
         assert ws.anchor_path.exists()
         assert ws.active_path.exists()
         assert ws.log_path.exists()

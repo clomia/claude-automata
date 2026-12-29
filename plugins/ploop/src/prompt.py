@@ -90,14 +90,20 @@ def own_rest(anchor: str) -> bool:
     return own_end(anchor) and split_frontmatter(anchor)[0].get("rest") == OWN
 
 
+def named_memory(anchor: str) -> str:
+    """Where the anchor says its loop's memory lies (frontmatter `memory:`), as
+    written — "" when it leaves that to ploop (decision 27)."""
+    return split_frontmatter(anchor)[0].get("memory", "").strip("\"'")
+
+
 def loop_kind(anchor: str) -> tuple[bool, bool]:
     """The kind of loop the anchor declares, comparable across amendments."""
     return own_end(anchor), own_rest(anchor)
 
 
-def kind_fault(anchor: str) -> str:
-    """Why the kind the frontmatter declares cannot be read — "" when it can.  A
-    kind the hook cannot read must never arm another kind."""
+def frontmatter_fault(anchor: str) -> str:
+    """Why what the frontmatter declares cannot be read — "" when it can.  A
+    declaration the hook cannot read must never arm another loop."""
     keys = split_frontmatter(anchor)[0]
     if keys.get("end", OWN) != OWN:
         return "The anchor's frontmatter `end:` must be `own`, or absent."
@@ -106,6 +112,8 @@ def kind_fault(anchor: str) -> str:
             "The anchor's frontmatter `rest:` must be `own` beside `end: own`, or"
             " absent."
         )
+    if "memory" in keys and not named_memory(anchor):
+        return "The anchor's frontmatter `memory:` must name a file or a directory."
     return ""
 
 
@@ -152,6 +160,36 @@ def format_memory_notice(memory_path: Path, candidates_path: Path) -> str:
     two addresses to reconcile.
     """
     return f"Your loop memory: {memory_path}\nYour candidates queue: {candidates_path}"
+
+
+# The harness turns a hook's context over 10,000 characters into a path and a
+# 2,000-character preview (hooks reference); it counts each hook's on its own,
+# and in UTF-16 units, being JavaScript.
+CONTEXT_CAP = 10_000
+
+
+def utf16(text: str) -> bytes:
+    return text.encode("utf-16-le", "surrogatepass")
+
+
+def format_memory_text(memory_path: Path, room: int = CONTEXT_CAP) -> str:
+    """The text of a memory the anchor names, laid before the main agent where its
+    context holds none of it: at the launch, and after a compaction (decision
+    27).  "" for a directory, which names no text of its own, and for a file not
+    there yet.  What does not fit is said to be missing: a page that seems whole
+    is not read again."""
+    try:
+        text = memory_path.read_text().strip()
+    except OSError, UnicodeDecodeError:
+        return ""
+    if not text:
+        return ""
+    lead = f"Your loop memory as it stands, {memory_path}:\n\n"
+    rest = "\n\n[It goes on: read the rest in the file.]"
+    if len(utf16(lead + text)) > 2 * room:
+        left = max(0, 2 * room - len(utf16(lead + rest)))
+        text = utf16(text)[:left].decode("utf-16-le", "ignore") + rest
+    return lead + text
 
 
 def format_prepare_notice(memory_path: Path) -> str:
@@ -315,9 +353,7 @@ def format_hold(
                 " can be taken up again from the loop memory, a file or a record ->"
                 " clear what your work left behind, bring the loop memory up to date,"
                 f" then run as your last act:\n{compact_command}\nThe context is"
-                " compacted as this turn ends. A change half made, a result you go on"
-                " with, a talk still going on, a text needed as it stands -> leave it:"
-                " there is room, and what a compaction takes does not come back."
+                " compacted as this turn ends, and what it takes does not come back."
             )
     elif may_rest is not None:
         lines.append(
