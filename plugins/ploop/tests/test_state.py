@@ -102,9 +102,8 @@ class TestWorkspace:
         there is its own, what it queued for promotion included."""
         monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
         ws = Workspace(data_dir=tmp_path, session_id="s1")
-        ws.adopt_memory()
+        ws.memory_path.mkdir()
         kept = ws.memory_path / "plan.md"
-        learned = ws.thresholds_path
         cycle_marks = (ws.briefed_path("main"), ws.compacting_path("a1"))
         other = Workspace(data_dir=tmp_path, session_id="s2").briefed_path("main")
         round_state = (
@@ -124,14 +123,13 @@ class TestWorkspace:
             ws.log_path,
             kept,
             ws.candidates_path,
-            learned,
             other,
         ):
             path.touch()
         ws.clear_round_state()
         assert not any(path.exists() for path in (*round_state, *cycle_marks))
         assert kept.exists() and ws.candidates_path.exists()
-        assert learned.exists() and other.exists()
+        assert other.exists()
         assert ws.anchor_path.exists()
         assert ws.active_path.exists()
         assert ws.log_path.exists()

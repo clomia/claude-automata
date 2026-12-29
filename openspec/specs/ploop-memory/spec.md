@@ -46,25 +46,6 @@ wording, ahead of the queue address. A blocked launch SHALL deliver none.
 - **THEN** the re-anchoring carries the memory and queue addresses ahead of the anchor, within the first
   2,000 characters, and the next directive or hold carries them again
 
-### Requirement: A loop from before the memory converges at its next stop
-
-An armed loop launched before this capability SHALL gain its memory at its next stop, and every stop SHALL
-sweep a queue found at the old address in the system temp directory into the memory's queue, entry for
-entry — the agent learns the new address only from a hand-back, and a stop the background gate holds hands
-nothing back.
-
-#### Scenario: Pre-memory loop stops
-
-- **WHEN** an armed loop with no memory directory stops while its queue in system temp holds entries
-- **THEN** the memory exists, the queue inside it holds those entries, the temp file is gone, and the next
-  hand-back names the new address
-
-#### Scenario: The agent writes to the old address after a silent stop
-
-- **WHEN** a stop the background gate held has swept the queue, and the agent then writes an entry to the old
-  address
-- **THEN** the next stop sweeps that entry into the memory's queue after the earlier ones
-
 ### Requirement: The anchor may name where the memory lies
 
 The anchor's leading frontmatter MAY hold `memory:` with a path — absolute, from the home directory, or from the

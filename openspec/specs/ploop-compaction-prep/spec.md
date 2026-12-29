@@ -24,68 +24,6 @@ compaction.
 - **WHEN** it is run in a session that never launched a loop
 - **THEN** the expansion is blocked and nothing is delivered
 
-### Requirement: An automatic compaction is announced ahead, never held
-
-In an armed loop, an agent — the main agent or a subagent other than the loop's advisor and narrator — SHALL
-get the same brief once between two of its compactions, at its first tool batch after any of these holds, and
-otherwise never: the harness's own figures put its context within 60,000 tokens of its compaction point; its
-context is within 60,000 tokens of its model's mark; or the harness has announced a window-caused compaction
-of the agent. The loop SHALL never block or delay a compaction.
-
-#### Scenario: Context nears the harness's compaction point
-
-- **WHEN** a request of the agent ends with its context within 60,000 tokens of the size at which the harness
-  reports it will compact — in the agent's first cycle of a session as in any later one
-- **THEN** the brief reaches that agent after the tool batch of that request, once
-
-#### Scenario: Context nears the mark
-
-- **WHEN** an agent's context reaches its model's mark minus 60,000 tokens
-- **THEN** the brief reaches that agent before its next request, once
-
-#### Scenario: The harness is compacting an agent not yet briefed
-
-- **WHEN** the harness announces a window-caused compaction of an agent not briefed since its last one, and the
-  agent runs another tool batch before the compaction lands
-- **THEN** the brief reaches that agent before its next request
-
-#### Scenario: Right after a compaction
-
-- **WHEN** an agent has been compacted and has answered no request since
-- **THEN** no brief is sent, whatever size its context had before the compaction
-
-#### Scenario: After the compaction
-
-- **WHEN** that agent's context has been compacted
-- **THEN** it is owed the brief again before its next compaction
-
-#### Scenario: A briefed subagent is resumed
-
-- **WHEN** a briefed subagent ends its turn and is resumed without having been compacted
-- **THEN** it is not briefed again
-
-#### Scenario: Compaction requested by the harness
-
-- **WHEN** the harness is about to compact, whatever the trigger and however near the limit
-- **THEN** the loop's hooks let it proceed, whatever their own processes exit with
-
-### Requirement: The mark is learned from the compactions the window causes
-
-A model's mark SHALL be the context size of an agent's last answered request before that model's latest
-window-caused compaction in the session — an automatic compaction announced close on the agent's activity. A
-compaction of an idle conversation and one a person ran SHALL NOT move it. A context size that cannot be read
-is no mark and no nearness.
-
-#### Scenario: Window-caused compaction
-
-- **WHEN** an automatic compaction announced close on the agent's activity lands
-- **THEN** the context size of the agent's last answered request before it becomes its model's mark
-
-#### Scenario: Idle or manual compaction
-
-- **WHEN** the compaction is manual, or automatic after the conversation sat idle
-- **THEN** the mark is unchanged
-
 ### Requirement: Every compaction's summary is told of the memory
 
 Before any compaction of an agent of an armed loop — other than the advisor and the narrator — the loop SHALL
@@ -111,13 +49,13 @@ compaction SHALL deliver nothing.
 
 The harness's figures SHALL be read through its hooks-module interface, which is early access, and only for
 the main agent and subagents on the main agent's model. Where that interface gives nothing — turned off,
-failing, changed, or silent for the agent — briefs SHALL be sent on the mark and the announcement alone, and
+failing, changed, or silent for the agent — briefs SHALL be sent on the announcement alone, and
 no other behavior of the loop SHALL change.
 
 #### Scenario: The interface gives nothing
 
 - **WHEN** the module does not load, its hook fails, or the figure is absent
-- **THEN** briefs go out on the mark and the announcement, and the loop's stops, audits and re-anchoring run
+- **THEN** briefs go out on the announcement, and the loop's stops, audits and re-anchoring run
   as before
 
 #### Scenario: A subagent on another model
@@ -137,3 +75,42 @@ agent now knows, with the memory's path. It SHALL name no kind of thing to clear
 - **WHEN** the brief is delivered, on a person's request or ahead of an automatic compaction
 - **THEN** it asks the agent to clear what its own work left in the environment and no longer needs, and after
   that to bring the loop memory up to date
+
+### Requirement: An agent hears of its compaction ahead, and none is held
+
+In an armed loop, an agent — the main agent or a subagent other than the loop's advisor and narrator — SHALL
+get the same brief once between two of its compactions, at its first tool batch after either of these holds, and
+otherwise never: the harness's own figures put its context within 60,000 tokens of its compaction point, or the
+harness has announced an automatic compaction of the agent. The loop SHALL never block or delay a compaction.
+
+#### Scenario: Context nears the harness's compaction point
+
+- **WHEN** a request of the agent ends with its context within 60,000 tokens of the size at which the harness
+  reports it will compact — in the agent's first cycle of a session as in any later one
+- **THEN** the brief reaches that agent after the tool batch of that request, once
+
+#### Scenario: The harness is compacting an agent not yet briefed
+
+- **WHEN** the harness announces an automatic compaction of an agent not briefed since its last one, and the
+  agent runs another tool batch before the compaction lands
+- **THEN** the brief reaches that agent before its next request
+
+#### Scenario: Right after a compaction
+
+- **WHEN** an agent has been compacted and has answered no request since
+- **THEN** no brief is sent, whatever size its context had before the compaction
+
+#### Scenario: After the compaction
+
+- **WHEN** that agent's context has been compacted
+- **THEN** it is owed the brief again before its next compaction
+
+#### Scenario: A briefed subagent is resumed
+
+- **WHEN** a briefed subagent ends its turn and is resumed without having been compacted
+- **THEN** it is not briefed again
+
+#### Scenario: Compaction requested by the harness
+
+- **WHEN** the harness is about to compact, whatever the trigger and however near the limit
+- **THEN** the loop's hooks let it proceed, whatever their own processes exit with

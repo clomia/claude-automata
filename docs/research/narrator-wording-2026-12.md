@@ -5,7 +5,7 @@
 - Method: Claude Code 2.1.354, `claude -p`(main haiku)가 subagent를 하나씩 불렀다. 지시문만 다른 agent들
   (`tools: Read, Write`·`effort: medium`·`omitClaudeMd`)을 실제 round slice 둘 — 13KB, 그리고 tool 호출 24개가
   든 176KB 발췌 — 로 돌렸다. 판정은 subagent transcript의 `message.model`·`stop_reason`·
-  `stop_details.category`. [narrator-safeguard-2026-12.md](narrator-safeguard-2026-12.md)를 잇는다.
+  `stop_details.category`.
 
 ## 발견
 

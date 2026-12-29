@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 
 from src.docent import (
-    encodes,
     find_transcripts,
     render,
     resolve_data_dir,
@@ -174,7 +173,15 @@ class TestTranscripts:
 
         data = tmp_path / "data"
         data.mkdir()
-        seed_session(data, "live", active=True, phase="advising", rounds=0, mtime=1.0)
+        seed_session(
+            data,
+            "live",
+            active=True,
+            phase="advising",
+            rounds=0,
+            mtime=1.0,
+            project="/home/user/repo",
+        )
         subagents = project / "live" / "subagents"
         out = render(data, "/home/user/repo")
         assert f"transcript:      {transcript} (last write " in out
@@ -231,11 +238,9 @@ def seed_transcript(home: Path, dir_name: str, session: str) -> None:
 
 class TestProjectScope:
     def test_only_loops_launched_here_are_shown(self, tmp_path, monkeypatch):
-        """Recorded-here and legacy-transcript-here sessions are listed; a
-        session recorded elsewhere and one with no verdict at all are both
-        hidden behind the count line, content never shown."""
+        """A loop launched elsewhere and one that does not say are hidden behind
+        the count line, content never shown."""
         monkeypatch.setenv("HOME", str(tmp_path))
-        seed_transcript(tmp_path, "-w-mine", "legacy")
         data = tmp_path / "data"
         data.mkdir()
         seed_session(
@@ -248,9 +253,6 @@ class TestProjectScope:
             project="/w/mine",
         )
         seed_session(
-            data, "legacy", active=False, phase="advising", rounds=1, mtime=3.0
-        )
-        seed_session(
             data,
             "alien",
             active=True,
@@ -261,26 +263,9 @@ class TestProjectScope:
         )
         seed_session(data, "unknown", active=False, phase="fresh", rounds=0, mtime=1.0)
         out = render(data, "/w/mine")
-        assert "session own" in out and "session legacy" in out
+        assert "session own" in out
         assert "alien" not in out and "session unknown" not in out
         assert "2 loop(s) hidden (not attributed to this project directory)." in out
-
-    def test_record_outranks_transcript(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("HOME", str(tmp_path))
-        seed_transcript(tmp_path, "-w-mine", "moved")
-        data = tmp_path / "data"
-        data.mkdir()
-        seed_session(
-            data,
-            "moved",
-            active=True,
-            phase="advising",
-            rounds=1,
-            mtime=1.0,
-            project="/w/other",
-        )
-        assert "session moved" not in render(data, "/w/mine")
-        assert "session moved" in render(data, "/w/other")
 
     def test_all_foreign_states_reason(self, tmp_path, monkeypatch):
         monkeypatch.setenv("HOME", str(tmp_path))
@@ -328,14 +313,6 @@ class TestProjectScope:
         assert "session running" in live
         assert "session done" not in live
         assert "1 converged loop(s) excluded." in live
-
-    def test_encoding_tolerance(self):
-        path = "/w/my_repo.app"
-        assert encodes(path, "-w-my_repo-app")  # separator/dot-only rule
-        assert encodes(path, "-w-my-repo-app")  # every-non-alnum rule
-        assert encodes("/w/MyRepo", "-w-myrepo")  # case-folding variant
-        assert not encodes(path, "-w-my_repo-app2")  # length guard
-        assert not encodes("/w/mine", "-w-other")
 
     def test_corrupt_record_degrades_never_crashes(self, tmp_path, monkeypatch):
         """One undecodable provenance record must not take the listing down —
