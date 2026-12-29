@@ -13,6 +13,7 @@ from src.repo import (
     is_parked,
     is_tx_branch,
     note_branch,
+    parked_branches,
     resolve_base_or_exit,
 )
 
@@ -78,3 +79,8 @@ def main() -> None:
         note_branch(f"tx-{slug}", "parent", branch)
 
     print(f"tx-{slug} cut from {start}")
+    if not stacking and (parked := parked_branches()):
+        print(
+            f"Parked, not landed: {', '.join(parked)}. A transaction that belongs on"
+            " one of them is opened from it."
+        )

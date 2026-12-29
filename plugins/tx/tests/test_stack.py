@@ -12,8 +12,8 @@ import sys
 import pytest
 from conftest import run
 
-from src import commit_guard, open_tx, protect, stack, state
-from src.repo import current_branch, is_parked, rebase_cmd
+from src import commit_guard, open_tx, protect, stack
+from src.repo import is_parked, rebase_cmd
 
 
 class GitHub:
@@ -401,8 +401,8 @@ def test_the_guards_hold_the_place_a_landing_leaves(
     world, tmp_path, monkeypatch, capsys
 ):
     """Detached on the merged base, the checkout is closed as the base is: edits
-    of tracked files and commits are refused and the session start says so —
-    until a transaction opens from it.  A checkout somebody detached for a look
+    of tracked files and commits are refused, each naming the way out — until a
+    transaction opens from it.  A checkout somebody detached for a look
     at something is no landing's, at the same commit too, and stays free."""
     repo, _github = world
     linked = tmp_path / "linked"
@@ -417,23 +417,23 @@ def test_the_guards_hold_the_place_a_landing_leaves(
             },
             "cwd": str(linked),
         }
-        codes = []
+        refused = []
         for guard in (protect.main, commit_guard.main):
             monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-            codes.append(entry(monkeypatch, capsys, guard)[0])
-        return codes, state.build_messages(current_branch(), "main", False)
+            code, _, err = entry(monkeypatch, capsys, guard)
+            refused.append(code == 2 and "/tx:open" in err)
+        return refused
 
-    free = ([0, 0], [])
+    free = [False, False]
     assert guards() == free  # detached by hand
     work(linked, monkeypatch, capsys, "a")
     assert close(monkeypatch, capsys, stack.land, "a")[0] == 0
-    codes, messages = guards()
-    assert codes == [2, 2] and "/tx:open" in messages[0]
+    assert guards() == [True, True]
     for place in ("HEAD~1", "origin/main"):  # somebody looks around, and is back
         run(linked, "switch", "-q", "--detach", place)
         assert guards() == free
     work(linked, monkeypatch, capsys, "b")
-    assert guards()[0] == [0, 0]
+    assert guards() == free
 
 
 def test_a_squash_commit_carries_the_transactions_title(world, monkeypatch, capsys):

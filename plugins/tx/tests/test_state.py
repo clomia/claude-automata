@@ -10,24 +10,13 @@ def feed(monkeypatch, raw: str = "") -> None:
     monkeypatch.setattr("sys.stdin", io.StringIO(raw))
 
 
-def test_protected_branch_message_is_standalone(gitrepo):
-    messages = state.build_messages("main", "main", paused=False)
-    assert len(messages) == 1
-    assert "protected" in messages[0] and "/tx:open" in messages[0]
-
-
-def test_parked_transactions_are_surfaced(gitrepo):
-    """Parked is closed, not landed: the base names what awaits landing, and a
-    parked branch says what comes next."""
+def test_a_start_leaves_to_the_guards_what_they_say(gitrepo):
+    """A session that changes nothing is asked for nothing."""
     run(gitrepo, "checkout", "-q", "-b", "tx-parked")
     run(gitrepo, "config", "branch.tx-parked.txparked", "true")
-    (on_parked,) = state.build_messages("tx-parked", "main", paused=False)
-    assert (
-        "parked" in on_parked and "/tx:open" in on_parked and "/tx:close" in on_parked
-    )
+    assert state.build_messages("tx-parked", "main", paused=False) == []
     run(gitrepo, "checkout", "-q", "main")
-    _, awaiting = state.build_messages("main", "main", paused=False)
-    assert "tx-parked" in awaiting
+    assert state.build_messages("main", "main", paused=False) == []
 
 
 def test_clean_tx_branch_has_no_messages(gitrepo):
@@ -43,16 +32,12 @@ def test_base_ahead_message_on_tx_branch(gitrepo):
 
 
 def test_pause_silences_only_the_ahead_warning(gitrepo):
-    """Paused: the ahead nudge is replaced by the pause reminder; the
-    protected-branch warning is untouched."""
+    """Paused: the ahead nudge is replaced by the pause reminder."""
     run(gitrepo, "checkout", "-q", "-b", "tx-work")
     make_origin_ahead(gitrepo, "main", 2)
     joined = "\n".join(state.build_messages("tx-work", "main", paused=True))
     assert "ahead" not in joined
     assert "/tx:git-sync-on" in joined
-    assert state.build_messages("main", "main", paused=True) == [
-        state.build_messages("main", "main", paused=False)[0]
-    ]
 
 
 def test_mid_rebase_warns_resume_instead_of_generic_rebase(gitrepo):
