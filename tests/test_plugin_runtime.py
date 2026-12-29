@@ -119,7 +119,7 @@ def test_plugins_state_one_claude_code_range():
         json.loads(path.read_text()).get("engines", {}).get("claude-code")
         for path in manifests
     }
-    assert len(manifests) == 4 and len(ranges) == 1 and None not in ranges
+    assert len(manifests) == 5 and len(ranges) == 1 and None not in ranges
 
     # init holds the machine's Claude Code against the same release
     from claude_automata import settings

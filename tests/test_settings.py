@@ -22,8 +22,13 @@ def test_fresh_merge_carries_all_prerequisites():
     assert out["extraKnownMarketplaces"]["claude-automata"] == {
         "source": {"source": "github", "repo": "clomia/claude-automata"}
     }
-    for plugin in REPO_MANIFEST["plugins"]:
-        assert out["enabledPlugins"][f"{plugin['name']}@claude-automata"] is True
+    assert out["enabledPlugins"] == {
+        f"{name}@claude-automata": True
+        for name in ("ploop", "refine", "tx", "version-up")
+    }  # `principles` is held off by the marketplace: the repository's to turn on
+    chosen = {"principles@claude-automata": True}
+    kept = settings.merged({"enabledPlugins": chosen})["enabledPlugins"]
+    assert chosen.items() <= kept.items()
 
 
 def test_a_key_that_changes_nothing_stays_as_it_is():

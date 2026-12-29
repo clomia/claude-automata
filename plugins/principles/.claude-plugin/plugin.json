@@ -1,0 +1,22 @@
+{
+  "name": "principles",
+  "version": "0.1.0",
+  "engines": { "claude-code": ">=2.1.334" },
+  "description": "How to judge — one page of principles before the session and every agent it hires, and again after a compaction",
+  "author": {
+    "name": "clomia",
+    "email": "clomia.sig@gmail.com",
+    "url": "https://github.com/clomia"
+  },
+  "homepage": "https://claude-automata.clomia.com/",
+  "repository": "https://github.com/clomia/claude-automata",
+  "license": "Apache-2.0",
+  "keywords": [
+    "principles",
+    "judgment",
+    "design",
+    "prompt",
+    "subagents"
+  ],
+  "dependencies": ["version-up"]
+}

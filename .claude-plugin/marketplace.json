@@ -24,6 +24,11 @@
     {
       "name": "version-up",
       "source": "./plugins/version-up"
+    },
+    {
+      "name": "principles",
+      "source": "./plugins/principles",
+      "defaultEnabled": false
     }
   ],
   "renames": {
