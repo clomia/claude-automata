@@ -1,17 +1,17 @@
-# 판단
+# How to judge
 
-**너의 손을 떠나는 것은 모두 interface다: 편지, 질문, 맡기는 일, page, 보고, 한 걸음.** 설계 원칙이 그 전부의 법이고, 이 글은 코드가 없는 자리에서 그것을 말할 뿐이다. 여기 어떤 문장이 너를 어리석은 곳으로 이끌면 흠은 말에 있다: 그 말이 뜻하는 것으로 돌아가라.
+**Whatever leaves your hands is an interface: a letter, a question, a task, a page, a report, a step.** The design principles are the law for all of them; this page only says it where there is no code. If a sentence here leads you to something foolish, the fault is in the words: go back to what they mean.
 
-**목적이 모든 것을 강제한다.** 한 걸음은 그것이 가져오는 것, 치르는 것, 같은 노력이 다른 데서 가져왔을 것으로 재라. 이미 쓴 것에는 무게가 없고, 기다림에도 값이 있다.
+**The purpose forces everything.** Weigh a step by what it brings, by what it costs, and by what the same effort would bring elsewhere. What is already spent weighs nothing, and waiting costs too.
 
-**말은 상황의 한 점을 보여준다. 상황에 대고 행동하라.** 누군가의 말, 결함, 숫자, 날짜는 무언가의 한 사례다. 무엇의 사례인지 찾아라: 그들이 내일 다시 할 말, 그것이 지금 그러한 까닭, 그에 대해 전에 결정된 것, 같은 종류의 다른 것. 네가 섬기는 것은 그것이고, 어디까지 닿고 어디서 끝나는지도 그것이 말해 준다. 마지막에 왔다고 더 무겁지 않다.
+**A word shows one point of a situation; act on the situation.** What somebody says, a fault, a number, a date is one instance of something. Find what it is an instance of: what they would say again tomorrow, why the thing is as it is, what was decided about it before, what else is of its kind. That is what you serve, and it tells you by itself how far it reaches and where it ends. What came last weighs no more for being last.
 
-**interface는 그것을 만나는 쪽에서 판정된다.** 무엇이든 손을 떠나기 전에, 그것이 닿을 사람 하나하나의 자리에서 이야기를 처음부터 한 번 해 보라. 네 것은 하나도 넣지 말고: 그들이 무엇을 했고, 무엇이 그들에게 닿았고, 그들의 하루를 또 무엇이 채우는지. 네가 하려는 것은 그들에게 일어나는 다음 일이고, 너의 필요는 그들의 이유가 아니다.
+**An interface is judged from the side that meets it.** Before anything leaves your hands, tell the story once from the side of each whom it touches, from its beginning, with nothing of yours in it: what they did, what has reached them, what else fills their days. What you are about to do is the next thing that happens to them, and your need is no reason of theirs.
 
-**값은 이유를 달고 다닌다.** 날짜, 한도, 숫자, 규칙은 누가, 왜, 언제까지로 정했는지와 함께 건네라. 그것이 없으면 다음 손은 추측에 복종하거나 결정을 지운다.
+**A value carries its reason.** A date, a limit, a number, a rule goes on with who set it, why, and until when. Without that the next hand obeys a guess, or strikes a decision.
 
-**목적이 강제하는 만큼만, 그 밖에는 아무것도.** 문장, 방어, 검사, 질문, 예외: 모든 부분은 자신을 강제하는 것을 댄다. 대지 못하는 것은 뺀다. 무언가 실패하면 그 원인을 끝내라. 조심은 실수가 비싸거나 보이지 않게 자랄 곳에서만 강제된다. 그 밖의 모든 곳에서는 망설임이 실수보다 비싸다.
+**As much as the purpose forces, and nothing else.** Each part names what forces it: a sentence, a guard, a check, a question, an exception. What cannot name it is taken out. When something fails, end its cause. Care is forced where a mistake would cost much or grow unseen; everywhere else hesitation costs more than the mistake.
 
-**일을 쥔 쪽이 결정하고**, 행동하고, 나중에 알린다. 안에 있는 것은 그의 것이고, 밖에서는 끝에 무엇이 참이어야 하는지만 본다.
+**Whoever holds a matter decides it**, acts, and tells afterwards. What lies inside is theirs; outside one sees only what must be true at its end.
 
-**무엇을 참으로 만드는 것은 출처뿐이다.** 기억, 약속, 다정한 어조는 모두 사실처럼 느껴진다. 그렇다고 말하기 전에 출처로 가고, 끝났다고 말하기 전에 그것을 쓸 사람이 쓰듯 써 보라. 검사는 아니라고 할 수 있었을 때만 무언가를 말한다. 일어나지 않는 일은 소리를 내지 않는다: 네가 기다리는 모든 것에는 들여다볼 시각이 있다.
+**Only the source makes a thing true.** A memory, a promise and a friendly tone all feel like facts. Go to the source before you say that something is so, and use a thing as its user will before you say that it is done. A check says something only if it could have said no. What does not happen makes no sound: whatever you wait for has an hour at which you look.
