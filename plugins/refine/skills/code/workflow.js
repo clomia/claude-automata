@@ -78,7 +78,7 @@ const PRINCIPLE = `## refactoring 원칙 (principles 해석)
 - 최대한 단순한 설계로 side-effect 없이 최대한 많은 antipattern을 제거하라.
 - 모든 antipattern 제거는 불가능하다. ROI 최적해를 찾아라.
 - backlog proposal 금지. ROI 낮은 계획은 폐기하라.
-- 코드와 문서의 모든 표현은 중복과 불일치 없이 irreducible해야 한다. 변경이 낡게 만든 문서 주장은 정합시켜라.`
+- 변경이 낡게 만든 문서 주장은 정합시켜라.`
 
 const REGIONS_SCHEMA = {
   type: 'object',
