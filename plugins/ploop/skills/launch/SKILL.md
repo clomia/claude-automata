@@ -1,6 +1,6 @@
 ---
 name: launch
-description: launch the advisor loop
+description: launch the loop
 argument-hint: "[anchor | file]"
 disable-model-invocation: true
 ---
@@ -25,7 +25,7 @@ disable-model-invocation: true
   - candidates는 승격 대기열이다. 수시로 비워라. 승격은 repo로, 나머지는 폐기.
 - 사용자는 부재한다. 결정을 구하지도 기다리지도 말고 스스로 내려 전진하라.
 - 완료를 기다릴 작업은 background(shell·`Agent`·`Workflow`)로 실행하라.
-  - background가 빌 때까지 round 지침은 주입되지 않으며, 완료가 session을 깨운다.
+  - background가 빌 때까지 정지는 그냥 지나가며, 완료가 session을 깨운다.
   - 끝나지 않을 process(server 등)는 거기 두지 말고 session에서 떼어 띄워라. `Monitor`는 완료 대기에 쓰지 마라.
 
 </rule>

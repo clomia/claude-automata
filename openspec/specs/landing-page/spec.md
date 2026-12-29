@@ -57,7 +57,7 @@ README·사이트·INSTALL.md로 완결된다.
 ### Requirement: Site 서사의 내용
 
 사이트의 default page(`/`)는 English 단일 서사여야 하며(SHALL) 다음을 실어야 한다(SHALL): 기억 system 시각화(작업기억 → 응고 gate → 장기기억 → 재접지
-주기), advisor의 정지-차단·재소집 기제를 보여주는 show-don't-tell 표현, plugin 3종(ploop·tx·refine) 각각의 소개, 이 kit이
+주기), 정지를 막고 anchor로 돌려보내는 기제를 보여주는 show-don't-tell 표현, plugin 3종(ploop·tx·refine) 각각의 소개, 이 kit이
 제 안에서 개발된다는 자기개발(재귀적 자기개선) 표기. version-up는 기억 이론 밖의 add-on이므로 방문자 표면에서 다루지 않는다(MUST
 NOT). 기억 시각화는 hero의 서술 산문에 선행해야 한다(MUST). 반응형이어야 한다(MUST).
 
@@ -94,7 +94,7 @@ page의 repo link들은 전부 repo root와 INSTALL.md 두 곳으로만 수렴�
 #### Scenario: 자체 완결 이해
 
 - **WHEN** 방문자가 외부 link를 하나도 열지 않고 page를 끝까지 스크롤하면
-- **THEN** 무엇인지·advisor 기제·기억 구조·시작법이 전부 전달되고, module 절에 정본
+- **THEN** 무엇인지·정지를 막는 기제·기억 구조·시작법이 전부 전달되고, module 절에 정본
   link가 없으며, version-up가 등장하지 않는다
 
 #### Scenario: 한국어 page

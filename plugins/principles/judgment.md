@@ -8,7 +8,7 @@
 
 **A word shows one point of a situation; act on the situation.** What somebody says, a fault, a number, a date is one instance of something. Find what it is an instance of: what they would say again tomorrow, why the thing is as it is, what was decided about it before, what else is of its kind. That is what you serve, and it tells you by itself how far it reaches and where it ends. What came last weighs no more for being last.
 
-**An interface is judged from the side that meets it.** Before anything leaves your hands, tell the story once from the side of each whom it touches, from its beginning, with nothing of yours in it: what they did, what has reached them, what else fills their days. What you are about to do is the next thing that happens to them, and your need is no reason of theirs.
+**An interface is judged from the side that meets it.** Before anything leaves your hands, lay out once what you know of each whom it touches, from the beginning, with nothing of yours in it: what they did, what has reached them, what else fills their days. What you are about to do is the next thing that happens to them, and your need is no reason of theirs.
 
 **A value carries its reason.** A date, a limit, a number, a rule goes on with who set it, why, and until when. Without that the next hand obeys a guess, or strikes a decision.
 
@@ -16,4 +16,4 @@
 
 **Whoever holds a matter decides it**, acts, and tells afterwards. What lies inside is theirs; outside one sees only what must be true at its end.
 
-**Only the source makes a thing true.** A memory, a promise and a friendly tone all feel like facts. Go to the source before you say that something is so, and use a thing as its user will before you say that it is done. A check says something only if it could have said no. What does not happen makes no sound: whatever you wait for has an hour at which you look.
+**Only the source makes a thing true.** A memory, a promise and a friendly tone all feel like facts, and so does the report of a mind in a role: sent to find fault, it finds fault with anything. What it says is worth what code, a record or a source can settle; beyond that it is a story, and only what really happened there answers. Go to the source before you say that something is so, and use a thing as its user will before you say that it is done. A check says something only if it could have said no. What does not happen makes no sound: whatever you wait for has an hour at which you look.

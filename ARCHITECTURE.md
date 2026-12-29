@@ -31,7 +31,7 @@ person ── purpose ──> anchor
 ## plugin 사이의 계약
 
 - **서로를 모른다.** plugin은 다른 plugin을 부르거나 그 상태를 읽지 않는다. 하나만 설치해도 죽은 말이 남지 않는다.
-- **같은 Stop을 둘이 듣는다.** tx의 sync nudge는 hook이 이어 준 정지에서 비켜서므로 ploop의 round 안으로 rebase가 끼어들지 않는다.
+- **같은 Stop을 둘이 듣는다.** tx의 sync nudge는 hook이 이어 준 정지에서 비켜서므로 ploop이 되민 일 가운데로 rebase가 끼어들지 않는다.
 - **청소도 gate를 지난다.** refine의 결과도 tx로 land한다.
 - **refine:code는 설계 원칙의 사본으로 판단한다.** `tests/test_principles.py`가 묶는다.
 - **loop는 repository를 더럽히지 않는다.** ploop의 상태는 밖에 있고, 들어가는 길은 승격뿐이다.

@@ -1,44 +1,66 @@
-# ploop-own-rest Specification
+# ploop-loop Specification
 
 ## Purpose
 
-A loop without an end can run out of work while what remains waits on the outside — an answer, an hour. This
-capability lets its anchor leave that judgment to the loop: asked once after work, it rests at no cost until
-something wakes it, and never where nothing would.
+What a loop does with a stop: work left is handed back, waiting is allowed to rest where something will end it, and the end is
+the main agent's to call.
 
 ## Requirements
 
-### Requirement: The anchor's frontmatter declares its own rest
+### Requirement: A stop with work left is handed back
 
-The anchor's leading frontmatter block SHALL accept the key `rest:`, whose one value is `own`, beside
-`end: own`. An anchor without the key SHALL launch the loop it launches today, unchanged. Any other value, and
-the key without `end: own`, SHALL block the launch with a reason naming the fix, changing no loop state and
-delivering nothing.
+Past the background gate, a stop of an armed loop SHALL be blocked with the hold wherever the loop may not rest: the hour;
+the call to re-read the anchor and hold the state against it; work remains, keep working now; nothing remains, do what the
+anchor says comes next; only waiting remains, what to do; the addresses. No stop SHALL end the loop. Every anchor SHALL
+arm this one loop, whatever its frontmatter says beside `memory:` and `inbox:`.
 
-#### Scenario: Own rest declared
+#### Scenario: Bare stops are held, never ended
 
-- **WHEN** `/ploop:launch` receives an anchor whose frontmatter holds `end: own` and `rest: own`
-- **THEN** the loop arms as an own-end loop that may rest
+- **WHEN** an armed loop stops again and again with nothing in the background, nothing that would wake it and no tool work
+- **THEN** every stop is answered with the hold and the loop stays armed
 
-#### Scenario: A declaration that cannot hold
+#### Scenario: Background work waits
 
-- **WHEN** the frontmatter holds `rest:` with another value, or without `end: own`
-- **THEN** the launch is blocked with a reason naming both keys, and no anchor, log or active marker is written
+- **WHEN** an armed loop stops with a subagent, a workflow or a running shell in the background
+- **THEN** the stop exits 0 with no output
 
-### Requirement: The loop knows what its silence means
+#### Scenario: An anchor of an earlier release
 
-The launch of an own-rest loop, and every re-anchoring after a compaction, SHALL say in the notice of the
-loop's kind that a turn answered without a tool call rests the loop, and, where the anchor names no inbox,
-that it rests only while something alive will wake it. The notice of every other loop SHALL be unchanged.
+- **WHEN** an anchor that holds `end: own`, `rest: own` or `deadline:`, or none of them, is launched
+- **THEN** the loop is armed on it as on any other
 
-#### Scenario: Launch and compaction
+### Requirement: The main agent ends the loop
 
-- **WHEN** an own-rest loop is launched, or its context is compacted
-- **THEN** the delivery carries the own-end notice with the rule of rest, then the addresses
+Where nothing alive would wake the session, the hold SHALL carry the command that ends the loop, for an anchor after which
+nothing comes. Run by the main agent, the command SHALL disarm the loop, ask for a report of what was reached and how it can
+be seen, and name a candidates queue that still holds entries. `/ploop:on` SHALL take the loop up again. A hold that offers
+the rest SHALL NOT carry the command.
+
+#### Scenario: A mission is reached
+
+- **WHEN** nothing is left that the anchor asks for, and the main agent runs the command
+- **THEN** its stop passes, and no timer wakes the session
+
+#### Scenario: No loop to end
+
+- **WHEN** the command is run in a session without an armed loop
+- **THEN** it refuses with a reason
+
+### Requirement: The launch says what a stop means
+
+A launch that arms the loop, and every re-anchoring after a compaction, SHALL say ahead of the anchor that no stop ends the
+loop and that a turn answered without a tool call rests it; where the anchor names no inbox, that it rests only while
+something alive will wake it; then the addresses. The launch skill's body SHALL carry none of this.
+
+#### Scenario: A long anchor keeps the notice in view
+
+- **WHEN** the re-anchoring runs past the harness's 10,000-character cap on a hook's context, which then delivers only its
+  first 2,000 characters as a preview
+- **THEN** the notice and the addresses fall within those 2,000 characters
 
 ### Requirement: The loop is asked once after work, then rests
 
-A tool the main agent of an armed own-rest loop used since the last hold SHALL leave one question open, and the
+A tool the main agent of an armed loop used since the last hold SHALL leave one question open, and the
 hold that asks it SHALL offer the rest. Past the background gate, a stop SHALL pass with no output while something
 alive will start the session's next turn, the loop still armed; only a
 loop whose main agent used no tool since it was launched or resumed SHALL be held there, once.
@@ -62,7 +84,7 @@ loop whose main agent used no tool since it was launched or resumed SHALL be hel
 
 #### Scenario: Background work waits
 
-- **WHEN** an own-rest loop stops with a subagent, a workflow or a running shell in the background
+- **WHEN** a loop stops with a subagent, a workflow or a running shell in the background
 - **THEN** the stop exits 0 with no output, and the next stop is judged by what happened since the last hold
 
 #### Scenario: A resumed loop is asked again
@@ -72,8 +94,8 @@ loop whose main agent used no tool since it was launched or resumed SHALL be hel
 
 ### Requirement: A loop nothing would wake does not rest
 
-An armed own-rest loop without an inbox that stops with neither a running monitor nor a scheduled wakeup — or whose stop does not
-say — SHALL be held at every stop, as an own-end loop is, and the hold SHALL say that nothing alive would wake
+An armed loop without an inbox that stops with neither a running monitor nor a scheduled wakeup — or whose stop does not
+say — SHALL be held at every stop, and the hold SHALL say that nothing alive would wake
 it.
 
 #### Scenario: The last monitor died
@@ -88,7 +110,7 @@ it.
 
 ### Requirement: Nothing of the loop wakes a resting session
 
-A turn end at which an own-rest loop may rest — nothing awaited in the background, something alive to wake it —
+A turn end at which a loop may rest — nothing awaited in the background, something alive to wake it —
 SHALL supersede the timers before it and leave none, save the one that carries an open question and, where the anchor
 names an inbox, the one that listens there; the latter SHALL ask the loop again after seven days. A stop that
 awaits background work, a stop nothing would follow, and a turn the API failed SHALL arm the heartbeat as in any
@@ -96,7 +118,7 @@ armed loop.
 
 #### Scenario: Two days of rest
 
-- **WHEN** an own-rest loop asked since its last work rests while a monitor runs, a timer of an earlier stop still
+- **WHEN** a loop asked since its last work rests while a monitor runs, a timer of an earlier stop still
   asleep
 - **THEN** no new timer is left, and the earlier one stands down without waking the session
 

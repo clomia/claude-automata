@@ -9,7 +9,7 @@ This capability lets a person call that review, and makes it the one occasion on
 ### Requirement: A person can call a rebalance
 
 `/ploop:rebalance [focus]` SHALL deliver, in the turn it is run, a brief that asks the main agent to review the
-loop's whole course from outside its current round and to judge it against the course a launch of today would
+loop's whole course from outside its current work and to judge it against the course a launch of today would
 take; names the records to judge from and the call that amends the anchor, with what an amendment sets off; and
 asks for a report to the user. Only a person can run it. It SHALL answer an armed loop and a paused one. The
 brief SHALL NOT ride the skill body.
@@ -18,7 +18,7 @@ brief SHALL NOT ride the skill body.
 
 - **WHEN** a person runs `/ploop:rebalance` in a session whose loop is armed or paused
 - **THEN** the turn carries the brief with the amending call and the paths of the anchor, the loop log, the
-  loop memory, and the audit history where one exists
+  loop memory and the transcript
 
 #### Scenario: Run with a focus
 
@@ -27,7 +27,7 @@ brief SHALL NOT ride the skill body.
 
 #### Scenario: Run where there is nothing to rebalance
 
-- **WHEN** the session never launched a loop, or the advisor concluded its anchor
+- **WHEN** the session never launched a loop
 - **THEN** the expansion is blocked with a reason and no rebalance opens
 
 ### Requirement: The anchor is amended only within a rebalance
@@ -58,43 +58,32 @@ and change nothing.
 - **WHEN** the main agent stops while its background work is still running
 - **THEN** the rebalance stays open
 
-### Requirement: An amendment keeps the kind of loop
+### Requirement: An amendment that would not launch is refused
 
-An amendment SHALL be refused — changing nothing and leaving the rebalance open — when the new text is blank,
-when its frontmatter would block a launch, or when its `end:` or `rest:` differs from the anchor's. Every other part of the anchor, its deadline included, MAY change.
+An amendment SHALL be refused — changing nothing and leaving the rebalance open — when the new text is blank, or when its
+frontmatter would block a launch.
 
-#### Scenario: The kind would change
+#### Scenario: A blank text
 
-- **WHEN** the new text declares `end: own` or `rest: own` where the anchor does not, or drops either where the
-  anchor does
-- **THEN** the amendment is refused and the rebalance stays open
+- **WHEN** the amending call is given an empty or unreadable file
+- **THEN** it is refused with a reason, and the call can be made again
 
-#### Scenario: The rest changes
-
-- **WHEN** the new text keeps the anchor's `end:` and `rest:` and changes its body or its deadline
-- **THEN** the amendment is accepted
-
-### Requirement: An amendment is recorded and governs from then on
+### Requirement: An amendment governs from then on
 
 An accepted amendment SHALL add an entry to the loop log carrying the amended text and that a rebalance the
-user called made it. From then on every self-audit SHALL call the anchor amended, and every
+user called made it. From then on every hold SHALL call the anchor amended, and every
 re-anchoring after a compaction SHALL deliver the amended text as replacing the launch command's. A new launch
 SHALL start unamended.
 
 #### Scenario: A stop after the amendment
 
 - **WHEN** the loop hands a stop back to the main agent
-- **THEN** the self-audit asks it to re-read its amended anchor
+- **THEN** the hold asks it to re-read its amended anchor
 
 #### Scenario: A compaction after the amendment
 
 - **WHEN** the main conversation is compacted
 - **THEN** the re-anchoring carries the amended text and says it replaces the launch command's
-
-#### Scenario: An audit after the amendment
-
-- **WHEN** the advisor audits
-- **THEN** the anchor it reads is the amended text, and the loop log shows the amendment
 
 #### Scenario: A new launch
 

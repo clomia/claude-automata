@@ -1,8 +1,8 @@
 {
   "name": "ploop",
-  "version": "0.82.0",
+  "version": "0.83.0",
   "engines": { "claude-code": ">=2.1.334" },
-  "description": "Advisor Loop — an autonomous loop for long, multi-day work: an independent advisor certifies mission completion and the anchor survives every compaction, on subscription-safe agents",
+  "description": "An autonomous loop for long, multi-day work: held to its anchor while work is left, at rest while there is only waiting, and the anchor survives every compaction",
   "author": {
     "name": "clomia",
     "email": "clomia.sig@gmail.com",
@@ -15,7 +15,6 @@
     "reasoning",
     "thinking",
     "feedback-loop",
-    "nested-agents",
     "context-injection",
     "autonomy",
     "agent-enhancement"

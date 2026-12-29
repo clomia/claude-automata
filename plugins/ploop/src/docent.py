@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from src.prompt import named_memory, split_frontmatter
-from src.state import CONVERGED, Workspace, load_ledger
+from src.state import Workspace
 
 
 def resolve_data_dir(flag: str | None) -> Path | None:
@@ -51,9 +51,6 @@ def last_activity(ws: Workspace) -> float:
     for path in (
         ws.anchor_path,
         ws.log_path,
-        ws.ledger_path,
-        ws.round_path,
-        ws.advice_history_path,
         *find_transcripts(ws.session_id),
     ):
         try:
@@ -112,22 +109,15 @@ def describe_memory(ws: Workspace) -> str:
 
 
 def render_session(ws: Workspace) -> str:
-    ledger = load_ledger(ws.ledger_path)
     active = ws.active_path.exists()
     lines = [
         (
             f"session {ws.session_id}  [{'ACTIVE' if active else 'inactive'}]"
-            f"  phase={ledger['phase']}  round={ledger['round']}"
-            f"  audits={len(ledger['advice_history'])}"
-            f"  round_start_line={ledger['round_start_line']}"
             f"  last_activity={iso(last_activity(ws))}"
         ),
         f"  anchor head:     {anchor_head(ws.anchor_path)}",
         f"  anchor:          {describe(ws.anchor_path)}",
         f"  loop log:        {describe(ws.log_path)}",
-        f"  audit history:   {describe(ws.advice_history_path)}",
-        f"  round slice:     {describe(ws.round_path)}",
-        f"  ledger:          {describe(ws.ledger_path)}",
         f"  memory:          {describe_memory(ws)}",
         f"  candidates:      {describe(ws.candidates_path)}",
     ]
@@ -148,27 +138,20 @@ def render_session(ws: Workspace) -> str:
     return "\n".join(lines)
 
 
-def render(data_dir: Path, project_dir: str, exclude_converged: bool = False) -> str:
+def render(data_dir: Path, project_dir: str) -> str:
     sessions = [
         Workspace(data_dir, anchor.name.removesuffix("_anchor.md"))
         for anchor in data_dir.glob("*_anchor.md")
     ]
     if not sessions:
         return f"No loops found in {data_dir}."
-    launched = [ws for ws in sessions if launched_here(ws, project_dir)]
-    shown = launched
+    shown = [ws for ws in sessions if launched_here(ws, project_dir)]
     notes = []
-    if len(launched) < len(sessions):
+    if len(shown) < len(sessions):
         notes.append(
-            f"{len(sessions) - len(launched)} loop(s) hidden "
+            f"{len(sessions) - len(shown)} loop(s) hidden "
             "(not attributed to this project directory)."
         )
-    if exclude_converged:
-        shown = [
-            ws for ws in launched if load_ledger(ws.ledger_path)["phase"] != CONVERGED
-        ]
-        if len(shown) < len(launched):
-            notes.append(f"{len(launched) - len(shown)} converged loop(s) excluded.")
     if not shown:
         return "\n".join([f"No loops for this project ({project_dir}).", *notes])
     ordered = sorted(
@@ -182,7 +165,6 @@ def resolve() -> None:
     parser = argparse.ArgumentParser(prog="docent")
     parser.add_argument("--data-dir", default=None)
     parser.add_argument("--project-dir", default=None)
-    parser.add_argument("--exclude-converged", action="store_true")
     args = parser.parse_args()
     data_dir = resolve_data_dir(args.data_dir)
     if data_dir is None or not data_dir.is_dir():
@@ -191,7 +173,4 @@ def resolve() -> None:
             "~/.claude/plugins/data/ploop-*).\n"
         )
         return
-    sys.stdout.write(
-        render(data_dir, resolve_project_dir(args.project_dir), args.exclude_converged)
-        + "\n"
-    )
+    sys.stdout.write(render(data_dir, resolve_project_dir(args.project_dir)) + "\n")

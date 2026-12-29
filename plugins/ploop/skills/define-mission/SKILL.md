@@ -7,12 +7,11 @@ disable-model-invocation: false
 
 사용자의 설명(없을 수 있다): $ARGUMENTS
 
-ploop(advisor loop)은 agent가 오랜 시간 자율적으로 작업하는 loop다.
+ploop은 agent가 오랜 시간 자율적으로 작업하는 loop다.
 anchor는 그 loop를 붙들어 매는 기준 파일로, context가 유실되어도 항상 원문 그대로 보존된다.
 
 **Mission은 완료 조건이 명확한 목표다.**
-agent는 목표에 필요한 요구사항을 모두 달성하고 끝낸다.
-advisor는 목표가 완전히 달성되면 loop를 종료한다.
+agent는 목표에 필요한 요구사항을 모두 달성하면 스스로 loop를 끝낸다 — 끝을 판정하는 근거는 anchor뿐이다.
 
 # Instructions
 
@@ -20,8 +19,8 @@ advisor는 목표가 완전히 달성되면 loop를 종료한다.
    - [CRITICAL] 사용자의 주장을 사실로 수용하지 마라. **False assumption이 가장 위험하다.** 사용자의 말은 생각이나 의도로 해석하라.
 2. 수집한 정보를 판단 기준으로 쓸 수 있는 축으로 종합하고, `ANCHOR.md`에 markdown 형식으로 mission을 작성하라.
 3. 사용자가 anchor를 최종 검수하게 하라 — 내용을 모두 출력하지 말고 파일 확인을 요청하라.
-4. 완료 후 `claude --permission-mode bypassPermissions`로 연 별도 session에 anchor text를 `/ploop:launch [anchor text]`로 넘기라고 안내하라.
-   - `/ploop:launch`는 파일 경로가 아닌 내용을 copy & paste해야 한다.
+4. 완료 후 이 directory에서 `claude --permission-mode bypassPermissions "/ploop:launch ANCHOR.md"`로 loop를 띄우라고 안내하라.
+   - 고친 anchor는 그 session에서 같은 launch를 다시 치면 이어받는다.
 
 # Mission 규칙
 
@@ -32,5 +31,5 @@ advisor는 목표가 완전히 달성되면 loop를 종료한다.
   - agent가 자신의 역할을 깊이 이해할 수 있도록 배경과 근거를 명확히 서술해라.
 - harness(CLAUDE.md, rules 등)가 제공하는 내용은 중복이니 anchor에 넣지 마라.
 - ROI(분량 대비 정보)가 높은 문서를 작성하라 — 중요한 단어만 남기고, 작성 후 더 irreducible하게 줄일 수 있는지 재검토하라.
-- (선택) 마감이 실재하는 mission에만 anchor 최상단 frontmatter로 선언한다: `deadline: 2026-08-04T22:00+09:00`(ISO 8601, timezone 필수). 선언하면 loop가 잔여 시간을 추적해 판정에 반영한다. 미선언이 기본이다 — 마감 없는 mission에 만들어 붙이지 마라.
+- (선택) 마감이 실재하면 timezone까지 적는다. loop는 정지마다 지금 시각을 듣고 거기에 댄다. 마감 없는 mission에 만들어 붙이지 마라.
 - 구조는 Background → Mission → Constraint → Reference 순이다. `# Mission`(달성할 최종 상태)과 `# Constraint`(허용 범위)는 필수, `# Background`(목표의 배경)와 `# Reference`(URL·파일 경로)는 선택이며, section은 자유롭게 추가할 수 있다.

@@ -32,11 +32,13 @@ SETTINGS = {
     "autoCompactEnabled": True,
     "env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5"},
 }
-ANCHOR = "---\nend: own\nrest: own\ninbox: in\n---\n\nThe standing purpose.\nDO: touch worked\n"
+PURPOSE = "---\ninbox: in\n---\n\nThe standing purpose.\nDO: touch worked\n"
+MISSION = "A mission with an end.\nDO: touch reached\n"
 
 
 class Model(BaseHTTPRequestHandler):
-    """Runs what follows `DO:` in the newest message, and says `ok` to anything else."""
+    """Runs what follows `DO:` in the newest message, ends the loop where it is told how,
+    and says `ok` to anything else."""
 
     heard: ClassVar[list[str]] = []
 
@@ -50,14 +52,15 @@ class Model(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or "{}")
         if "/v1/messages" not in self.path or "count_tokens" in self.path:
             return self.answer("application/json", b'{"input_tokens": 10}')
-        said = json.dumps(body["messages"][-1]["content"], ensure_ascii=False)
+        content = body["messages"][-1]["content"]
+        blocks = content if isinstance(content, list) else [{"text": content}]
+        said = "\n".join(str(b.get("text") or b.get("content")) for b in blocks)
         command = None
         if any(tool.get("name") == "Bash" for tool in body.get("tools") or []):
             self.heard.append(said)
-            if "tool_result" not in said and (
-                found := re.findall(r"DO: ([\w ]+)", said)
-            ):
-                command = found[-1]
+            asked = blocks[-1].get("type") != "tool_result"
+            if asked and (found := re.findall(r'DO: ([\w ]+)|(".*" end --.*)', said)):
+                command = found[-1][0] or found[-1][1]
         self.answer("text/event-stream", stream(body["model"], command))
 
     def answer(self, kind: str, data: bytes) -> None:
@@ -112,7 +115,8 @@ class Machine:
         for directory in (self.project / ".claude", self.config, root / "home"):
             directory.mkdir(parents=True)
         (self.project / ".claude/settings.json").write_text(json.dumps(SETTINGS))
-        (self.project / "anchor.md").write_text(ANCHOR)
+        (self.project / "anchor.md").write_text(PURPOSE)
+        (self.project / "mission.md").write_text(MISSION)
         trusted = {
             "hasTrustDialogAccepted": True,
             "hasCompletedProjectOnboarding": True,
@@ -284,7 +288,10 @@ def prove(claude: Path, released: str) -> None:
         step("woken", (machine.project / "woken").exists)
         time.sleep(3)
         session.type("/ploop:off")
-        step("ended", lambda: not armed())
+        step("paused by a person", lambda: not armed())
+        session.type("/ploop:launch mission.md")
+        step("reached", (machine.project / "reached").exists)
+        step("ended by its agent", lambda: not armed())
     finally:
         session.close()
         server.shutdown()

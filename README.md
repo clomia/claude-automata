@@ -26,7 +26,7 @@ Claude Code ends its turn the moment it believes it's finished, and loses the de
 
 | Plugin | Memory role |
 |---|---|
-| **ploop** | working memory: a single session sails autonomously for days; an independent advisor judges every completion claim |
+| **ploop** | working memory: a single session sails autonomously for days, held to the goal you anchored it to |
 | **tx** | consolidation: the screening gate into long-term memory (verify, CI, squash merge) |
 | **refine** | re-grounding: large-scale workflows that eliminate technical debt |
 
@@ -48,17 +48,18 @@ Your agent reads [INSTALL.md](https://github.com/clomia/claude-automata/blob/mai
 
 ```
 /ploop:define-mission          # an agent interviews you, interprets your intent, and writes the anchor
-/ploop:launch [anchor text]    # hand it to the loop in a fresh bypassPermissions session
+claude --permission-mode bypassPermissions "/ploop:launch ANCHOR.md"   # a fresh session, and the loop is on its way
 ```
 
-Declare the mission done and a hook blocks the stop, demanding an audit by an independent advisor with access to the whole story.
+When the agent calls the mission done, a hook blocks the stop and sends it back to the anchor.
 
 ```
-agent   › Mission accomplished. Stopping.
-advisor › Not yet. The mobile layout was never measured. …resuming.
+agent › Mission accomplished. Stopping.
+hook  › Stop blocked. Re-read your anchor and hold your state against it.
+agent › The mobile layout was never measured. …resuming.
 ```
 
-Six rounds later the advisor ends the turn. [Watch a full round on the site.](https://claude-automata.clomia.com/#advisor) The anchor survives every auto-compaction, and the loop fully complies with your subscription plan's terms of service.
+The loop ends when the agent finds nothing left that the anchor asks for, rests while there is only waiting, and wakes when something arrives. [See it on the site.](https://claude-automata.clomia.com/#done) The anchor survives every auto-compaction, and the loop fully complies with your subscription plan's terms of service.
 
 <details>
 <summary><strong>Pause, resume, observe</strong></summary>

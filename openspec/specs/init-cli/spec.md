@@ -98,8 +98,7 @@ init`)도 유효해야 한다(MUST).
 
 `init`이 쓰는 `autoCompactWindow=1000000`은 compaction window를 model의 한계까지 열어야 한다(SHALL) — harness의 `auto`는 1M
 model을 400K에서 compact한다(2.1.334). `env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH="5"`는 mission worker들의 위임 tree 깊이를
-harness default 표류(5→1→3, release마다 변동)로부터 pin해야 한다(SHALL) — orchestration 환경 계약이다: ploop loop 기계 자체는 depth
-1에서 닫히며, 값 `5`는 nesting 도입 시(2.1.172) 공식 cap이다.
+harness default 표류(5→1→3, release마다 변동)로부터 pin해야 한다(SHALL) — orchestration 환경 계약이다. 값 `5`는 nesting 도입 시(2.1.172) 공식 cap이다.
 
 #### Scenario: nested-subagent depth 확보
 

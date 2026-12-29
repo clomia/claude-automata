@@ -11,7 +11,7 @@ from src.docent import (
     resolve_data_dir,
     resolve_project_dir,
 )
-from src.state import Workspace, save_ledger
+from src.state import Workspace
 
 
 @pytest.fixture(autouse=True)
@@ -25,23 +25,17 @@ def seed_session(
     session: str,
     *,
     active: bool,
-    phase: str,
-    rounds: int,
     mtime: float,
     project: str | None = None,
 ) -> Workspace:
     ws = Workspace(data_dir, session)
     ws.anchor_path.write_text(f"# Mission of {session}\n\nbody")
     ws.log_path.write_text(f"[[ ANCHOR ]]\n\n# Mission of {session}\n")
-    save_ledger(
-        ws.ledger_path,
-        {"advice_history": ["advice"] * rounds, "phase": phase, "round": rounds},
-    )
     if active:
         ws.active_path.touch()
     if project:
         ws.project_path.write_text(project)
-    for path in (ws.anchor_path, ws.log_path, ws.ledger_path):
+    for path in (ws.anchor_path, ws.log_path):
         os.utime(path, (mtime, mtime))
     return ws
 
@@ -59,8 +53,6 @@ class TestRender:
             tmp_path,
             "old-conv",
             active=False,
-            phase="converged",
-            rounds=5,
             mtime=2000.0,
             project="/w/repo",
         )
@@ -68,8 +60,6 @@ class TestRender:
             tmp_path,
             "live",
             active=True,
-            phase="advising",
-            rounds=2,
             mtime=1000.0,
             project="/w/repo",
         )
@@ -78,8 +68,8 @@ class TestRender:
         (kept / "strategy.md").write_text("x")
         out = render(tmp_path, "/w/repo")
         assert out.index("session live") < out.index("session old-conv")
-        assert "[ACTIVE]  phase=advising  round=2  audits=2  round_start_line=1" in out
-        assert "[inactive]  phase=converged  round=5  audits=5" in out
+        assert "session live  [ACTIVE]  last_activity=" in out
+        assert "session old-conv  [inactive]" in out
         assert "# Mission of live" in out
         assert f"{Workspace(tmp_path, 'live').log_path} (" in out
         assert (
@@ -95,16 +85,14 @@ class TestRender:
         for session, text in (
             (
                 "keyed",
-                "---\nend: own\ndeadline: 2099-01-01T00:00Z\n---\n\n# Purpose\nx",
+                "---\nmemory: a.md\ninbox: in\n---\n\n# Purpose\nx",
             ),
-            ("unclosed", "---\nend: own\n# Purpose\nx"),
+            ("unclosed", "---\ninbox: in\n# Purpose\nx"),
         ):
             ws = seed_session(
                 tmp_path,
                 session,
                 active=True,
-                phase="fresh",
-                rounds=0,
                 mtime=1000.0,
                 project="/w/repo",
             )
@@ -124,8 +112,6 @@ class TestRender:
             tmp_path,
             "live",
             active=True,
-            phase="advising",
-            rounds=1,
             mtime=1000.0,
             project="/w/repo",
         )
@@ -177,8 +163,6 @@ class TestTranscripts:
             data,
             "live",
             active=True,
-            phase="advising",
-            rounds=0,
             mtime=1.0,
             project="/home/user/repo",
         )
@@ -204,8 +188,6 @@ class TestTranscripts:
             data,
             "ghost",
             active=False,
-            phase="fresh",
-            rounds=0,
             mtime=1.0,
             project="/w/repo",
         )
@@ -247,8 +229,6 @@ class TestProjectScope:
             data,
             "own",
             active=True,
-            phase="advising",
-            rounds=1,
             mtime=4.0,
             project="/w/mine",
         )
@@ -256,12 +236,10 @@ class TestProjectScope:
             data,
             "alien",
             active=True,
-            phase="advising",
-            rounds=1,
             mtime=2.0,
             project="/w/other",
         )
-        seed_session(data, "unknown", active=False, phase="fresh", rounds=0, mtime=1.0)
+        seed_session(data, "unknown", active=False, mtime=1.0)
         out = render(data, "/w/mine")
         assert "session own" in out
         assert "alien" not in out and "session unknown" not in out
@@ -275,8 +253,6 @@ class TestProjectScope:
             data,
             "alien",
             active=True,
-            phase="advising",
-            rounds=1,
             mtime=1.0,
             project="/w/other",
         )
@@ -284,35 +260,6 @@ class TestProjectScope:
         assert "No loops for this project (/w/mine)" in out
         assert "1 loop(s) hidden" in out
         assert "Mission of alien" not in out
-
-    def test_exclude_converged_flag(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("HOME", str(tmp_path))
-        data = tmp_path / "data"
-        data.mkdir()
-        seed_session(
-            data,
-            "running",
-            active=True,
-            phase="advising",
-            rounds=1,
-            mtime=2.0,
-            project="/w/mine",
-        )
-        seed_session(
-            data,
-            "done",
-            active=False,
-            phase="converged",
-            rounds=3,
-            mtime=1.0,
-            project="/w/mine",
-        )
-        both = render(data, "/w/mine")
-        assert "session running" in both and "session done" in both
-        live = render(data, "/w/mine", exclude_converged=True)
-        assert "session running" in live
-        assert "session done" not in live
-        assert "1 converged loop(s) excluded." in live
 
     def test_corrupt_record_degrades_never_crashes(self, tmp_path, monkeypatch):
         """One undecodable provenance record must not take the listing down —
@@ -324,14 +271,10 @@ class TestProjectScope:
             data,
             "own",
             active=True,
-            phase="advising",
-            rounds=1,
             mtime=2.0,
             project="/w/mine",
         )
-        broken = seed_session(
-            data, "broken", active=False, phase="advising", rounds=1, mtime=1.0
-        )
+        broken = seed_session(data, "broken", active=False, mtime=1.0)
         broken.project_path.write_bytes(b"\xff\xfe/w/mine")
         out = render(data, "/w/mine")
         assert "session own" in out

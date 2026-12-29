@@ -2,35 +2,17 @@
 
 ## Purpose
 An armed loop that waits on background work must neither be held by work that already ended nor sleep forever
-on work that never ends. This capability governs which shells hold a round back, and the heartbeat that wakes
+on work that never ends. This capability governs which shells let a stop pass, and the heartbeat that wakes
 a silent session.
 
 ## Requirements
 
-### Requirement: Only running shells gate the round
-
-Shell entries SHALL gate the round only while their `status` is `running` (an absent
-status counts as running). A terminal-status shell SHALL NOT defer the advisor. Gating
-SHALL be silent: a stop with running shells exits 0 without blocking the stop or
-injecting any text — the sleep it allows is bounded by the heartbeat.
-
-#### Scenario: A completed shell left in the list does not park the loop
-
-- **WHEN** the only background task is a shell with `status: "completed"`
-- **THEN** the stop proceeds to ordinary round handling (the advisor can arm)
-
-#### Scenario: Running shells defer the advisor silently
-
-- **WHEN** an armed loop stops while a running shell is in `background_tasks`
-- **THEN** the stop exits 0 with no stderr and no gating state written — the shell's
-  exit or the heartbeat wakes the session
-
 ### Requirement: Silence wakes an armed loop within the heartbeat interval
 
 Every stop of an armed loop SHALL arm a heartbeat — a fresh nonce and a detached 3-hour timer, alive across
-context compaction — save a stop at which the loop may rest (ploop-own-rest). At fire time the timer SHALL exit
+context compaction — save a stop at which the loop may rest (ploop-loop). At fire time the timer SHALL exit
 silently when the loop is no longer armed or a later stop has superseded its nonce, and SHALL otherwise wake the
-idle session (exit 2) with a notice that directs an audit of everything alive in the background. Stops outside an
+idle session (exit 2) with a notice that directs a review of everything alive in the background. Stops outside an
 armed loop SHALL arm nothing.
 
 #### Scenario: An armed stop arms the timer
@@ -101,5 +83,23 @@ nonce it cannot read SHALL leave the decision to the fire phase.
 
 #### Scenario: An unreadable nonce is no evidence
 
-- **WHEN** the persisted nonce cannot be read while the timer sleeps (the round state was cleared under it)
+- **WHEN** the persisted nonce cannot be read while the timer sleeps (a launch cleared it)
 - **THEN** the timer keeps sleeping, and the fire phase decides once the interval has elapsed
+
+### Requirement: Only running shells hold a stop back
+
+Shell entries SHALL let a stop pass only while their `status` is `running` (an absent
+status counts as running). A terminal-status shell SHALL NOT. That pass
+SHALL be silent: a stop with running shells exits 0 without blocking the stop or
+injecting any text — the sleep it allows is bounded by the heartbeat.
+
+#### Scenario: A completed shell left in the list does not park the loop
+
+- **WHEN** the only background task is a shell with `status: "completed"`
+- **THEN** the stop is judged as any other
+
+#### Scenario: Running shells let the stop pass silently
+
+- **WHEN** an armed loop stops while a running shell is in `background_tasks`
+- **THEN** the stop exits 0 with no stderr and no gating state written — the shell's
+  exit or the heartbeat wakes the session

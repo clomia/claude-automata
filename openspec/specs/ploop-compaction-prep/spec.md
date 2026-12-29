@@ -26,7 +26,7 @@ compaction.
 
 ### Requirement: Every compaction's summary is told of the memory
 
-Before any compaction of an agent of an armed loop — other than the advisor and the narrator — the loop SHALL
+Before any compaction of an agent of an armed loop the loop SHALL
 hand the summarizer the loop memory's path and ask it to name that path and list what the conversation
 established that the memory may not hold yet.
 
@@ -54,7 +54,7 @@ failing, changed, or silent for the agent — briefs SHALL be sent on the announ
 #### Scenario: The interface gives nothing
 
 - **WHEN** the module does not load, its hook fails, or the figure is absent
-- **THEN** briefs go out on the announcement, and the loop's stops, audits and re-anchoring run
+- **THEN** briefs go out on the announcement, and the loop's stops and re-anchoring run
   as before
 
 #### Scenario: A subagent on another model
@@ -77,7 +77,7 @@ agent now knows, with the memory's path. It SHALL name no kind of thing to clear
 
 ### Requirement: An agent hears of its compaction ahead, and none is held
 
-In an armed loop, an agent — the main agent or a subagent other than the loop's advisor and narrator — SHALL
+In an armed loop, an agent — the main agent or a subagent — SHALL
 get the same brief once between two of its compactions, at its first tool batch after either of these holds:
 the harness's own figures put its context within 60,000 tokens of its compaction point, or the
 harness has announced an automatic compaction of the agent. The loop SHALL never block or delay a compaction.

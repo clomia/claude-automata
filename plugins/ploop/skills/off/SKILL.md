@@ -1,7 +1,7 @@
 ---
 name: off
-description: pause the advisor loop (resume with /ploop:on)
+description: pause the loop (resume with /ploop:on)
 disable-model-invocation: true
 ---
 
-<notice>The advisor loop is now off.</notice>
+<notice>The loop is now off.</notice>
