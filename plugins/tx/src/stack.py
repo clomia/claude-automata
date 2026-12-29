@@ -11,8 +11,10 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import NoReturn
 
+from src.memory_check import MARK, memory_check
 from src.repo import (
     base_ahead_count,
     branch_note,
@@ -112,13 +114,15 @@ def pull_request(slug: str, remote: str) -> dict | None:
     return rows[0] if rows else None
 
 
-def ensure_pull_request(slug: str, remote: str, base: str, args) -> dict:
-    body = ["--body-file", args.body_file] if args.body_file else []
+def ensure_pull_request(slug: str, remote: str, base: str, args, mark: str) -> dict:
+    body = "\n\n".join(part for part in ((args.body or "").rstrip(), mark) if part)
+    given = ["--body-file", "-"]
     found = pull_request(slug, remote)
     if found is not None:
         if args.title:
             number = str(found["number"])
-            gh("pr", "edit", number, "--repo", slug, "--title", args.title, *body)
+            edit = ["pr", "edit", number, "--repo", slug, "--title", args.title]
+            gh(*edit, *(given if args.body else []), payload=body)
             found["title"] = args.title
         return found
     if not args.title:
@@ -135,7 +139,8 @@ def ensure_pull_request(slug: str, remote: str, base: str, args) -> dict:
         remote,
         "--title",
         args.title,
-        *(body or ["--body", ""]),
+        *given,
+        payload=body,
     )
     found = pull_request(slug, remote)
     if found is None:
@@ -429,6 +434,9 @@ def prepare(
             f"'{above[0]}' is opened on '{branch}' — close from the top of the stack."
         )
     note_branch(branch, "remote", remote)
+    made, failed = memory_check(base)
+    if failed:
+        refuse(f"memory-check fails, so nothing was published:\n{failed}")
 
     slug = gh(
         "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"
@@ -443,7 +451,11 @@ def prepare(
     for index, member_remote in enumerate(remotes):
         below = remotes[index - 1] if index else base
         if member_remote == remote:
-            pulls.append(ensure_pull_request(slug, member_remote, below, args))
+            pulls.append(
+                ensure_pull_request(
+                    slug, member_remote, below, args, MARK if made else ""
+                )
+            )
         elif (found := pull_request(slug, member_remote)) is not None:
             pulls.append(found)
         else:
@@ -454,13 +466,20 @@ def prepare(
     return base, slug, branches, remotes, pulls
 
 
+def body_text(path: str) -> str:
+    try:
+        return sys.stdin.read() if path == "-" else Path(path).read_text()
+    except OSError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
 def parser(entry: str) -> argparse.ArgumentParser:
     out = argparse.ArgumentParser(prog=f"tx-hook {entry}")
     out.add_argument("remote", nargs="?", help="<prefix>/<scope>/<slug>")
     out.add_argument(
         "--title", help="the conventional commit that names the transaction"
     )
-    out.add_argument("--body-file")
+    out.add_argument("--body-file", dest="body", type=body_text)
     out.add_argument(
         "--light",
         action="store_true",
