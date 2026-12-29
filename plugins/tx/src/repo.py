@@ -55,7 +55,7 @@ def parked_branches() -> list[str]:
 
 
 def parked_notice(branch: str) -> str:
-    return f"'{branch}' is parked — open a transaction on top of it (/tx:open)."
+    return f"'{branch}' is parked — open a transaction on top of it (/tx:open), or land the stack (/tx:close)."
 
 
 def landed_place(base: str, directory: str | None = None) -> bool:

@@ -1,4 +1,4 @@
-"""Say at the session's start where the branch stands."""
+"""Say at the session's start what no guard will say when it matters."""
 
 import json
 import re
@@ -15,10 +15,7 @@ from src.repo import (
     has_origin,
     is_parked,
     is_tx_branch,
-    landed_notice,
-    landed_place,
     origin_head_remedy,
-    parked_branches,
     rebase_cmd,
     rebase_in_progress_branch,
     set_origin_head,
@@ -54,29 +51,13 @@ def build_messages(branch: str, base: str, paused: bool) -> list[str]:
                     "resolve and `git rebase --continue`, or `git rebase --abort`."
                 )
             ]
-        if landed_place(base):
-            return [f"[branch-state-warn] {landed_notice(base)}"]
-        return []  # plain detached is an investigation state — tx prescriptions do not apply
+        return []
     if branch == base:
-        messages = [
-            f"[branch-state-warn] You are on '{branch}' (protected). Open a transaction first: /tx:open"
-        ]
-        if parked := parked_branches():
-            messages.append(
-                f"[branch-state-warn] Parked, not landed: {', '.join(parked)}. Switch to"
-                " the top one to open the next transaction on it, or to land the stack"
-                " (/tx:close)."
-            )
-        return messages
+        return []
 
     messages: list[str] = []
 
-    if is_parked(branch):
-        messages.append(
-            f"[branch-state-warn] '{branch}' is parked. Open the next transaction on top"
-            " (/tx:open), or land the stack (/tx:close)."
-        )
-    elif is_tx_branch(branch):
+    if is_tx_branch(branch) and not is_parked(branch):
         opened_at = tx_open_time(branch)
         if opened_at:
             age = datetime.now(UTC) - opened_at.astimezone(UTC)

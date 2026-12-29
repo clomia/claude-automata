@@ -232,8 +232,7 @@ name the permissions it needs. A read that failed in any other way is no verdict
 ### Requirement: The place a landing leaves is closed
 
 Where a landing ended detached on the merged base, the guards SHALL refuse edits to tracked files and commits as
-they do on the base branch, and a session that starts there SHALL be told to open a transaction, until the
-checkout is moved. A checkout detached any other way than from a transaction to `origin/<base>`
+they do on the base branch, until the checkout is moved. A checkout detached any other way than from a transaction to `origin/<base>`
 SHALL stay free of both.
 
 #### Scenario: Work begins without a transaction
@@ -307,3 +306,24 @@ With `TX_CLEAR_ARCHIVE` at `1`, archiving a change on a transaction SHALL take o
 
 - **WHEN** a repository does not ask
 - **THEN** archiving removes nothing
+
+### Requirement: The call for a transaction comes with the change
+
+On the base, at the place a landing left and on a parked transaction, the start of a session SHALL NOT ask for a
+transaction: the refusal of its first edit or commit there SHALL. Opening a transaction on the base SHALL name the parked
+ones that have not landed.
+
+#### Scenario: A session that changes nothing
+
+- **WHEN** a session starts on the base and only reads
+- **THEN** tx says nothing to it
+
+#### Scenario: A session about to change a file
+
+- **WHEN** a session on the base edits a tracked file
+- **THEN** the edit is refused, and the refusal names `/tx:open`
+
+#### Scenario: Parked and forgotten
+
+- **WHEN** a transaction is opened on the base while others are parked
+- **THEN** the opening names them

@@ -65,7 +65,7 @@ is overwritten.
 | ---- | ----- | ------------ |
 | `branch-protect-block` | edits | Blocks editing tracked files on the base and on a parked transaction |
 | `base-commit-block` | `git commit` | Blocks committing there, for what an edit guard cannot see |
-| `branch-state-warn` | session start | Says where the branch stands: on the base, parked, open for long, behind |
+| `branch-state-warn` | session start | Says what no guard will: a transaction open for long or behind the base, a rebase left halfway |
 | `git-sync` | stop | Asks for a rebase when the base has moved ahead of the transaction |
 
 `/tx:git-sync-off` pauses the last one for work a rebase would invalidate, per worktree, until `/tx:git-sync-on`. A close

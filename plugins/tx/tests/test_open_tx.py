@@ -19,6 +19,11 @@ def test_cuts_branch_from_origin_base(gitrepo, tmp_path, monkeypatch, capsys):
     assert "tx-my-slug cut from origin/" in capsys.readouterr().out
     assert run(gitrepo, "rev-parse", "--abbrev-ref", "HEAD") == "tx-my-slug"
 
+    run(gitrepo, "config", "branch.tx-my-slug.txparked", "true")
+    run(gitrepo, "switch", "-q", "main")
+    invoke(monkeypatch, "another")
+    assert "Parked, not landed: tx-my-slug." in capsys.readouterr().out
+
 
 @pytest.mark.parametrize(
     ("start", "own_commit", "refusal"),
