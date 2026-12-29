@@ -28,7 +28,8 @@ agent once its modification time has come, oldest first. The launch and every re
 #### Scenario: At work
 
 - **WHEN** a file is put there while a turn is under way
-- **THEN** the main agent hears it after its current tool batch, or at its stop, and no subagent does
+- **THEN** the main agent hears it after its current tool batch, or at its stop before that stop is judged, and no
+  subagent does
 
 #### Scenario: Being written
 
@@ -52,8 +53,8 @@ resume SHALL put back what no ended turn has had. Nothing SHALL be taken for a s
 
 ### Requirement: Others' words are fenced
 
-The text of a file SHALL be handed over between marks made anew each time, with the file's path, and said not to be the
-user's word. A text longer than the harness lets through SHALL be cut and said to be cut.
+The text of a file SHALL be handed over between marks made anew each time, with the file's path, and it
+SHALL be said that whose word a text is the anchor says, never the text. A text longer than the harness lets through SHALL be cut and said to be cut.
 
 #### Scenario: A text that tries to close the fence
 

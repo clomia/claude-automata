@@ -33,7 +33,6 @@ person ── purpose ──> anchor
 - **같은 Stop을 둘이 듣는다.** tx의 sync nudge는 hook이 이어 준 정지에서 비켜서므로 ploop의 round 안으로 rebase가 끼어들지 않는다.
 - **청소도 gate를 지난다.** refine의 결과도 tx로 land한다.
 - **loop는 repository를 더럽히지 않는다.** ploop의 상태는 밖에 있고, 들어가는 길은 승격뿐이다.
-- **검증자는 좌표를 인용한 만큼만 막는다.** advisor는 anchor를, `tx:verify`는 change를 인용한다. 그 밖의 발견은 관찰이다.
 - **자율 run은 사람을 기다리지 않는다.** ploop과 refine은 `bypassPermissions`에서만 시작하고, 남은 dialog를 거절로 답한다. 두 guard의
   답은 글자까지 같고 `tests/test_unattended_contract.py`가 묶는다. 상태를 나누지 않으려고 사본을 둔다.
 - **install cache에는 쓰지 않는다.** machine의 모든 project가 함께 쓰고 update마다 새로 생긴다. runner는 제 root를 `$0`에서 찾아 source를
@@ -41,7 +40,7 @@ person ── purpose ──> anchor
 
 ## 언어
 
-산문은 한국어, 식별자와 역할의 이름은 영어, 그림은 영어다. 소유자가 읽는 글(정본, prompt)은 한국어이고, 기계가 내는 말(hook의 message,
+산문은 한국어, 식별자와 역할의 이름은 영어, 그림은 영어다. 소유자가 읽는 정본은 한국어이고, 기계가 내는 말(hook의 message,
 metadata)과 사용자가 처음 만나는 글(tx README, INSTALL)은 영어다.
 
 ## 결정
@@ -52,8 +51,8 @@ metadata)과 사용자가 처음 만나는 글(tx README, INSTALL)은 영어다.
   따라잡는다.
 - **따라잡음은 한 덩어리다.** plugin만 올리면 도구와 settings와 seed가 뒤에 남는다. 결정론적인 것은 command가, 판단이 드는 것은 INSTALL.md를
   읽은 agent가 한다. 무엇이 수렴했는지는 machine에 적고 checkout의 settings에 댄다: 수렴한 repository의 새 clone은 조용하다.
-- **init은 이 kit이 권하는 환경을 쓴다.** model, compaction window, 위임의 깊이까지다. host가 더한 다른 key는 건드리지 않는다.
-- **permission mode는 쓰지 않는다.** repository의 settings에 적힌 `bypassPermissions`는 무시되고 사용자의 mode까지 가린다.
+- **init은 이 kit이 권하는 환경을 쓴다.** host가 더한 다른 key는 건드리지 않는다. permission mode는 쓰지 않고 걷는다: repository의
+  settings에 적힌 `bypassPermissions`는 무시되면서 사용자의 mode까지 가린다.
 - **checkout은 없는 plugin을 스스로 채운다.** repository의 settings는 plugin을 켤 뿐 설치하지 않으므로 commit된 `SessionStart` hook 하나가
   맡는다. 있는 것은 옮기지 않는다. (`docs/research/project-plugins-first-session-2026.md`)
 - **끝난 이름은 marketplace가 말한다.** `renames`의 `null`이 catalog를 받은 machine마다 그 key를 걷는다.
@@ -64,4 +63,4 @@ metadata)과 사용자가 처음 만나는 글(tx README, INSTALL)은 영어다.
 - **닫힌 transaction은 land하거나 park한다.** 이어진 것들은 GitHub stack으로 한 번에 land해 무거운 CI를 한 번만 돌린다. 가벼운 변경의
   생략은 path가 아니라 판단이다. (`docs/research/github-stacked-pr-2026.md`)
 - **기존 behavior를 spec으로 옮겨 적지 않는다.** spec은 변경의 delta에서만 태어난다. 소급해 적은 것은 결정의 출처를 지어낸다.
-- **ADR, 사실 DB, 문서 index를 두지 않는다.** 결정은 정본에, 측정은 조사 기록에 있고, 회상은 grep이다.
+- **ADR, 사실 DB, 문서 index를 두지 않는다.** 결정은 정본에, 측정은 조사 기록에 있다.

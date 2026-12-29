@@ -30,7 +30,7 @@ claude-automata를 채택한 repository의 checkout이 — 새 machine의 새 cl
 
 #### Scenario: 설치할 수 없다
 
-- **WHEN** marketplace를 받을 수 없거나 한 plugin의 설치가 실패하면
+- **WHEN** 한 plugin의 설치가 실패하면
 - **THEN** 나머지 plugin의 설치는 시도되고, hook의 실패와 CLI가 말한 이유가 보이며, session은 계속되고, 다음 시작이 다시 시도한다
 
 ### Requirement: 갖추는 일은 있는 것을 바꾸지 않는다

@@ -77,7 +77,7 @@ or a bounded wait has passed.
 ### Requirement: A stack lands together
 
 Landing SHALL publish the transaction and every transaction parked under it, link their pull requests into one
-GitHub stack, bottom first, mark them ready, and — once the top's checks are green — merge them all with one
+GitHub stack, bottom first, mark them ready, and merge them all with one
 request, one squash commit per transaction, named by that transaction's title. Then the stack's remote and
 local branches SHALL be gone and the checkout on the merged base. Landing SHALL refuse on a transaction another
 one is opened on.
@@ -233,7 +233,8 @@ name the permissions it needs. A read that failed in any other way is no verdict
 
 Where a landing ended detached on the merged base, the guards SHALL refuse edits to tracked files and commits as
 they do on the base branch, and a session that starts there SHALL be told to open a transaction, until the
-checkout is moved. A checkout detached by anyone else SHALL stay free of both.
+checkout is moved. A checkout detached any other way than from a transaction to `origin/<base>`
+SHALL stay free of both.
 
 #### Scenario: Work begins without a transaction
 

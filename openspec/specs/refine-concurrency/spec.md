@@ -19,7 +19,7 @@ reads another stage's whole output SHALL start only after every agent of that st
 
 #### Scenario: One agent of a concurrent stage fails
 
-- **WHEN** an agent of a concurrent stage fails
+- **WHEN** the call of one agent of a concurrent stage throws
 - **THEN** the other agents of the stage run to their end and the run continues
 
 ### Requirement: Agents that change the project tree run one at a time

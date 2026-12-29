@@ -11,7 +11,7 @@ session을 되밀고, 독립 advisor가 완수를 인증할 때 끝난다. loop�
 - **main** — loop를 도는 session agent(depth 0). anchor를 소유하고 작업을 위임하는 orchestrator다.
 - **anchor** — main을 붙들어 매는 글. `{session}_anchor.md`에 산다. frontmatter가 `deadline:`·`end:`·`rest:`·`memory:`·`inbox:`를
   싣는다.
-- **round** — 정지와 정지 사이.
+- **round** — directive와 directive 사이.
 - **directive** — advisor loop가 매 정지에 받는 상비 지침: narrator 호출, 자기감사, 조건부 advisor 호출.
 - **hold** — `end: own`인 loop가 directive 대신 받는 것: directive에서 narrator와 advisor를 걷어낸 나머지.
 - **쉼(rest)** — `rest: own`인 loop가 armed인 채, 깨울 것이 turn을 열 때까지 request 없이 있는 것.
@@ -25,8 +25,9 @@ session을 되밀고, 독립 advisor가 완수를 인증할 때 끝난다. loop�
 
 ```
 main works ── stops
+   |  not armed                                    -> passes
    |  something is due in the inbox                -> it is handed over
-   |  not armed, or background work awaited        -> passes
+   |  background work awaited                      -> passes
    |  `end: own`
    |     may rest, and worked or answered already  -> passes (asked after 4 min of silence)
    |     otherwise                                 -> hold
@@ -52,7 +53,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 
 ## 상태
 
-전부 repo 밖, `CLAUDE_PLUGIN_DATA`에 `{session}_` 이름으로 산다. hook만 쓴다 — 예외는 적는다.
+전부 repo 밖, `CLAUDE_PLUGIN_DATA`에 `{session}_` 이름으로 산다. hook과 main이 부르는 `bin/ploop-hook`만 쓴다 — 예외는 적는다.
 
 | 파일 | 뜻 |
 |---|---|
@@ -74,7 +75,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 
 | Event | 하는 일 |
 |---|---|
-| UserPromptExpansion | launch·on·off·prepare-compact·rebalance의 상태 변화. 할 수 없으면 확장을 막아 본문이 거짓을 말하지 않게 한다 |
+| UserPromptExpansion | launch·on·off·prepare-compact·rebalance가 하는 일. 할 수 없으면 확장을 막아 본문이 거짓을 말하지 않게 한다 |
 | Stop | 핵심 loop의 판정. 나란히, timer를 남긴다(`asyncRewake`) |
 | StopFailure | API가 실패한 turn의 timer |
 | SessionStart `compact` | 재정박. 나란히, 이름 지은 기억의 본문 |
@@ -84,7 +85,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 | PreToolUse `EnterPlanMode` · PermissionRequest · Elicitation · Notification | 무인 guard |
 | gauge (hooks module) | 엔진만 아는 것에 표시를 남기고, main이 부른 compaction을 실행한다 |
 
-모든 hook은 `bin/ploop-hook`을 지난다. uv가 없으면 상태를 바꾸는 command만 막고 나머지는 조용히 비켜선다.
+command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 친 command만 막고 나머지는 조용히 비켜선다.
 
 ## 결정
 
@@ -96,7 +97,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 3. **`claude -p`를 쓰지 않는다.** hook에서 임시 session을 띄우는 것은 구독 약관상 계정을 잃을 수 있는 자동화다. subagent는
    모든 요금제의 정식 기능이다.
 4. **기록은 round마다 narrator가 남긴다.** hook은 transcript를 parsing하지 않고 줄로만 자른다: 형식이 바뀌어도 틀리는
-   방향이 "넓게"다. 정지마다 자르므로 조각은 언제나 한 round이고, 사용자의 말과 main의 반박이 다음 감사에 닿는다.
+   방향이 "넓게"다. directive마다 자르므로 조각은 언제나 한 round이고, 사용자의 말과 main의 반박이 다음 감사에 닿는다.
 5. **숫자 상한이 없다.** 수렴은 anchor에 대한 판정이고, 상한은 deadline과 `/ploop:off`가 맡는다.
 9. **감사는 round당 하나, 보고는 출처가 있어야 판정이다.** 보고의 경로가 directive에 드러나 있으므로, 허가를 쓴 advisor나 끝난
    것이 관측된 advisor의 것만 읽는다. 두 출처는 서로 독립이라 hook 하나가 표류해도 정당한 판정이 위조로 읽히지 않는다.
@@ -110,8 +111,8 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 16. **지침은 background까지 빈 정지에만 간다.** 판정은 위임한 일을 거둔 뒤라야 유효하다. 완료가 session을 깨운다고 명세가
     약속하는 것(subagent, workflow, MCP task, 도는 shell)만 기다린다. 나머지는 지나친다: 이른 지침이 멈춘 loop보다 낫다.
 18. **arm하는 문이 환경을 검사한다.** nested subagent depth, auto-compact, `bypassPermissions`. harness의 기본값이 release마다
-    움직여 조용히 다른 loop가 된다. 쓰는 것은 init이고 ploop은 읽는다. 실제로 적용된 값을 본다 — 적혀 있으나 듣지 않는 설정이
-    가장 찾기 어렵다. 없어도 loop가 서는 것은 요구하지 않는다.
+    움직여 조용히 다른 loop가 된다. 쓰는 것은 init이고 ploop은 읽는다. 드러나는 값은 실제로 적용된 것을 본다 — 적혀 있으나
+    듣지 않는 설정이 가장 찾기 어렵다. 없어도 loop가 서는 것은 요구하지 않는다.
 20. **deadline은 정보이고 집행은 advisor다.** 만료는 "계속 작업"의 갈래를 닫고 소집을 지시로 만든다. 기계가 시각에 끊는 길은
     마무리해야 할 바로 그 시간을 자른다.
 22. **advisor는 완수의 gate다.** 매 round 감사하던 형태는 지난 round의 흠만 찾으며 복잡도를 키웠다. 지금은 anchor의 좌표를
@@ -127,7 +128,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 ### 끝이 없는 loop
 
 26. **`end: own` — 붙들되 감사하지 않는다.** 끝이 anchor의 것이면 인증할 것이 없고, 그러면 advisor와 그 독자를 위한 기록도 없다.
-    정지는 armed 표시와 anchor와 event만의 함수다. hold는 끝을 말하지 않는다 — 어떤 정지도 끝이 아니다. 읽지 못하는 선언은
+    hold는 끝을 말하지 않는다 — 어떤 정지도 끝이 아니다. 읽지 못하는 선언은
     launch를 막는다: 며칠 동안 다른 loop를 돌게 된다. loop의 종류는 launch가 말하고 재정박이 되말한다.
 30. **`rest: own` — 깨울 것이 있으면 쉰다.** 정지 입력의 도는 monitor와 예약된 wakeup이 깨울 것이다. 그 끝도 turn을 열므로 자는
     동안 지켜볼 것이 없다. 없으면 `end: own`처럼 붙든다. 전역 행동이 아니라 선언인 이유: 그 monitor는 다른 plugin이 다른 까닭으로
@@ -146,7 +147,8 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 
 19. **heartbeat — 침묵 3시간이 loop를 깨운다.** 끝날 수 없는 background를 기다리면 어떤 hook도 돌지 않는다. 왜 자는지 가리지
     않고 길이만 묶는다: 명령의 문자열로 가려 보려던 시도는 끝없는 목록이 됐다. 정지마다, 그리고 API가 실패한 turn 끝에 timer
-    하나를 남기고 새 것이 앞선 것을 물린다. 자는 것은 sh다 — uv는 python 위에 남아 무겁다. 쉴 수 있는 정지에는 남기지 않는다.
+    하나를 남기고 새 것이 앞선 것을 물린다. 자는 것은 sh다 — uv는 python 위에 남아 무겁다. 쉴 수 있는 정지가 남기는 것은 물음과 inbox의
+    timer뿐이다.
     session cron은 30일에 사라지고 monitor는 없는 host가 있다. (`docs/research/asyncrewake-stop-hook-2026.md`)
 
 ### 도착
@@ -173,7 +175,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
     hook마다 따로여서 anchor와 자리를 다투지 않는다. 이름 지은 곳은 main만의 것이고 subagent는 ploop의 directory를 듣는다.
 28. **compaction을 막지 않고 앞에서 알린다.** 막힌 compaction은 session을 잃을 수 있고 hook은 그 경우를 알아볼 수 없다. 그래서
     6만 token 앞에서 한 번, 일의 자리를 치우고 기억을 고치라고 말한다 — 무엇이 아직 쓰이는지는 이 context만 안다. 지점은 gauge가
-    엔진에게서 읽고, 읽지 못하면 요약이 시작됐다는 예고가 대신한다. 닿지 못한 cycle은 요약에게 부탁한다.
+    엔진에게서 읽고, 읽지 못하면 요약이 시작됐다는 예고가 대신한다. 요약에게도 부탁한다.
     지시는 skill 본문이 아니라 hook의 context로 간다: 본문은 compaction마다 되살아난다. (`docs/research/compaction-gate-2026.md`)
 29. **anchor는 사람이 연 rebalance에서만 바뀐다.** anchor는 사용자의 의도다. typed command만이 권한을 열고 그 turn이 끝나면
     닫힌다. loop의 종류는 바꾸지 못한다. brief는 방법이 아니라 물음 하나를 준다: 지금 아는 것을 다 아는 사용자가 오늘

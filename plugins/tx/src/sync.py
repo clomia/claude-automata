@@ -1,5 +1,4 @@
-"""Block a stop while origin/<base> is ahead of the transaction, until it is synced or
-/tx:git-sync-off. Sessions share the state under a lock: fetches are throttled, and
+"""Block a stop when origin/<base> has moved ahead of the transaction. Sessions share the state under a lock: fetches are throttled, and
 one session announces a given head."""
 
 import fcntl
@@ -192,7 +191,3 @@ def main() -> None:
     json.dump(
         {"decision": "block", "reason": announcement}, sys.stdout, ensure_ascii=False
     )
-
-
-if __name__ == "__main__":
-    main()

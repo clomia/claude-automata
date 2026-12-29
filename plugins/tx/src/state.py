@@ -1,5 +1,4 @@
-"""Say at the session's start where the branch stands. The one guard that uses the
-network, for the others."""
+"""Say at the session's start where the branch stands."""
 
 import json
 import re
@@ -150,7 +149,3 @@ def main() -> None:
         return
 
     emit("\n".join(messages))
-
-
-if __name__ == "__main__":
-    main()

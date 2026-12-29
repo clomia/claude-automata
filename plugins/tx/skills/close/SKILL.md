@@ -15,11 +15,7 @@ BASE=$("${CLAUDE_PLUGIN_ROOT}/bin/tx-hook" base)
 
 # 닫힌 상태: 아래가 전부 참이면 transaction은 닫힌 것이다
 
-- Every edit that warranted `tx:verify` has been through it. A verify report is
-  observation, not instruction: generalize each defect — hunt the same cause on
-  other surfaces, preempt the next report. A defect re-reported past a grounded
-  rebuttal is a spec-wording fix through `tx:plan`.
-
+- Every edit that warranted `tx:verify` has been through it.
 - Every active change is archived through `tx:archive`.
 - The branch is rebased onto the latest `origin/<base>`.
 - If the diff touches long-term memory (tracked `.md`, `openspec/**`): the
@@ -41,8 +37,7 @@ conventional commit `<prefix>(<scope>): <summary>`이고, 그대로 squash commi
   "${CLAUDE_PLUGIN_ROOT}/bin/tx-hook" land <prefix>/<scope>/<slug> --title "<title>" [--body-file <file>] [--light]
   ```
 
-  It waits for the checks itself — up to ten minutes, so give the command
-  that long. Exit 3 means they are still running: run `land` again.
+  It waits for the checks itself; give the command ten minutes. Exit 3 means they are still running: run `land` again.
   A failed check is fixed inside the transaction. Landed, everything born in
   the transaction is in base or has ceased to exist, local is on the merged
   base, and no transaction branch remains. What is not the transaction's,
@@ -59,7 +54,7 @@ conventional commit `<prefix>(<scope>): <summary>`이고, 그대로 squash commi
 
   A parked transaction is closed: what it needs next is a transaction on top.
 
-`--light`는 gate된 check가 이 변경의 올바름에 보탤 것이 없다는 너의 판단이다. label이 그 기록으로 남는다.
+`--light`는 gate된 check가 이 변경의 올바름에 보탤 것이 없다는 너의 판단이다.
 
 close는 idempotent다: 다시 실행하면 아직 참이 아닌 조건만 채우고, 전부 참이면 아무것도 하지
 않는다.

@@ -35,13 +35,15 @@ jobs:
           def sh(*args):
               return subprocess.run(args, capture_output=True, text=True)
 
-          tracked = sh("git", "ls-files").stdout.splitlines()
+          # Unquoted, a name outside ASCII keeps its .md ending.
+          PLAIN = ("git", "-c", "core.quotePath=false")
+          tracked = sh(*PLAIN, "ls-files").stdout.splitlines()
           md = [f for f in tracked if f.endswith(".md")]
 
           # openspec/changes/archive/** is frozen memory: form is gated when a
           # PR brings a file in, never re-judged against present-day rules.
           ARCHIVE = "openspec/changes/archive/"
-          diff = sh("git", "diff", "--name-only", "--no-renames",
+          diff = sh(*PLAIN, "diff", "--name-only", "--no-renames",
                     "--diff-filter=AM", "HEAD^1", "HEAD")
           if diff.returncode != 0:
               print("cannot resolve the PR diff (HEAD^1..HEAD)", file=sys.stderr)

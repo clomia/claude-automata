@@ -30,8 +30,8 @@ attends needs nothing else.
 - **The plugins load at the published versions**: a session starts without a claude-automata notice.
 - **The GitHub default branch is the one this repository integrates into.**
 - **One transaction has carried the adoption to that branch**, opened with `/tx:open` and closed with `/tx:close`, its
-  checks green: the openspec scaffold and the memory-check workflow. The branch protection is best effort: where GitHub
-  withholds rulesets the seed reports `unsupported`, and that line is satisfied as it is. In the merged state:
+  checks green: `.claude/settings.json`, the openspec scaffold and the memory-check workflow. The branch protection is best effort: where GitHub
+  withholds rulesets the seed reports `unsupported`, where the token lacks the rights `unavailable`, and that line is satisfied as it is. In the merged state:
   - No tracked living document points at a gitignored, untracked or system-temp path. The fact it carried now points at
     the tracked source that defines the path.
   - `openspec validate --strict` under the plugin's pinned version passes. Specs written under older rules take the new
@@ -45,6 +45,6 @@ attends needs nothing else.
   change its agent judged the job adds nothing to
   ([`ci-gate.md`](https://github.com/clomia/claude-automata/blob/main/plugins/tx/references/ci-gate.md)).
 - **Open pull requests from before the adoption are rebased**, so the new checks can report. From then on every seed line
-  reads `present`, or `unsupported` for the protection.
+  reads `present`, save the protection's.
 
 What init, the seed, `openspec validate` and CI report outranks this document.

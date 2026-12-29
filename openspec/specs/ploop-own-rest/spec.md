@@ -40,7 +40,7 @@ that it rests only while something alive will wake it. The notice of every other
 
 A tool the main agent of an armed own-rest loop used since the last hold SHALL leave one question open, and the
 hold that asks it SHALL offer the rest. Past the background gate, a stop SHALL pass with no output while something
-alive will start the session's next turn — a running monitor or a scheduled wakeup — the loop still armed; only a
+alive will start the session's next turn, the loop still armed; only a
 loop whose main agent used no tool since it was launched or resumed SHALL be held there, once.
 
 #### Scenario: Nothing remains after work

@@ -53,8 +53,6 @@
 
 ## Breaking Change 표시
 
-Breaking change는 두 가지 방법으로 표시 가능:
-
 ### 방법 1: 느낌표(!) 사용
 
 ```

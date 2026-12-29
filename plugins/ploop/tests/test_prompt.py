@@ -92,7 +92,6 @@ class TestFormatDirective:
             memory_path=Path("/d/s1_memory"),
             candidates_path=Path("/d/s1_memory/candidates.md"),
             candidates_pending=candidates_pending,
-            instruction_path=Path("/p/prompts/instruction.md"),
             deadline=deadline,
         )
 
@@ -147,7 +146,7 @@ class TestFormatDirective:
             "/d/s1_advice.md",
             "/t/s1_narration.md",
             "/d/s1_memory/candidates.md",
-            "/p/prompts/instruction.md",
+            "prompts/instruction.md",
         ):
             assert path in out
 

@@ -235,7 +235,3 @@ def main() -> None:
     print(protection_report())
     if report := gate_report():
         print(report)
-
-
-if __name__ == "__main__":
-    main()

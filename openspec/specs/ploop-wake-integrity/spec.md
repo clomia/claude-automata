@@ -49,7 +49,7 @@ armed loop SHALL arm nothing.
 
 - **WHEN** the fire phase runs with the current nonce and the loop still armed
 - **THEN** it exits 2 with the heartbeat notice on stderr
-- **AND** the notice says to kill what can never finish, relaunch bounded if needed, then continue or stop
+- **AND** the notice says to kill what can never finish, relaunch bounded if needed, then continue the anchor
 
 #### Scenario: A finished or paused loop is never woken
 
@@ -84,11 +84,9 @@ turn fails again SHALL thereby leave the next timer, so the loop resumes at the 
 
 ### Requirement: A superseded timer stands down within a minute
 
-Every turn end of an armed loop leaves a timer, so a timer that sleeps out its whole interval after being
-superseded keeps one process asleep per turn end. While it sleeps, a timer SHALL watch the persisted nonce: within a
-minute of a later turn end replacing it, the timer SHALL exit 0 with no output, without running the fire phase. Only a
-nonce it reads and finds replaced SHALL end the watch early; one it cannot read SHALL leave the decision to the fire
-phase.
+While it sleeps, a timer SHALL watch the persisted nonce: within a
+minute of a later turn end replacing it, the timer SHALL exit 0 with no output, without running the fire phase. A
+nonce it cannot read SHALL leave the decision to the fire phase.
 
 #### Scenario: A later turn end replaces the nonce mid-interval
 

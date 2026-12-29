@@ -50,7 +50,7 @@ itself.
 
 ### Requirement: The marketplace names what it stopped publishing
 
-The marketplace manifest SHALL record, in its `renames` map, every plugin name it stopped publishing — mapped
+The marketplace manifest SHALL record, in its `renames` map, every plugin name it stops publishing — mapped
 to `null`, or to the name that replaced it only where an install under the new name needs nothing more. Claude
 Code then drops that name from every settings scope and switches the old install off when a machine's catalog
 is refreshed, so a retired plugin stops failing at load without a convergence. The manifest SHALL NOT set

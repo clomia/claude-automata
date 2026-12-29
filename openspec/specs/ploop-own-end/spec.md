@@ -32,33 +32,32 @@ and delivering nothing: a declared kind the hook cannot read never arms the othe
 
 ### Requirement: The launch says which loop it armed
 
-A launch that arms the loop SHALL deliver in its turn the kind's notice, then the queue address. An advisor
+A launch that arms the loop SHALL deliver in its turn the kind's notice. An advisor
 loop's notice: the advisor judges completion and only its verdict ends the loop; every stop's directive
 carries the narrator and advisor calls, convened at the main agent's judgment. An own-end loop's: no stop ends
-it; the anchor says what does. Every re-anchoring after a compaction SHALL carry both ahead of the anchor,
+it; the anchor says what does. Every re-anchoring after a compaction SHALL carry it ahead of the anchor,
 and the launch skill body SHALL carry no notice of the kind.
 
 #### Scenario: Advisor loop launched
 
 - **WHEN** `/ploop:launch` arms an anchor without the key
-- **THEN** the launch turn carries the advisor-loop notice, then the queue address
+- **THEN** the launch turn carries the advisor-loop notice
 
 #### Scenario: Own-end loop launched
 
 - **WHEN** `/ploop:launch` arms an anchor whose frontmatter holds `end: own`
-- **THEN** the launch turn carries the own-end notice, which names neither loop agent, then the queue
-  address
+- **THEN** the launch turn carries the own-end notice, which names neither loop agent
 
 #### Scenario: Compaction re-anchors the kind
 
 - **WHEN** an armed loop's context is compacted
-- **THEN** the re-anchoring carries the notice of its kind and the queue address, then the anchor
+- **THEN** the re-anchoring carries the notice of its kind, then the anchor
 
 #### Scenario: A long anchor keeps the notice in view
 
 - **WHEN** the re-anchoring runs past the harness's 10,000-character cap on a hook's context, which then
   delivers only its first 2,000 characters as a preview
-- **THEN** the notice and the queue address fall within those 2,000 characters
+- **THEN** the notice falls within those 2,000 characters
 
 ### Requirement: An own-end loop holds every stop
 

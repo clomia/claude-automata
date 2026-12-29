@@ -108,6 +108,13 @@ def test_living_surface_is_scanned_regardless_of_diff(tmp_path):
     assert "docs/rot.md" in result.stdout
 
 
+def test_a_name_outside_ascii_is_scanned(tmp_path):
+    repo = seeded_repo(tmp_path)
+    merge_pr(repo, {"docs/문서.md": "see `secret/key.txt`\n"})
+    result = form_check(repo)
+    assert result.returncode == 1 and "docs/문서.md" in result.stdout
+
+
 def test_unresolvable_diff_fails_loud(tmp_path):
     repo = seeded_repo(tmp_path)
     result = form_check(repo)

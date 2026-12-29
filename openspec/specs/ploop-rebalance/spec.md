@@ -61,8 +61,7 @@ and change nothing.
 ### Requirement: An amendment keeps the kind of loop
 
 An amendment SHALL be refused — changing nothing and leaving the rebalance open — when the new text is blank,
-or when what its frontmatter declares of the loop's end and rest (`end:`, `rest:`) is unreadable or differs from
-the anchor's. Every other part of the anchor, its deadline included, MAY change.
+when its frontmatter would block a launch, or when its `end:` or `rest:` differs from the anchor's. Every other part of the anchor, its deadline included, MAY change.
 
 #### Scenario: The kind would change
 
@@ -78,7 +77,7 @@ the anchor's. Every other part of the anchor, its deadline included, MAY change.
 ### Requirement: An amendment is recorded and governs from then on
 
 An accepted amendment SHALL add an entry to the loop log carrying the amended text and that a rebalance the
-user called made it. From then on every hand-back of a stop SHALL call the anchor amended, and every
+user called made it. From then on every self-audit SHALL call the anchor amended, and every
 re-anchoring after a compaction SHALL deliver the amended text as replacing the launch command's. A new launch
 SHALL start unamended.
 

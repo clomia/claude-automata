@@ -57,8 +57,8 @@ README·사이트·INSTALL.md로 완결된다.
 ### Requirement: Site 서사의 내용
 
 사이트의 default page(`/`)는 English 단일 서사여야 하며(SHALL) 다음을 실어야 한다(SHALL): 기억 system 시각화(작업기억 → 응고 gate → 장기기억 → 재접지
-주기), advisor의 정지-차단·재소집 기제를 보여주는 show-don't-tell 표현, plugin 3종(ploop·tx·refine) 각각의 소개, 모든 기여가 이 환경을 돌리는
-Claude Code agent에 의해 작성된다는 자기개발(재귀적 자기개선) 표기. version-up는 기억 이론 밖의 add-on이므로 방문자 표면에서 다루지 않는다(MUST
+주기), advisor의 정지-차단·재소집 기제를 보여주는 show-don't-tell 표현, plugin 3종(ploop·tx·refine) 각각의 소개, 이 kit이
+제 안에서 개발된다는 자기개발(재귀적 자기개선) 표기. version-up는 기억 이론 밖의 add-on이므로 방문자 표면에서 다루지 않는다(MUST
 NOT). 기억 시각화는 hero의 서술 산문에 선행해야 한다(MUST). 반응형이어야 한다(MUST).
 
 #### Scenario: 그래픽 우선
@@ -69,7 +69,7 @@ NOT). 기억 시각화는 hero의 서술 산문에 선행해야 한다(MUST). �
 #### Scenario: 자기개발 표기
 
 - **WHEN** 방문자가 page를 끝까지 읽으면
-- **THEN** 모든 기여가 Claude Code agent 작성이라는 사실이 명시되어 있다
+- **THEN** 이 kit이 제 안에서 개발된다는 사실이 적혀 있다
 
 ### Requirement: Site의 설치 경로
 
@@ -106,7 +106,7 @@ page의 repo link들은 전부 repo root와 INSTALL.md 두 곳으로만 수렴�
 ### Requirement: 방문자 표면의 CI 결속
 
 공유 link unfurl을 위한 Open Graph·Twitter Card metadata와 share image를 실어야 한다(SHALL). init settings 공개의 값은
-`claude_automata/settings.py`의 실값과 CI로 결속되어야 하며(SHALL — 결박 표면은 방문자 표면이 아니라 `INSTALL.md`다), 생성
+`claude_automata/settings.py`의 `PREREQUISITES`와 CI로 결속되어야 하며(SHALL — 결박 표면은 방문자 표면이 아니라 `INSTALL.md`다), 생성
 image(og.png·banner.png)는 각자의 committed source(og-card.html·banner-card.html) 변경과 동반이 강제되어야 한다(MUST). 방문자
 표면(site en·ko, README 쌍)의 repo-내부 link(blob·tree·raw 경로)는 대상 경로의 존재가 CI로 검증되어야 한다(SHALL — 외부 link는 network
 비결정성으로 결속하지 않는다).
@@ -118,7 +118,7 @@ image(og.png·banner.png)는 각자의 committed source(og-card.html·banner-car
 
 #### Scenario: init 공개 값 표류 차단
 
-- **WHEN** `settings.py`의 전제조건 값이 바뀌고 `INSTALL.md`가 그대로인 PR이 열리면
+- **WHEN** `PREREQUISITES`의 값이 바뀌고 `INSTALL.md`가 그대로인 PR이 열리면
 - **THEN** CI가 실패해 공개가 거짓이 되기 전에 차단한다
 
 #### Scenario: share image 결속
@@ -148,26 +148,24 @@ NOT).
 #### Scenario: host harness 존중
 
 - **WHEN** 대상 repository에 자체 CLAUDE.md·rules·CI·문서 체계가 있으면
-- **THEN** installed state의 술어가 그 보존을 요구하고, 충돌 시 사용자 결정 귀속을 요구한다
+- **THEN** installed state의 술어가 그 보존을 요구한다
 
 ### Requirement: INSTALL.md는 init 공개의 home이다
 
-`INSTALL.md`는 init이 기록하는 settings 전제조건(`model="opus[1m]"`·flag 3종·`autoCompactWindow`·marketplace 등록)을
-installed state의 일부로 공개해야 하며(SHALL — 방문자 표면이 아니라 여기가 공개의 home이다), 그 값은 `claude_automata/settings.py`의 실값과 CI로
-결속되어야 한다(MUST). 같은 자리에서 init이 permission mode를 쓰지 않는다는 것과, 무인 run(ploop loop·refine workflow)이 운영자가
+`INSTALL.md`는 init이 기록하는 settings를
+installed state의 일부로 공개해야 한다(SHALL — 방문자 표면이 아니라 여기가 공개의 home이다). 같은 자리에서 init이 permission mode를 쓰지 않는다는 것과, 무인 run(ploop loop·refine workflow)이 운영자가
 `bypassPermissions`로 연 session에서만 시작한다는 것 — repository settings로는 그 mode를 부여할 수 없다 — 을 공개해야 한다(SHALL).
 
 #### Scenario: settings 공개의 home
 
 - **WHEN** 신중한 사용자가 위임 prompt를 건네기 전에 INSTALL.md를 읽으면
-- **THEN** init이 기록하는 settings(model 고정 포함)가 명시되어 있고, 그 값은 settings.py와
-  CI로 결박되어 표류하지 않으며, 무인 run의 bypassPermissions 요건과 그 mode를 운영자가
+- **THEN** init이 기록하는 settings(model 고정 포함)가 명시되어 있고, 무인 run의 bypassPermissions 요건과 그 mode를 운영자가
   부여한다는 사실이 명시되어 있다
 
 ### Requirement: INSTALL.md의 재시작 술어
 
 init이 기록하는 settings에는 세션 시작에만 읽히는 것(`model`)이 있으므로, installed state는 init 이후의 세션 재시작을 별도 술어로 요구해야
-한다(SHALL). 설치 agent가 자기 세션을 재시작하지도 그 context를 재시작 너머로 잇지도 못한다는
+한다(SHALL). 설치 agent가 자기 세션을 재시작하지 못한다는
 사실과, 재시작 및 재개 방법(돌아온 세션이 이 문서를 다시 읽어 마저 수렴하도록 하는 사용자 행동)을 사용자에게 표면화해야 한다는 것을 술어에 담아야 한다(MUST).
 
 #### Scenario: 재시작 관문

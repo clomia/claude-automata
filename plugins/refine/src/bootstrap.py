@@ -62,7 +62,3 @@ def main() -> int:
         f"Workflow({{\n  scriptPath: {json.dumps(script)},\n  args: {args_block}\n}})"
     )
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
