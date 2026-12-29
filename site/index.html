@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>claude-automata · full self-driving for Claude Code, 24/7</title>
-<meta name="description" content="An autonomous agent environment for Claude Code, modeled on human memory: an advisor loop as working memory, one verified consolidation gate, long-term memory as git-tracked text, and a re-grounding maintenance cycle. Developed end to end by its own Claude Code agents. Apache-2.0.">
+<meta name="description" content="An autonomous agent environment for Claude Code, modeled on human memory: a loop held to its goal as working memory, one verified consolidation gate, long-term memory as git-tracked text, and a re-grounding maintenance cycle. Developed end to end by its own Claude Code agents. Apache-2.0.">
 <link rel="canonical" href="https://claude-automata.clomia.com/">
 <link rel="alternate" hreflang="en" href="https://claude-automata.clomia.com/">
 <link rel="alternate" hreflang="ko" href="https://claude-automata.clomia.com/ko/">
@@ -74,7 +74,7 @@
             </svg>
           </div>
           <div class="st-name">WORKING MEMORY</div>
-          <div class="st-plugin plugin-copper">ploop · advisor loop</div>
+          <div class="st-plugin plugin-copper">ploop · the loop</div>
           <div class="st-props">untracked · lossy · dies with the loop</div>
           <!-- discard drain: unpromoted work discharges to ground -->
           <div class="drain" aria-hidden="true">
@@ -163,22 +163,21 @@
   </div>
 </section>
 
-<!-- ============================ 01 THE ADVISOR ========================== -->
-<section class="section" id="advisor">
-  <h2><a class="sec-link" href="#advisor"><span class="sec-no">01</span>"DONE" GETS AUDITED</a></h2>
+<!-- ============================ 01 DONE ================================= -->
+<section class="section" id="done">
+  <h2><a class="sec-link" href="#done"><span class="sec-no">01</span>"DONE" IS HELD TO THE GOAL</a></h2>
   <p class="sec-lede">
-    The moment the agent declares itself done, a hook blocks the stop and
-    demands the audit — by the advisor, an independent metacognition with
-    access to the whole story.
+    The moment the agent calls itself done, a hook blocks the stop and
+    sends it back to the anchor: read the goal again, as you wrote it, and
+    hold what is there against it.
   </p>
   <div class="exchange" role="img"
-       aria-label="An illustrative exchange: the agent declares the mission accomplished and tries to stop; the hook blocks the stop and demands the audit; the advisor lists unmet requirements (unmeasured layouts, uncited claims, facts still awaiting promotion); the agent resumes. Six rounds later the advisor writes: mission complete, ending the turn. Only then does the loop end.">
+       aria-label="An illustrative exchange: the agent declares the mission accomplished and tries to stop; the hook blocks the stop and has it re-read the anchor; the agent finds what is missing (an unmeasured layout, two uncited claims) and resumes. Six stops later nothing is left that the anchor asks for, and the agent ends the loop.">
     <div class="xc-line"><span class="xc-who xc-agent">agent</span><span class="xc-text">Mission accomplished. Stopping.</span></div>
-    <div class="xc-line"><span class="xc-who xc-hook">hook</span><span class="xc-text">Stop blocked. The completion audit is due.</span></div>
-    <div class="xc-line"><span class="xc-who xc-advisor">advisor</span><span class="xc-text">Not yet. The mobile layout was never measured. Two claims cite no source. The promotion queue still holds facts.</span></div>
-    <div class="xc-line"><span class="xc-who xc-agent">agent</span><span class="xc-text">…resuming.</span></div>
-    <div class="xc-gap">⟲ six rounds later</div>
-    <div class="xc-line"><span class="xc-who xc-advisor">advisor</span><span class="xc-text xc-end">Mission complete. Ending the turn.</span></div>
+    <div class="xc-line"><span class="xc-who xc-hook">hook</span><span class="xc-text">Stop blocked. Re-read your anchor and hold your state against it.</span></div>
+    <div class="xc-line"><span class="xc-who xc-agent">agent</span><span class="xc-text">The mobile layout was never measured. Two claims cite no source. …resuming.</span></div>
+    <div class="xc-gap">⟲ six stops later</div>
+    <div class="xc-line"><span class="xc-who xc-agent">agent</span><span class="xc-text xc-end">Nothing is left that the anchor asks for. Ending the loop.</span></div>
   </div>
   <p class="xc-note">
     This is what ploop provides.
@@ -194,7 +193,7 @@
       <h3>The loop never wanders</h3>
       <p>
         ploop defines the intent you hand it as the anchor, plants it outside
-        the transcript, and the advisor judges against it. Injected into
+        the transcript, and holds every stop against it. Injected into
         context right after each auto‑compaction, the anchor remains the
         single source of truth.
       </p>
@@ -231,7 +230,7 @@
       <div class="stage-body">
         <p>
           Working memory forms inside ploop. The anchor sets the criteria,
-          and the advisor provides the metacognition.
+          and what must outlive a compaction is kept beside it.
         </p>
       </div>
     </li>
@@ -352,7 +351,7 @@
 
     <p class="step-caption">2 · LAUNCH</p>
     <pre class="code-block"><code>claude --permission-mode bypassPermissions   <span class="c-muted"># a fresh session - an unattended loop starts only in this mode</span>
-/ploop:launch [anchor text]                   <span class="c-muted"># hand the anchor to the loop</span></code></pre>
+/ploop:launch ANCHOR.md                       <span class="c-muted"># the file, or the text itself; launch again after an edit</span></code></pre>
 
     <p class="step-caption">3 · OPERATE</p>
     <pre class="code-block"><code>/ploop:off               <span class="c-muted"># pause the loop</span>

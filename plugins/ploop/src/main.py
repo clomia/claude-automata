@@ -1,4 +1,4 @@
-"""ploop's hook entry points and the two commands its main agent runs.
+"""ploop's hook entry points and the commands its main agent runs.
 
 A hook can only answer its event, so the loop is driven by feedback: a stop is
 blocked with what comes next. Why it is built this way is in ARCHITECTURE.md; the
@@ -18,11 +18,8 @@ from pathlib import Path
 from src.prompt import (
     CONTEXT_CAP,
     cut_text,
-    deadline_status,
-    format_advice_history,
     format_anchor_notice,
     format_arrivals,
-    format_directive,
     format_end_notice,
     format_hold,
     format_launch_notice,
@@ -31,48 +28,11 @@ from src.prompt import (
     format_rebalance_brief,
     format_summary_note,
     frontmatter_fault,
-    loop_kind,
     named_inbox,
     named_memory,
-    own_end,
-    own_rest,
     utf16,
 )
-from src.state import (
-    ADVISING,
-    CALLED,
-    CONVERGED,
-    DUE,
-    FRESH,
-    Workspace,
-    load_ledger,
-    save_ledger,
-)
-
-# The two ends an advisor can write, each with its own cause (decision 20).
-COMPLETION_TOKEN = "MISSION_COMPLETE_ENDING_THE_TURN"
-EXPIRY_TOKEN = "DEADLINE_EXPIRED_ENDING_THE_TURN"
-
-# The first anomaly is corrected, a second in a row ends the loop (decision 14).
-MAX_ANOMALIES = 2
-
-# Rows the harness writes for itself between the conversation's: a quarter of a
-# transcript, and nothing the main agent did.
-REQUEST_RECORD_PREFIX = '{"type":"api-request'
-
-# The decline notice is the one place the silent exit is told: a second silence
-# must be informed.  A turn cut by a person reads the same, so no actor is named.
-RETRY_NOTICE = (
-    "The previous advisor run malfunctioned: it ended without writing its "
-    "report file, so it rendered no verdict. That run is void. Invoke the "
-    "advisor again.\n\n"
-)
-DECLINE_NOTICE = (
-    "The authority to certify completion belongs to the advisor. Invoke the "
-    "advisor: it will read what was said this round and judge whether the "
-    "mission is complete. If this directive goes unanswered again, the loop "
-    "will end without a completion verdict, resumable with /ploop:on.\n\n"
-)
+from src.state import CALLED, DUE, Workspace
 
 # Decision 19.
 HEARTBEAT_SECONDS = 10800
@@ -123,15 +83,6 @@ PLAN_MODE_DENIAL = (
     "comes. Plan in your own reasoning and act."
 )
 
-# Every session's agent list still offers the advisor (decision 26).
-OWN_END_REFUSAL = (
-    "This loop's anchor declares its own end — no narrator or advisor runs in it."
-)
-
-# As the harness reports them: scoped, or bare.
-ADVISOR_TYPES = ("advisor", "ploop:advisor")
-LOOP_AGENT_TYPES = (*ADVISOR_TYPES, "narrator", "ploop:narrator")
-
 NO_LOOP_TO_PREPARE = (
     "No loop was launched in this session — there is no loop memory to prepare."
 )
@@ -140,22 +91,11 @@ RUNNER = Path(__file__).resolve().parent.parent / "bin" / "ploop-hook"
 NO_LOOP_TO_REBALANCE = (
     "No loop in this session to rebalance. Launch one with /ploop:launch <anchor>."
 )
-ANCHOR_CONCLUDED = (
-    "The advisor concluded this anchor. Launch a new one with /ploop:launch <anchor>."
-)
 NO_REBALANCE_OPEN = (
     "No rebalance is open: the anchor is amended only within a rebalance the user"
     " calls (/ploop:rebalance)."
 )
-KIND_KEPT = (
-    "A rebalance keeps the loop's kind: the frontmatter `end:` and `rest:` stay as"
-    " launched. Another kind is another loop — launch it."
-)
-
-NO_REST_TO_COMPACT_IN = (
-    "Nothing was called: only an armed loop whose anchor declares its own rest"
-    " compacts at a quiet point."
-)
+NO_ARMED_LOOP = "Nothing was done: this session has no armed loop.\n"
 COMPACTION_CALLED = (
     "The context is compacted as this turn ends. Another tool call takes this back.\n"
 )
@@ -182,11 +122,6 @@ def agent_key(event: dict) -> str:
     """The agent an event fired in, as part of a file name; the main one's events carry
     no id."""
     return re.sub(r"[^A-Za-z0-9_-]", "_", str(event.get("agent_id") or "")) or "main"
-
-
-def loop_agent(event: dict) -> bool:
-    """The advisor and the narrator keep no memory, so no brief is theirs."""
-    return str(event.get("agent_type") or "") in LOOP_AGENT_TYPES
 
 
 def claim(marker: Path) -> bool:
@@ -289,30 +224,6 @@ def append_log_entry(log_path: Path, header: str, body: str) -> None:
         f.write(f"[[ {header} - {timestamp} ]]\n\n{body}\n\n")
 
 
-def write_round_entry(log_path: Path, round_number: int, narration: str) -> None:
-    """A round is narrated in the one after it, so its entry lands one stop late."""
-    append_log_entry(log_path, f"Round {round_number}", narration)
-
-
-def write_audit_entry(log_path: Path, audit_number: int, report: str) -> None:
-    append_log_entry(log_path, f"Audit {audit_number}", report)
-
-
-def token_line(advice: str, token: str) -> bool:
-    """Only a line written alone is a verdict: the advisor's instructions teach the
-    tokens, so its prose may name them."""
-    return any(line.strip() == token for line in advice.splitlines())
-
-
-def strip_token_lines(advice: str) -> str:
-    kept = [
-        line
-        for line in advice.splitlines()
-        if line.strip() not in (COMPLETION_TOKEN, EXPIRY_TOKEN)
-    ]
-    return "\n".join(kept).strip()
-
-
 def candidates_pending(ws: Workspace) -> bool:
     try:
         return (
@@ -320,22 +231,6 @@ def candidates_pending(ws: Workspace) -> bool:
         )
     except OSError, UnicodeDecodeError:
         return False
-
-
-def end_loop(ws: Workspace, ledger: dict, cause: str, *, converged: bool) -> None:
-    """Only a converged end is final; any other leaves a loop /ploop:on can resume."""
-    save_ledger(
-        ws.ledger_path, {**ledger, "phase": CONVERGED if converged else ADVISING}
-    )
-    ws.active_path.unlink(missing_ok=True)
-    sys.stderr.write(
-        format_end_notice(
-            cause,
-            log_path=ws.log_path if ws.log_path.exists() else None,
-            candidates_path=ws.candidates_path if candidates_pending(ws) else None,
-        )
-    )
-    sys.exit(2)
 
 
 def read_anchor(ws: Workspace) -> str:
@@ -404,74 +299,13 @@ def close_arrivals(ws: Workspace, anchor: str, *, back: bool = False) -> None:
             path.rename(path.with_name(name))
 
 
-def read_transcript_lines(transcript_path: str) -> list[str]:
-    try:
-        with open(transcript_path) as f:
-            return f.readlines()
-    except OSError:
-        return []
-
-
-def write_round_slice(lines: list[str], round_start: int, out_path: Path) -> None:
-    """A cut by lines, never by message: a format that drifts errs toward too much."""
-    out_path.write_text(
-        "".join(
-            line
-            for line in lines[round_start - 1 :]
-            if not line.startswith(REQUEST_RECORD_PREFIX)
-        )
-    )
-
-
-def worked_since_arm(ws: Workspace) -> bool:
-    """The directive opens with a tool call, so a round without one left it unanswered.
-    Without the marker nothing is judged: ending a healthy loop is worse."""
-    try:
-        batch = ws.tool_batch_path.stat().st_mtime
-        return batch >= ws.advisor_token_path.stat().st_mtime
-    except OSError:
-        return True
-
-
-def arm_round(
-    ws: Workspace,
-    *,
-    anchor: str,
-    lines: list[str],
-    round_start: int,
-    notice: str = "",
-) -> None:
-    """The handoff files are cleared, so one that is missing at the next stop was not
-    written."""
-    write_round_slice(lines, round_start, ws.round_path)
-    directive = format_directive(
-        anchor_path=ws.anchor_path,
-        round_path=ws.round_path,
-        log_path=ws.log_path,
-        advice_history_path=ws.advice_history_path,
-        advice_path=ws.advice_path,
-        narration_path=ws.narration_path,
-        memory_path=main_memory(ws),
-        candidates_path=ws.candidates_path,
-        candidates_pending=candidates_pending(ws),
-        deadline=deadline_status(anchor, datetime.now().astimezone()),
-        amended=ws.amended_path.exists(),
-    )
-    ws.advice_path.unlink(missing_ok=True)
-    ws.narration_path.unlink(missing_ok=True)
-    ws.advisor_stopped_path.unlink(missing_ok=True)
-    ws.advisor_token_path.touch()
-    sys.stderr.write(notice + directive)
-    sys.exit(2)
-
-
 def background_tasks(event: dict) -> list[dict]:
     return [t for t in event.get("background_tasks") or [] if isinstance(t, dict)]
 
 
 def awaits_background(event: dict) -> bool:
-    """Only what is documented to wake the session is waited for. Anything else passes:
-    an early directive is better than a loop that stands still."""
+    """Only what is documented to wake the session is waited for. Anything else is not:
+    an early hold is better than a loop that stands still."""
     return any(
         t.get("type") in ("subagent", "workflow", "MCP task")
         or (t.get("type") == "shell" and t.get("status", "running") == "running")
@@ -491,7 +325,7 @@ def may_rest(anchor: str, event: dict) -> bool:
     """Of the anchor and the event alone: the stop and the heartbeat hooks run side by
     side."""
     woken = will_be_woken(event) or bool(named_inbox(anchor))
-    return own_rest(anchor) and not awaits_background(event) and woken
+    return woken and not awaits_background(event)
 
 
 def worked_since_launch(ws: Workspace) -> bool:
@@ -514,19 +348,18 @@ def compaction_due(ws: Workspace) -> bool:
         return False
 
 
-def hand_hold(ws: Workspace, anchor: str, rest: bool | None) -> None:
-    """`rest` is None for a loop that never rests."""
-    if rest is not None:
-        ws.asked_path.touch()
+def hand_hold(ws: Workspace, *, rest: bool) -> None:
+    ws.asked_path.touch()
     sys.stderr.write(
         format_hold(
+            now=datetime.now().astimezone(),
             memory_path=main_memory(ws),
             candidates_path=ws.candidates_path,
-            deadline=deadline_status(anchor, datetime.now().astimezone()),
+            end_command=own_command(ws, "end"),
+            compact_command=own_command(ws, "compact-at-rest"),
             amended=ws.amended_path.exists(),
             may_rest=rest,
             full=ws.full_path.read_text() if ws.full_path.exists() else "",
-            compact_command=own_command(ws, "compact-at-rest"),
         )
     )
     sys.exit(2)
@@ -543,7 +376,8 @@ def stop() -> None:
         sys.exit(0)
     ws.turn_path.unlink(missing_ok=True)
     anchor = read_anchor(ws)
-    if not may_rest(anchor, event):
+    rest = may_rest(anchor, event)
+    if not rest:
         ws.compact_path.unlink(missing_ok=True)
     close_arrivals(ws, anchor)
     if arrived := take_arrivals(ws, anchor):
@@ -551,112 +385,11 @@ def stop() -> None:
         sys.exit(2)
     if waiting:
         sys.exit(0)
-
-    if own_end(anchor):
-        rest = may_rest(anchor, event) if own_rest(anchor) else None
-        if compaction_due(ws):  # the call says that no matter is open
-            ws.asked_path.touch()
-        if rest and (ws.asked_path.exists() or worked_since_launch(ws)):
-            sys.exit(0)
-        hand_hold(ws, anchor, rest)
-
-    if ws.advisor_running_path.exists():
+    if compaction_due(ws):  # the call says that no matter is open
+        ws.asked_path.touch()
+    if rest and (ws.asked_path.exists() or worked_since_launch(ws)):
         sys.exit(0)
-
-    ledger = load_ledger(ws.ledger_path)
-    history, anomalies = ledger["advice_history"], ledger["anomalies"]
-    lines = read_transcript_lines(event.get("transcript_path", ""))
-    notice = ""
-    if ledger["phase"] == ADVISING:
-        if ws.narration_path.exists() and (
-            narration := ws.narration_path.read_text().strip()
-        ):
-            write_round_entry(ws.log_path, max(ledger["round"] - 1, 0), narration)
-
-        # Two witnesses, so that one drifting hook cannot make every verdict a
-        # forgery.  A report without either is not the advisor's (decision 9).
-        advisor_ran = (
-            not ws.advisor_token_path.exists() or ws.advisor_stopped_path.exists()
-        )
-        advice = ws.advice_path.read_text().strip() if ws.advice_path.exists() else ""
-        if advisor_ran and advice:
-            ending = None
-            if token_line(advice, EXPIRY_TOKEN):  # first: never dressed as completion
-                ending = "the deadline expired — the advisor closed the mission"
-            elif token_line(advice, COMPLETION_TOKEN):
-                ending = "the advisor confirmed the mission complete"
-            if ending:
-                if report := strip_token_lines(advice):
-                    write_audit_entry(ws.log_path, len(history) + 1, report)
-                end_loop(ws, ledger, ending, converged=True)
-            history = [*history, advice]
-            write_audit_entry(ws.log_path, len(history), advice)
-            anomalies = 0
-        elif advisor_ran or not worked_since_arm(ws):
-            anomalies += 1
-            if advisor_ran:
-                notice = RETRY_NOTICE
-                cause = "(in this one the advisor finished without writing its report)"
-            else:
-                notice = DECLINE_NOTICE
-                cause = (
-                    "(in this one the directive went unanswered) — no completion"
-                    " verdict was issued"
-                )
-            if anomalies >= MAX_ANOMALIES:
-                end_loop(
-                    ws,
-                    ledger,
-                    f"two consecutive anomalous rounds {cause}",
-                    converged=False,
-                )
-        else:
-            anomalies = 0
-
-    ws.advice_history_path.write_text(format_advice_history(history))
-    round_start = ledger["round_start_line"]
-    save_ledger(
-        ws.ledger_path,
-        {
-            **ledger,
-            "phase": ADVISING,
-            "advice_history": history,
-            "anomalies": anomalies,
-            "round": ledger["round"] + 1,
-            # An unread transcript must not start the next round at line 1.
-            "round_start_line": len(lines) + 1 if lines else round_start,
-        },
-    )
-    arm_round(ws, anchor=anchor, lines=lines, round_start=round_start, notice=notice)
-
-
-def pre_tool_use() -> None:
-    """One audit per round: the token a stop left is spent here. The names match
-    exactly, so a worker whose type merely contains "advisor" is left alone."""
-    event = read_event()
-    tool_input = event.get("tool_input") or {}
-    subagent_type = (
-        tool_input.get("subagent_type", "") if isinstance(tool_input, dict) else ""
-    )
-    if subagent_type not in ("ploop:advisor", "ploop:narrator"):
-        sys.exit(0)
-    ws = Workspace.from_env(event.get("session_id", ""))
-    if not ws.active_path.exists():
-        sys.exit(0)
-    if own_end(read_anchor(ws)):
-        sys.stderr.write(OWN_END_REFUSAL)
-        sys.exit(2)
-    if subagent_type == "ploop:narrator":
-        sys.exit(0)
-    if ws.advisor_token_path.exists():
-        ws.advisor_token_path.unlink()
-        ws.advisor_running_path.touch()
-        sys.exit(0)
-    sys.stderr.write(
-        "The advisor cannot be convened now: one audit per round, authorized "
-        "by the round directive."
-    )
-    sys.exit(2)
+    hand_hold(ws, rest=rest)
 
 
 def heartbeat_arm() -> None:
@@ -708,7 +441,7 @@ def heartbeat_fire() -> None:
     if nonce.startswith(QUESTION_NONCE):
         if under_way:
             sys.exit(0)
-        hand_hold(ws, anchor, rest=True)
+        hand_hold(ws, rest=True)
     sys.stderr.write(HEARTBEAT_NOTICE)
     sys.exit(2)
 
@@ -764,18 +497,6 @@ def remember() -> None:
         deliver_context("UserPromptExpansion" if at_launch else "SessionStart", text)
 
 
-def subagent_stop() -> None:
-    """The second witness that an advisor ran; the spent token is the first. The bare
-    name has been seen here as well as the scoped one."""
-    event = read_event()
-    ws = Workspace.from_env(event.get("session_id", ""))
-    agent_type = str(event.get("agent_type") or event.get("subagent_type") or "")
-    if agent_type not in ADVISOR_TYPES or not ws.anchor_path.exists():
-        sys.exit(0)
-    ws.advisor_running_path.unlink(missing_ok=True)
-    ws.advisor_stopped_path.touch()
-
-
 def compact_note() -> None:
     """The stdout is the harness's channel into the summary. A window-caused compaction
     is under way from here on, though its context may still work for a while."""
@@ -791,8 +512,6 @@ def compact_note() -> None:
             mark.unlink(missing_ok=True)
     except OSError:
         pass
-    if loop_agent(event):
-        sys.exit(0)
     sys.stdout.write(format_summary_note(memory_of(ws, event)))
 
 
@@ -813,8 +532,6 @@ def post_tool_batch() -> None:
                     ws.compact_path.unlink()
         except OSError:
             pass
-    if loop_agent(event):
-        sys.exit(0)
     agent = agent_key(event)
     due = ws.compacting_path(agent).exists() and claim(ws.briefed_path(agent))
     brief = format_prepare_notice(memory_of(ws, event)) if due else ""
@@ -841,15 +558,15 @@ def rebalance_command() -> None:
     if event.get("command_name", "") != "ploop:rebalance":
         sys.exit(0)
     ws = Workspace.from_env(event.get("session_id", ""))
-    if not ws.anchor_path.exists() or not ws.log_path.exists():
+    if not ws.anchor_path.exists():
         block_expansion(NO_LOOP_TO_REBALANCE)
-    if load_ledger(ws.ledger_path)["phase"] == CONVERGED:
-        block_expansion(ANCHOR_CONCLUDED)
     ws.amend_token_path.touch()
-    records = {"anchor": ws.anchor_path, "loop log": ws.log_path}
-    if ws.advice_history_path.exists():
-        records["audit history"] = ws.advice_history_path
-    records["loop memory"] = main_memory(ws)
+    records = {
+        "anchor": ws.anchor_path,
+        "loop log": ws.log_path,
+        "loop memory": main_memory(ws),
+        "transcript": event.get("transcript_path", ""),
+    }
     deliver_context(
         "UserPromptExpansion",
         format_rebalance_brief(
@@ -861,8 +578,7 @@ def rebalance_command() -> None:
 
 
 def amend_anchor() -> None:
-    """Run by the main agent within a rebalance; refused outside one, and for another
-    kind of loop."""
+    """Run by the main agent within a rebalance; refused outside one."""
     parser = argparse.ArgumentParser(prog="ploop-hook amend-anchor")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--session", required=True)
@@ -879,8 +595,6 @@ def amend_anchor() -> None:
         refusal = f"The amended anchor is empty or unreadable: {args.file}"
     elif fault := frontmatter_fault(text):
         refusal = fault
-    elif loop_kind(text) != loop_kind(read_anchor(ws)):
-        refusal = KIND_KEPT
     else:
         refusal = ""
     if refusal:
@@ -897,19 +611,30 @@ def amend_anchor() -> None:
     sys.stdout.write("The anchor is amended.\n")
 
 
-def compact_at_rest() -> None:
-    """Run by the main agent; hooks/gauge.ts compacts as the turn ends, if the call
-    still stands."""
-    parser = argparse.ArgumentParser(prog="ploop-hook compact-at-rest")
+def own_loop(entry: str) -> Workspace:
+    """The armed loop whose main agent runs one of these commands."""
+    parser = argparse.ArgumentParser(prog=f"ploop-hook {entry}")
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--session", required=True)
     args = parser.parse_args()
     ws = Workspace(Path(args.data_dir), args.session)
-    if not (ws.active_path.exists() and own_rest(read_anchor(ws))):
-        sys.stderr.write(NO_REST_TO_COMPACT_IN + "\n")
+    if not ws.active_path.exists():
+        sys.stderr.write(NO_ARMED_LOOP)
         sys.exit(1)
-    ws.compact_path.write_text(CALLED)
+    return ws
+
+
+def compact_at_rest() -> None:
+    """hooks/gauge.ts compacts as the turn ends, if the call still stands."""
+    own_loop("compact-at-rest").compact_path.write_text(CALLED)
     sys.stdout.write(COMPACTION_CALLED)
+
+
+def end() -> None:
+    ws = own_loop("end")
+    ws.active_path.unlink()
+    queue = ws.candidates_path if candidates_pending(ws) else None
+    sys.stdout.write(format_end_notice(queue))
 
 
 def guard() -> None:
@@ -979,7 +704,7 @@ def launch() -> None:
             )
         except OSError:
             block_expansion(f"The anchor's inbox cannot be a directory: {named}")
-    ws.clear_round_state()
+    ws.clear_marks()
     ws.memory_path.mkdir(parents=True, exist_ok=True)
     ws.log_path.write_text(f"[[ ANCHOR ]]\n\n{anchor}\n\n")
     ws.anchor_path.write_text(anchor)
@@ -987,7 +712,7 @@ def launch() -> None:
     ws.active_path.touch()
     close_arrivals(ws, anchor, back=True)
     notice = format_launch_notice(
-        anchor, main_memory(ws), ws.candidates_path, inbox_of(ws, anchor)
+        main_memory(ws), ws.candidates_path, inbox_of(ws, anchor)
     )
     if source is not None:  # the command's own text holds the name alone
         notice += f"\n\nYour anchor, {source}:\n\n"
@@ -1001,33 +726,20 @@ def off_command() -> None:
         sys.exit(0)
     ws = Workspace.from_env(event.get("session_id", ""))
     if not ws.active_path.exists():
-        block_expansion("No active advisor loop to turn off.")
+        block_expansion("No active loop to turn off.")
     ws.active_path.unlink(missing_ok=True)
-    ws.advisor_running_path.unlink(missing_ok=True)
 
 
 def on_command() -> None:
-    """Wakes a loop from any stall. The round state goes back to a point no token was
-    armed at, so the next stop judges nothing."""
+    """Wakes a loop from any stall."""
     event = read_event()
     if event.get("command_name", "") != "ploop:on":
         sys.exit(0)
     ws = Workspace.from_env(event.get("session_id", ""))
-    if not ws.anchor_path.exists() or not ws.log_path.exists():
-        block_expansion(
-            "No advisor loop to resume. Launch one with /ploop:launch <anchor>."
-        )
-    ledger = load_ledger(ws.ledger_path)
-    if ledger["phase"] == CONVERGED:
-        block_expansion(ANCHOR_CONCLUDED)
+    if not ws.anchor_path.exists():
+        block_expansion("No loop to resume. Launch one with /ploop:launch <anchor>.")
     if unmet := unmet_prerequisites(event):
         block_expansion(PREREQUISITE_HEADER + "\n\n" + "\n".join(unmet))
-    ws.advisor_token_path.unlink(missing_ok=True)
-    ws.advisor_running_path.unlink(missing_ok=True)
-    ws.advisor_stopped_path.unlink(missing_ok=True)
     ws.asked_path.unlink(missing_ok=True)
-    ws.advice_path.unlink(missing_ok=True)
-    ws.narration_path.unlink(missing_ok=True)
-    save_ledger(ws.ledger_path, {**ledger, "phase": FRESH, "anomalies": 0})
     close_arrivals(ws, read_anchor(ws), back=True)
     ws.active_path.touch()

@@ -355,7 +355,7 @@ section[id] { scroll-margin-top: 1.5rem; }
 .sec-lede { max-width: 58ch; margin: -1.2rem 0 2.4rem; color: var(--ink);
   font-size: clamp(1.125rem, 1.7vw, 1.375rem); line-height: 1.5; letter-spacing: -0.005em; }
 
-/* 01 the advisor: illustrative exchange */
+/* 01 done: illustrative exchange */
 .exchange {
   background: var(--panel); border: 1px solid var(--hairline); border-radius: var(--r-lg);
   padding: 1.5rem 1.7rem; max-width: 72ch;
@@ -367,7 +367,6 @@ section[id] { scroll-margin-top: 1.5rem; }
 .xc-who::after { content: " ›"; color: var(--hairline-strong); }
 .xc-agent { color: var(--ink); }
 .xc-hook { color: var(--muted); }
-.xc-advisor { color: var(--copper-deep); }
 .xc-text { flex: 1; color: var(--body-text); }
 .xc-text.xc-end { color: var(--verdigris); }
 .xc-gap { text-align: center; color: var(--muted); font-size: 0.75rem;

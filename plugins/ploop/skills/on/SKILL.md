@@ -1,7 +1,7 @@
 ---
 name: on
-description: resume the paused advisor loop
+description: resume the paused loop
 disable-model-invocation: true
 ---
 
-<notice>The advisor loop is now on.</notice>
+<notice>The loop is now on.</notice>

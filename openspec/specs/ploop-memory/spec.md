@@ -31,8 +31,8 @@ whether it is empty. A launch whose expansion is blocked SHALL change nothing of
 
 ### Requirement: The memory's address is delivered wherever the queue's is
 
-The launch that arms the loop SHALL deliver the memory's path in the launch turn, and every round directive,
-every hold of an own-end loop, and every re-anchoring after a compaction SHALL re-deliver it — in one
+The launch that arms the loop SHALL deliver the memory's path in the launch turn, every hold,
+and every re-anchoring after a compaction SHALL re-deliver it — in one
 wording, ahead of the queue address. A blocked launch SHALL deliver none.
 
 #### Scenario: Launch turn
@@ -44,7 +44,7 @@ wording, ahead of the queue address. A blocked launch SHALL deliver none.
 
 - **WHEN** the launch turn has been compacted away
 - **THEN** the re-anchoring carries the memory and queue addresses ahead of the anchor, within the first
-  2,000 characters, and the next directive or hold carries them again
+  2,000 characters, and the next hold carries them again
 
 ### Requirement: The anchor may name where the memory lies
 
@@ -56,7 +56,7 @@ delivers without this capability.
 #### Scenario: A named page
 
 - **WHEN** an armed loop whose anchor holds `memory: notes/page.md` stops, or its main agent is compacted
-- **THEN** the hold, the directive, the brief and the re-anchoring name that file under the launch directory
+- **THEN** the hold, the brief and the re-anchoring name that file under the launch directory
 
 #### Scenario: Nothing named
 

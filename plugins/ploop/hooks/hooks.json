@@ -1,5 +1,7 @@
 {
-  "modules": ["./gauge.ts"],
+  "modules": [
+    "./gauge.ts"
+  ],
   "hooks": {
     "UserPromptExpansion": [
       {
@@ -8,13 +10,17 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["launch"],
+            "args": [
+              "launch"
+            ],
             "statusMessage": "ploop: launching loop"
           },
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["remember"],
+            "args": [
+              "remember"
+            ],
             "statusMessage": "ploop: recalling the loop memory"
           }
         ]
@@ -25,7 +31,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["off-command"],
+            "args": [
+              "off-command"
+            ],
             "statusMessage": "ploop: pausing loop"
           }
         ]
@@ -36,7 +44,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["on-command"],
+            "args": [
+              "on-command"
+            ],
             "statusMessage": "ploop: resuming loop"
           }
         ]
@@ -47,7 +57,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["prepare-command"],
+            "args": [
+              "prepare-command"
+            ],
             "statusMessage": "ploop: preparing for compaction"
           }
         ]
@@ -58,7 +70,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["rebalance-command"],
+            "args": [
+              "rebalance-command"
+            ],
             "statusMessage": "ploop: opening a rebalance"
           }
         ]
@@ -71,13 +85,17 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["reanchor"],
+            "args": [
+              "reanchor"
+            ],
             "statusMessage": "ploop: re-anchoring"
           },
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["remember"],
+            "args": [
+              "remember"
+            ],
             "statusMessage": "ploop: recalling the loop memory"
           }
         ]
@@ -88,13 +106,17 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["resumed"],
+            "args": [
+              "resumed"
+            ],
             "timeout": 30
           },
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["heartbeat"],
+            "args": [
+              "heartbeat"
+            ],
             "asyncRewake": true,
             "timeout": 700000,
             "statusMessage": "ploop: heartbeat"
@@ -108,7 +130,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["compact-note"],
+            "args": [
+              "compact-note"
+            ],
             "timeout": 30
           }
         ]
@@ -116,24 +140,14 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["pre-tool-use"],
-            "timeout": 30,
-            "statusMessage": "ploop: advisor gate"
-          }
-        ]
-      },
-      {
         "matcher": "EnterPlanMode",
         "hooks": [
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["guard"],
+            "args": [
+              "guard"
+            ],
             "timeout": 30
           }
         ]
@@ -145,7 +159,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["post-tool-batch"],
+            "args": [
+              "post-tool-batch"
+            ],
             "timeout": 30
           }
         ]
@@ -157,7 +173,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["guard"],
+            "args": [
+              "guard"
+            ],
             "timeout": 30
           }
         ]
@@ -169,7 +187,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["guard"],
+            "args": [
+              "guard"
+            ],
             "timeout": 30
           }
         ]
@@ -182,7 +202,9 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["guard"],
+            "args": [
+              "guard"
+            ],
             "timeout": 30
           }
         ]
@@ -194,14 +216,18 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["stop"],
+            "args": [
+              "stop"
+            ],
             "timeout": 120,
             "statusMessage": "ploop: loop check"
           },
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["heartbeat"],
+            "args": [
+              "heartbeat"
+            ],
             "asyncRewake": true,
             "timeout": 700000,
             "statusMessage": "ploop: heartbeat"
@@ -215,22 +241,12 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["heartbeat"],
+            "args": [
+              "heartbeat"
+            ],
             "asyncRewake": true,
             "timeout": 11100,
             "statusMessage": "ploop: heartbeat"
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/bin/ploop-hook",
-            "args": ["subagent-stop"],
-            "statusMessage": "ploop: subagent check"
           }
         ]
       }

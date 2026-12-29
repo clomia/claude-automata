@@ -26,7 +26,7 @@ Claude Code는 끝났다고 믿는 순간 turn을 끝내고, 다음 compaction�
 
 | Plugin | 기억 역할 |
 |---|---|
-| **ploop** | 작업기억: 단일 세션이 며칠에 걸쳐 자율 항해합니다. 완수 선언은 독립 advisor가 심사합니다 |
+| **ploop** | 작업기억: 단일 세션이 당신이 박아 둔 목표에 매여 며칠에 걸쳐 자율 항해합니다 |
 | **tx** | consolidation: 장기기억으로 가는 심사 관문(verify, CI, squash merge) |
 | **refine** | 재접지: 기술 부채를 제거하는 대규모 워크플로우 |
 
@@ -48,17 +48,18 @@ agent가 [INSTALL.md](https://github.com/clomia/claude-automata/blob/main/INSTAL
 
 ```
 /ploop:define-mission          # agent가 당신을 interview하여 의도를 해석하고 anchor를 작성합니다
-/ploop:launch [anchor 내용]    # bypassPermissions로 연 새 session에서 loop에 전달
+claude --permission-mode bypassPermissions "/ploop:launch ANCHOR.md"   # 새 session이 열리고 loop가 출항합니다
 ```
 
-agent가 끝났다고 선언하는 순간 hook이 정지를 막고 advisor 심사를 요구합니다. advisor는 전체 스토리에 접근할 수 있는 독립 메타인지입니다.
+agent가 끝났다고 말하면 hook이 정지를 막고 anchor로 돌려보냅니다.
 
 ```
-agent   › Mission accomplished. Stopping.
-advisor › Not yet. The mobile layout was never measured. …resuming.
+agent › Mission accomplished. Stopping.
+hook  › Stop blocked. Re-read your anchor and hold your state against it.
+agent › The mobile layout was never measured. …resuming.
 ```
 
-여섯 라운드 뒤 advisor가 turn을 종료합니다. [사이트에서 한 라운드를 처음부터 보세요.](https://claude-automata.clomia.com/#advisor) anchor는 모든 auto-compaction에서 살아남고, 구독 요금제 이용 약관을 완전히 준수합니다.
+loop는 anchor가 요구하는 것이 하나도 남지 않았을 때 agent가 끝내고, 기다림만 남으면 쉬다가 무언가 도착하면 깨어납니다. [사이트에서 보세요.](https://claude-automata.clomia.com/#done) anchor는 모든 auto-compaction에서 살아남고, 구독 요금제 이용 약관을 완전히 준수합니다.
 
 <details>
 <summary><strong>일시정지 · 재개 · 관찰</strong></summary>
