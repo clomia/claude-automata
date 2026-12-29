@@ -46,6 +46,12 @@ Any worktree opens and lands, several at once, also while another one has the ba
 merged base, and the next transaction opens from there. The other worktree stays where it was, unless the repository asks
 for it to come along: `git config tx.baseFollows true`.
 
+## Archived changes
+
+A landed change stays in `openspec/changes/archive/`, and every search answers from it. With `TX_CLEAR_ARCHIVE` at `"1"` in
+the `env` of `.claude/settings.json`, archiving the next change takes out what the base already has. Nothing is lost: the
+commit that landed a change keeps its papers, and `git log --stat -- openspec/changes/archive` finds it.
+
 ## The seed
 
 `/tx:open` plants what a repository lacks, inside the transaction: the `openspec/` scaffold,
