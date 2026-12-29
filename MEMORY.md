@@ -39,7 +39,8 @@ loop가 남길 가치를 찾으면 candidates에 두고, 있던 자리로 승격
   하지 않는다.
 - **validate가 값어치다.** agent가 반박할 수 없는 판정이고 CI가 그것을 돌린다. 다시 만들 일이 아니다.
 - **upstream의 prompt는 설치하지 않는다.** 질문을 관문으로 세우는데, 무인 loop에는 답할 사람이 없다.
-- **squash가 지우는 과정은 archive만 기억한다.** 그래서 구조를 바꾸는 변경은 동작이 같아도 change를 남긴다.
+- **squash가 지우는 과정은 change의 글만 기억한다.** 그래서 구조를 바꾸는 변경은 동작이 같아도 change를 남긴다. 그 글의 집은 그것을 land한
+  commit이다: `git log --stat -- openspec/changes/archive`. 청한 repository에서는 다음 archive가 tree에서 걷는다.
 - **접점은 file 형식과 tx skill이 부르는 CLI command뿐이다.** `npx`로 pin을 부르고 설치하지 않는다. 형식은 plain text라 도구가 사라져도
   기억은 남는다.
 

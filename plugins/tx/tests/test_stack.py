@@ -458,6 +458,31 @@ def test_a_squash_commit_carries_the_transactions_title(world, monkeypatch, caps
     assert github.landed_as[3] == "feat(x): c (#3)"
 
 
+def test_a_branch_pushed_under_its_own_name_goes_with_the_landing(
+    world, monkeypatch, capsys
+):
+    """Also when it was amended since; one that holds another's commit stays."""
+    repo, github = world
+
+    def on_remote():
+        return run(
+            github.origin, "branch", "--list", "tx-*", "--format=%(refname:short)"
+        )
+
+    work(repo, monkeypatch, capsys, "a")
+    run(repo, "push", "-q", "origin", "tx-a")
+    run(repo, "commit", "-q", "--amend", "-m", "feat(x): said better")
+    assert close(monkeypatch, capsys, stack.land, "a")[:2] == (0, "landed #1\n")
+    assert on_remote() == ""
+
+    work(repo, monkeypatch, capsys, "b")
+    theirs = run(repo, "commit-tree", "-p", "tx-b", "-m", "theirs", "tx-b^{tree}")
+    run(repo, "push", "-q", "origin", f"{theirs}:refs/heads/tx-b")
+    code, out, _ = close(monkeypatch, capsys, stack.land, "b")
+    assert code == 0 and "origin/tx-b stays" in out
+    assert on_remote() == "tx-b"
+
+
 def test_parked_transactions_stack_and_land_together(world, monkeypatch, capsys):
     """Each parked transaction is a draft based on the one below; the next opens
     on top of it.  Landing links them into one stack, marks them ready, runs

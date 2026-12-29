@@ -9,7 +9,8 @@
 	"autoMemoryEnabled": false,
 	"disableAgentView": true,
 	"env": {
-		"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5"
+		"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5",
+		"TX_CLEAR_ARCHIVE": "1"
 	},
 	"extraKnownMarketplaces": {
 		"claude-plugins-official": {

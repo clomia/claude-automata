@@ -1,5 +1,6 @@
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -55,3 +56,45 @@ def test_main_anchors_exec_at_toplevel(gitrepo, monkeypatch):
     monkeypatch.setattr(os, "execvp", capture)
     openspec.main()
     assert seen["cwd"] == str(gitrepo.resolve())
+
+
+@pytest.mark.parametrize("asked", [True, False])
+def test_archiving_takes_out_what_the_base_has_where_asked(
+    gitrepo, tmp_path, monkeypatch, capsys, asked
+):
+    """The transaction's own archived changes stay, and so does a kept placeholder."""
+
+    def run(*args):
+        subprocess.run(["git", "-C", str(gitrepo), *args], check=True)
+
+    def archived(name):
+        paper = gitrepo / openspec.ARCHIVE / name / "design.md"
+        paper.parent.mkdir(parents=True)
+        paper.write_text("why\n")
+        run("add", "-A")
+        run("commit", "-q", "-m", name)
+
+    (gitrepo / "openspec").mkdir()
+    (gitrepo / "openspec/config.yaml").write_text("schema: spec-driven\n")
+    archived("2020-01-01-old [draft]")
+    (gitrepo / openspec.ARCHIVE / ".gitkeep").touch()
+    archived("2020-01-02-old")
+    run("clone", "-q", "--bare", ".", str(tmp_path / "origin.git"))
+    run("remote", "add", "origin", str(tmp_path / "origin.git"))
+    run("fetch", "-q", "origin")
+    run("remote", "set-head", "origin", "main")
+    monkeypatch.setattr(os, "execvp", lambda *_: None)
+    monkeypatch.setattr("sys.argv", ["openspec", "archive", "now", "--yes"])
+    monkeypatch.setenv("TX_CLEAR_ARCHIVE", "1" if asked else "")
+    everything = sorted(p.name for p in (gitrepo / openspec.ARCHIVE).iterdir())
+
+    openspec.main()  # on the base: nothing to do there
+    assert sorted(p.name for p in (gitrepo / openspec.ARCHIVE).iterdir()) == everything
+
+    run("switch", "-q", "-c", "tx-x")
+    archived("2020-01-03-parked-below")
+    openspec.main()
+    left = sorted(p.name for p in (gitrepo / openspec.ARCHIVE).iterdir())
+    own = ".gitkeep", "2020-01-03-parked-below"
+    assert left == (sorted(own) if asked else sorted((*everything, own[1])))
+    assert ("2 landed change(s)" in capsys.readouterr().err) is asked

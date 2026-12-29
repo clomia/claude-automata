@@ -351,6 +351,28 @@ def merge(slug: str, pulls: list[dict]) -> None:
         )
 
 
+def retire_own_names(branches: list[str]) -> list[str]:
+    """A transaction may stand on the remote under its local name too, pushed for a
+    later attempt. That goes only where the branch has held what stands there; returns
+    the ones that hold another's work."""
+    heads = git("ls-remote", "origin", *(f"refs/heads/{name}" for name in branches))
+    left = []
+    for line in (heads or "").splitlines():
+        commit, ref = line.split("\t")
+        name = ref.removeprefix("refs/heads/")
+        if commit in (git("reflog", "show", "--format=%H", ref) or "").split():
+            git(
+                "push",
+                "--quiet",
+                f"--force-with-lease={ref}:{commit}",
+                "origin",
+                f":{ref}",
+            )
+        else:
+            left.append(name)
+    return left
+
+
 def settle(base: str, branches: list[str], remotes: list[str]) -> str:
     """Leave no trace of a landed stack. Where another worktree has the base checked
     out, this one ends detached on it; returns that other one, or ""."""
@@ -498,6 +520,8 @@ def land() -> None:
             )
         time.sleep(10)
     merge(slug, pulls)
+    for name in retire_own_names(branches):
+        print(f"origin/{name} stays: it holds a commit this transaction never had.")
     holder = settle(base, branches, remotes)
     print("landed " + " ".join(f"#{pr['number']}" for pr in pulls))
     if holder:
