@@ -3,7 +3,9 @@
 ## Purpose
 tx의 seed가 대상 repository에 심는 것 — memory-check workflow와 base branch 보호 — 이 어떤 상태로 수렴해야
 하는지의 계약: 검사의 범위, seed 소유 파일의 덮어쓰기, ruleset의 형태, 지원되지 않는 plan에서의 종결 상태.
+
 ## Requirements
+
 ### Requirement: Frozen-surface scan domain
 seed되는 `docs-form-check`는 `openspec/changes/archive/` 밖의 전 추적 `.md`를 전량
 검사해야 하며(SHALL), `openspec/changes/archive/` 아래의 추적 `.md`는 해당 pull request
@@ -83,3 +85,17 @@ satisfied state다 — 후속 seed는 동일하게 재시도하므로 visibility
 - **WHEN** unsupported로 안착한 repo가 public이 되거나 유료 plan으로 전환된 뒤 seed가 실행되면
 - **THEN** ruleset 생성·상향이 기존 수렴 의미론대로 진행된다
 
+### Requirement: 비공개 repository는 같은 검사를 두 번 사지 않는다
+
+심는 workflow의 두 job은 비공개 repository에서, 본문이 tx의 검사를 말하는 pull request에 대해 건너뛰어져야 한다(SHALL) — GitHub는 건너뛴 job을
+성공으로 보고하므로 필수 검사는 채워진다. 그 밖의 pull request와 공개 repository에서는 두 job이 돌아야 한다(SHALL).
+
+#### Scenario: tx가 닫은 비공개 pull request
+
+- **WHEN** 비공개 repository에서 tx가 검사하고 연 pull request의 event가 오면
+- **THEN** 두 job은 runner를 쓰지 않고 성공으로 보고된다
+
+#### Scenario: tx를 지나지 않은 pull request
+
+- **WHEN** 비공개 repository에서 본문에 그 말이 없는 pull request가 열리면
+- **THEN** 두 job이 돈다

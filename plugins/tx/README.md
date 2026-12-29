@@ -59,6 +59,10 @@ commit that landed a change keeps its papers, and `git log --stat -- openspec/ch
 the plan allow it, a ruleset that asks for pull requests and those checks. The workflow is the seed's own: a change to it
 is overwritten.
 
+`land` and `park` make the workflow's two checks themselves before they push, so a failure never leaves the machine. On a
+private repository, where GitHub counts every job as a minute, the workflow then skips them for that pull request; a
+skipped job reports success, and a required check stays satisfied.
+
 ## Guards
 
 | Hook | Event | What it does |

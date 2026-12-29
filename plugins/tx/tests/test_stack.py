@@ -6,7 +6,9 @@ is not a draft, not labelled light, and alone or on top of its stack."""
 import io
 import itertools
 import json
+import os
 import re
+import shutil
 import sys
 
 import pytest
@@ -14,6 +16,7 @@ from conftest import run
 
 from src import commit_guard, open_tx, protect, stack
 from src.repo import is_parked, rebase_cmd
+from src.seed import WORKFLOW_TARGET, workflow_source
 
 
 class GitHub:
@@ -176,6 +179,7 @@ class GitHub:
                 "base": option("--base"),
                 "title": option("--title"),
                 "draft": True,
+                "body": payload,
                 "labels": [],
                 "state": "open",
             }
@@ -456,6 +460,59 @@ def test_a_squash_commit_carries_the_transactions_title(world, monkeypatch, caps
     assert entry(monkeypatch, capsys, stack.land)[0] == 0
     assert github.landed_as[2] == "feat(x): b (#2)"
     assert github.landed_as[3] == "feat(x): c (#3)"
+
+
+def test_nothing_is_published_that_the_memory_check_would_refuse(
+    world, tmp_path, monkeypatch, capsys
+):
+    """Where the repository has the workflow, its two checks are made before the push,
+    and the pull request says so in the words the workflow skips by. Without npx only
+    GitHub can make them, and nothing is claimed."""
+    repo, github = world
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    npx = tools / "npx"
+    npx.write_text(
+        '#!/bin/sh\necho "✓ spec/a"; echo "✗ spec/b" >&2; exec test -e sound\n'
+    )
+    npx.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    workflow = repo / WORKFLOW_TARGET
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(workflow_source().read_text())
+    (repo / "openspec").mkdir()
+    (repo / "openspec/config.yaml").touch()
+    (repo / "note.md").write_text("see `/tmp/x`\n")
+    run(repo, "add", "-A")
+    run(repo, "commit", "-q", "-m", "seeded")
+    run(repo, "push", "-q", "origin", "main")
+
+    def closes(function, name):
+        code, _, err = close(monkeypatch, capsys, function, name)
+        return code, err
+
+    def amend(path, text):
+        (repo / path).write_text(text)
+        run(repo, "add", "-A")
+        run(repo, "commit", "-q", "--amend", "--no-edit")
+
+    work(repo, monkeypatch, capsys, "a")
+    code, err = closes(stack.park, "a")
+    assert code == 1 and "note.md: references /tmp/ path" in err
+    amend("note.md", "clean\n")
+    code, err = closes(stack.park, "a")
+    assert code == 1 and "✗ spec/b" in err and "✓" not in err
+    assert github.pulls == {} and "feat/x/a" not in run(github.origin, "branch")
+    amend("sound", "")
+    assert closes(stack.park, "a")[0] == 0
+    said = re.findall(r"body, '(.+?)'\)", workflow.read_text())
+    assert len(said) == 2 and all(words in github.pulls[1]["body"] for words in said)
+
+    work(repo, monkeypatch, capsys, "b")
+    npx.unlink()
+    (tools / "git").symlink_to(shutil.which("git"))
+    monkeypatch.setenv("PATH", str(tools))
+    assert closes(stack.park, "b")[0] == 0 and github.pulls[2]["body"] == ""
 
 
 def test_a_branch_pushed_under_its_own_name_goes_with_the_landing(
