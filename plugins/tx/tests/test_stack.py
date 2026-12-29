@@ -338,6 +338,37 @@ def test_a_lone_transaction_lands_through_a_draft(world, monkeypatch, capsys):
     assert run(github.origin, "branch", "--list", "feat/x/a") == ""
 
 
+def test_a_linked_worktree_lands_without_touching_the_one_on_the_base(
+    world, tmp_path, monkeypatch, capsys
+):
+    """Another worktree has the base checked out: the landing ends detached on
+    the merged base, says so, and the next transaction — here a parked one with
+    another on top — opens and lands from there.  The other worktree keeps its
+    commit and its files."""
+    repo, github = world
+    linked = tmp_path / "linked"
+    run(repo, "worktree", "add", "-q", "--detach", str(linked), "origin/main")
+    monkeypatch.chdir(linked)
+    held = run(repo, "rev-parse", "main")
+
+    work(linked, monkeypatch, capsys, "a")
+    code, out, _ = close(monkeypatch, capsys, stack.land, "a")
+    assert code == 0 and out.startswith("landed #1\n")
+    assert "stands detached on origin/main" in out
+    work(linked, monkeypatch, capsys, "b")
+    close(monkeypatch, capsys, stack.park, "b")
+    work(linked, monkeypatch, capsys, "c")
+    assert close(monkeypatch, capsys, stack.land, "c")[0] == 0
+
+    assert github.merged() == [1, 2, 3]
+    assert run(linked, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"
+    assert run(linked, "rev-parse", "HEAD") == run(github.origin, "rev-parse", "main")
+    assert all((linked / f"{name}.txt").exists() for name in "abc")
+    assert run(repo, "branch", "--list", "tx-*") == ""
+    assert run(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+    assert run(repo, "rev-parse", "HEAD") == held and not (repo / "a.txt").exists()
+
+
 def test_a_squash_commit_carries_the_transactions_title(world, monkeypatch, capsys):
     """GitHub names a one-commit pull request's squash by the commit's headline
     unless told otherwise: a lone landing says the title in the request, a stack

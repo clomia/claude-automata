@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from conftest import make_origin_ahead, mirror_origin_head, run
 
@@ -99,3 +101,29 @@ def test_pause_marker_gates_sync(gitrepo):
     assert marker is not None
     marker.touch()
     assert repo.sync_paused()
+
+
+@pytest.mark.parametrize(
+    ("complaint", "fetched", "tries"),
+    [
+        ("error: cannot lock ref 'refs/remotes/origin/main': is at a", True, 2),
+        ("fatal: unable to access 'https://github.com/o/r/'", False, 1),
+    ],
+    ids=["lost-race", "broken-remote"],
+)
+def test_only_a_fetch_that_lost_a_race_runs_again(
+    tmp_path, monkeypatch, complaint, fetched, tries
+):
+    """Another worktree's fetch moved the shared tracking ref first: the next try
+    finds it in place.  A remote that cannot be reached is not asked twice."""
+    calls = tmp_path / "calls"
+    fake = tmp_path / "git"
+    fake.write_text(
+        f'#!/bin/sh\necho x >> "{calls}"\n'
+        f'[ "$(wc -l < "{calls}")" -gt 1 ] && exit 0\n'
+        f'echo "{complaint}" >&2\nexit 1\n'
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    assert repo.fetch_base("main") is fetched
+    assert len(calls.read_text().splitlines()) == tries

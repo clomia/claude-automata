@@ -30,6 +30,8 @@ from src.repo import (
     base_ahead_count,
     branch_note,
     current_branch,
+    fetch,
+    fetch_base,
     git,
     is_parked,
     is_tx_branch,
@@ -395,21 +397,28 @@ def merge(slug: str, pulls: list[dict]) -> None:
         )
 
 
-def settle(base: str, branches: list[str], remotes: list[str]) -> None:
-    """Leave no trace of a landed stack: its remote branches, its local ones."""
+def settle(base: str, branches: list[str], remotes: list[str]) -> bool:
+    """Leave no trace of a landed stack: its remote branches, its local ones.
+    The checkout ends on the merged base — on its branch, or, where another
+    worktree has that checked out, detached at `origin/<base>`: that worktree is
+    not the landing's to move.  True iff it ended detached."""
     for remote in remotes:
         subprocess.run(
             ["git", "push", "--quiet", "origin", "--delete", remote],
             capture_output=True,
             check=False,
         )
-    git("fetch", "--quiet", "--prune", "origin")
-    if git("switch", "--quiet", base) is None:
+    fetch("--prune", "origin")
+    # This checkout is on the transaction, so whoever holds the base is another.
+    held = bool(git("for-each-ref", "--format=%(worktreepath)", f"refs/heads/{base}"))
+    target = ("--detach", f"origin/{base}") if held else (base,)
+    if git("switch", "--quiet", *target) is None:
         refuse(f"the stack is merged, but switching to {base} failed — settle by hand")
-    if git("merge", "--quiet", "--ff-only", f"origin/{base}") is None:
+    if not held and git("merge", "--quiet", "--ff-only", f"origin/{base}") is None:
         refuse(f"the stack is merged, but {base} did not fast-forward — settle by hand")
     for branch in branches:
         git("branch", "--quiet", "-D", branch)
+    return held
 
 
 def prepare(
@@ -425,7 +434,7 @@ def prepare(
         refuse(
             "Working tree is not clean: commit what belongs to the transaction first."
         )
-    if git("fetch", "--quiet", "origin", base) is None:
+    if not fetch_base(base):
         refuse(f"git fetch origin {base} failed — check the remote and retry.")
     if base_ahead_count(base):
         refuse(f"origin/{base} has moved — sync first: {rebase_cmd(base)}")
@@ -520,8 +529,13 @@ def land() -> None:
             )
         time.sleep(10)
     merge(slug, pulls)
-    settle(base, branches, remotes)
+    detached = settle(base, branches, remotes)
     print("landed " + " ".join(f"#{pr['number']}" for pr in pulls))
+    if detached:
+        print(
+            f"Another worktree has '{base}' checked out, so this one stands detached"
+            f" on origin/{base}; the next transaction opens from here."
+        )
     if any(pr.get("narrow") for pr in pulls):
         print(
             "This token cannot read check runs: the workflow runs and commit"

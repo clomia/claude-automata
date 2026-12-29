@@ -20,12 +20,41 @@ def test_cuts_branch_from_origin_base(gitrepo, tmp_path, monkeypatch, capsys):
     assert run(gitrepo, "rev-parse", "--abbrev-ref", "HEAD") == "tx-my-slug"
 
 
-def test_refuses_off_base_branch(gitrepo, monkeypatch, capsys):
-    run(gitrepo, "checkout", "-q", "-b", "tx-other")
-    with pytest.raises(SystemExit) as exc:
+@pytest.mark.parametrize(
+    ("start", "own_commit", "refusal"),
+    [
+        (("--detach",), False, None),
+        (("-b", "worktree-fresh"), False, None),
+        (("-b", "feature"), True, "holds commits the base 'main' does not"),
+        (("-b", "tx-other"), False, "'tx-other' is still open"),
+    ],
+    ids=["detached", "fresh-branch", "own-work", "open-transaction"],
+)
+def test_a_linked_worktree_opens_where_nothing_is_left_behind(
+    gitrepo, tmp_path, monkeypatch, capsys, start, own_commit, refusal
+):
+    """git gives the base branch to one worktree at a time, so the others stand
+    detached or on a branch of their own.  Each opens as the base does while it
+    holds nothing the base lacks; the worktree with the base never moves."""
+    origin = tmp_path / "origin.git"
+    run(gitrepo, "clone", "-q", "--bare", ".", str(origin))
+    run(gitrepo, "remote", "add", "origin", str(origin))
+    linked = tmp_path / "linked"
+    run(gitrepo, "worktree", "add", "-q", *start, str(linked), "origin/main")
+    if own_commit:
+        run(linked, "commit", "-q", "--allow-empty", "-m", "own")
+    monkeypatch.chdir(linked)
+    before = run(linked, "rev-parse", "--abbrev-ref", "HEAD")
+    if refusal is None:
         invoke(monkeypatch, "my-slug")
-    assert exc.value.code == 1
-    assert "not the base" in capsys.readouterr().err
+        assert run(linked, "rev-parse", "--abbrev-ref", "HEAD") == "tx-my-slug"
+    else:
+        with pytest.raises(SystemExit) as exc:
+            invoke(monkeypatch, "my-slug")
+        assert exc.value.code == 1
+        assert refusal in capsys.readouterr().err
+        assert run(linked, "rev-parse", "--abbrev-ref", "HEAD") == before
+    assert run(gitrepo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
 
 
 def test_refuses_dirty_tree(gitrepo, monkeypatch, capsys):
