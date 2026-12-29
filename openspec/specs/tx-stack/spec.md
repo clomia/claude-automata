@@ -141,6 +141,12 @@ SHALL open no second pull request.
 - **WHEN** landing pushes a new head and GitHub still reports the checks of the head before it
 - **THEN** landing waits for the pushed head instead of judging the old one
 
+#### Scenario: An App's check comes first
+
+- **WHEN** landing has pushed a head or marked it ready, and an App's check on it has passed before a workflow run is
+  listed
+- **THEN** landing waits for a run, or for its bounded wait to pass, before it judges
+
 ### Requirement: A transaction may declare itself light
 
 Closing a transaction as light SHALL put the label `tx-light` on its pull request — except on the top of a

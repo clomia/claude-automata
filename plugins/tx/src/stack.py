@@ -35,9 +35,9 @@ LIGHT_DESCRIPTION = "tx: the gated checks add nothing to this change"
 # A run GitHub starts for a pull request shows up among its checks a few
 # seconds after the event (observed 2-5 s, 2026-12).  A draft just opened is
 # given this long for the run of its opening to appear before it is marked
-# ready; marking it ready leaves that run's checks in place — all finished —
-# so that event too is followed by this wait, for the run it starts.  A push
-# needs none: a new head has no checks until its run is there.
+# ready; that mark and a push are followed by this wait too, for the run they
+# start.  Only a workflow's run ends it: an App's check can come, and pass,
+# before GitHub has listed the first run.
 CHECKS_SETTLE_SECONDS = 30
 # One `land` waits this long on running checks, the wait above included, before
 # it hands the wait back (exit 3); with the merge's own wait it stays inside
@@ -81,10 +81,11 @@ def opened_on(branch: str) -> list[str]:
     ]
 
 
-def publish(branch: str, remote: str) -> None:
+def publish(branch: str, remote: str) -> bool:
+    """Whether there was anything to push."""
     tracked = git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{remote}")
     if tracked == git("rev-parse", branch):
-        return
+        return False
     lease = ["--force-with-lease"] if tracked else []
     push = subprocess.run(
         ["git", "push", "--quiet", *lease, "origin", f"{branch}:refs/heads/{remote}"],
@@ -94,6 +95,7 @@ def publish(branch: str, remote: str) -> None:
     )
     if push.returncode != 0:
         refuse(f"git push to {remote} failed: {push.stderr.strip()}")
+    return True
 
 
 def pull_request(slug: str, remote: str) -> dict | None:
@@ -296,6 +298,10 @@ def run_id(row: dict) -> int | None:
     return int(match.group(1)) if match else None
 
 
+def runs(slug: str, pr: dict) -> list[dict]:
+    return [row for row in reported(slug, pr) if run_id(row) is not None]
+
+
 def stack_verdict(slug: str, pulls: list[dict]) -> int | None:
     """Every member is judged, not the top alone. Refuses on a failure; returns the
     first one still waiting."""
@@ -445,8 +451,7 @@ def prepare(
     remotes = [branch_note(member, "remote") or "" for member in branches]
     if not all(remotes):
         refuse(f"A transaction under '{branch}' has no remote branch on record.")
-    for member, its_remote in zip(branches, remotes):
-        publish(member, its_remote)
+    pushed = [publish(*pair) for pair in zip(branches, remotes)]
     pulls = []
     for index, member_remote in enumerate(remotes):
         below = remotes[index - 1] if index else base
@@ -460,8 +465,8 @@ def prepare(
             pulls.append(found)
         else:
             refuse(f"The parked transaction {member_remote} has no open pull request.")
-    for pr, member in zip(pulls, branches):
-        pr["head"] = git("rev-parse", member)
+    for pr, member, moved in zip(pulls, branches, pushed):
+        pr["head"], pr["pushed"] = git("rev-parse", member), moved
     ensure_stack(slug, [pr["number"] for pr in pulls])
     return base, slug, branches, remotes, pulls
 
@@ -523,13 +528,14 @@ def land() -> None:
         # created after the draft ended sees a ready pull request — the gated
         # jobs then run twice (1 landing in 9, measured 2026-12).
         settled = time.monotonic() + CHECKS_SETTLE_SECONDS
-        while pr.get("born") and not checks(slug, pr) and time.monotonic() < settled:
+        while pr.get("born") and not runs(slug, pr) and time.monotonic() < settled:
             time.sleep(3)
         gh("pr", "ready", str(pr["number"]), "--repo", slug)
-    if drafts:
+    if drafts or any(pr["pushed"] for pr in pulls):
         settled = time.monotonic() + CHECKS_SETTLE_SECONDS
         while time.monotonic() < settled:
-            if any(verdict == "pending" for _, verdict in checks(slug, top)):
+            listed = [runs(slug, pr) for pr in pulls]
+            if all(listed) and any(not row.get("conclusion") for row in listed[-1]):
                 break
             time.sleep(3)
     while (waiting := stack_verdict(slug, pulls)) is not None:
