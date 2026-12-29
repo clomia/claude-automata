@@ -1,12 +1,4 @@
-"""UserPromptExpansion commands — /tx:git-sync-off|on toggle the sync pause.
-
-The pause marker silences the sync guards (see repo.pause_marker); these two
-commands are its whole interface.  off touches the marker, on removes it —
-each converges on its state no matter how often it runs, so the skill bodies
-always report the reached state truthfully.  Outside a git repository there is
-no marker to manage: the expansion is blocked — pure, the turn erased — so the
-body never announces a toggle that didn't happen.
-"""
+"""/tx:git-sync-off and -on."""
 
 import json
 import sys
@@ -17,7 +9,6 @@ from src.repo import pause_marker
 
 
 def block_expansion(reason: str) -> NoReturn:
-    """Deny the expansion (decision: block) — pure, the turn erased."""
     sys.stdout.write(
         json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False)
     )
@@ -25,12 +16,8 @@ def block_expansion(reason: str) -> NoReturn:
 
 
 def resolve_marker(command: str) -> Path:
-    """The pause marker, once the stdin event is verified as `command`'s expansion.
-
-    A malformed event or another command's expansion exits 0 untouched (never
-    break the session, never interfere with a foreign command); outside a git
-    repository the expansion is blocked with the reason shown to the user.
-    """
+    """Outside a repository the expansion is blocked, so its
+    body claims nothing."""
     try:
         event = json.loads(sys.stdin.read())
     except json.JSONDecodeError, OSError:

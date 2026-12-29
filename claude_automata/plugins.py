@@ -1,27 +1,5 @@
-"""Plugins — converge the marketplace and plugin cache via the claude CLI.
-
-Settings declare the adoption and carry it to collaborators through the
-repository; this module converges the current machine deterministically by
-installing each plugin, so a single restart loads every component — skills
-included — from an already-populated cache.  The claude CLI is resolved from
-PATH and, failing that, from its standard install locations, since an init
-process whose PATH lacks ~/.local/bin would otherwise miss a claude installed
-there.  Without a resolvable claude the declaration alone remains and the cache
-is not converged — a settings declaration does not populate the install
-registry — so the deferred note directs the user to re-run init once claude is
-available.
-
-The same run updates what is installed: `claude plugin update --scope S --json`
-names its scope, reports one machine-readable line and exits non-zero on
-failure (measured 2026-12, 2.1.335 — an earlier CLI did neither, and init
-left updating to a person).
-
-A plugin the marketplace no longer publishes is not init's to remove: the
-manifest names it in `renames`, and Claude Code drops that name from every
-settings scope and switches the old install off once the catalog is refreshed
-(measured 2026-12, 2.1.335) — wherever it is, init or no init — while an
-updated dependent brings its replacement in by itself.
-"""
+"""Converge the marketplace and the installed plugins through the claude CLI. Settings
+declare a plugin; they do not install it."""
 
 import json
 import shutil
@@ -50,15 +28,15 @@ DEFERRED_NOTE = (
 
 
 def claude_bin() -> str | None:
-    """Absolute path to the claude CLI — PATH first, then standard install
-    locations an init process with a bare PATH would miss; None if unfound."""
+    """PATH first, then where its installers put it: an init process may have a bare
+    PATH."""
     return shutil.which("claude") or next(
         (str(path) for path in CLAUDE_STANDARD_PATHS if path.exists()), None
     )
 
 
 def run_claude(args: list[str], cwd: Path) -> tuple[str | None, str]:
-    """claude runner — (stdout, "") on success, (None, one-line reason) on failure."""
+    """(stdout, "") or (None, a one-line reason)."""
     claude = claude_bin()
     if claude is None:
         return None, "claude not found"
@@ -76,8 +54,6 @@ def run_claude(args: list[str], cwd: Path) -> tuple[str | None, str]:
 
 @dataclass(frozen=True)
 class Install:
-    """One install of one of this marketplace's plugins, as the CLI lists it."""
-
     name: str
     scope: str
     project: Path | None
@@ -86,8 +62,7 @@ class Install:
 
 
 def listed(root: Path) -> list[Install] | None:
-    """Every install of this marketplace's plugins on the machine.  None when
-    the probe fails."""
+    """None when the CLI cannot be asked."""
     out, _ = run_claude(["plugin", "list", "--json"], cwd=root)
     if out is None:
         return None
@@ -110,9 +85,7 @@ def listed(root: Path) -> list[Install] | None:
 
 
 def published(root: Path) -> dict[str, str]:
-    """name → version the marketplace publishes now, read from the catalog the
-    CLI just refreshed.  {} when it cannot be read — then nothing is taken for
-    current."""
+    """{} when it cannot be read: then nothing counts as current."""
     out, _ = run_claude(["plugin", "marketplace", "list", "--json"], cwd=root)
     try:
         catalog = next(
@@ -138,22 +111,10 @@ def published(root: Path) -> dict[str, str]:
 def update(
     root: Path | None, rows: list[Install]
 ) -> tuple[dict[str, list[str]], list[str], list[str]]:
-    """Bring every install on the machine to the published version: (updated,
-    by where it sits; failures; left behind).
-
-    The catalog is the machine's, not a repository's: once it is refreshed, an
-    install left behind can stop loading — its dependency renamed or gone
-    (measured 2026-12, 2.1.335) — wherever it is.  So the run that refreshes
-    it updates them all: each at its own scope, from its own repository.  A
-    repository that no longer exists, a managed install, and a plugin the
-    catalog does not publish are not this run's.
-
-    Only `updated` is an update.  The CLI also exits 0 on `skipped` — the
-    version folder in use by another session, among others — and that install
-    is still behind.  Behind machine-wide or in the repository this run
-    converges, it fails the run; behind in another repository, it is that
-    repository's to finish, and the line says so.
-    """
+    """Every install on the machine, since the catalog they load from is the machine's:
+    one left behind may stop loading. Only the outcome `updated` is an update — the
+    CLI also exits 0 on `skipped`. What stays behind elsewhere is told, and is that
+    repository's to finish. Returns (updated, failures, left behind)."""
     here = root or Path.cwd()
     current = published(here)
     known = current or dict.fromkeys(plugin_names())
@@ -193,8 +154,7 @@ def update(
 
 
 def ensure_claude() -> Outcome | None:
-    """Claude Code itself, held against the release the plugins run on.  None
-    when no claude is found — ensure_plugins reports that."""
+    """None when there is no claude; ensure_plugins says so."""
     out, reason = run_claude(["--version"], cwd=Path.cwd())
     if out is None:
         return None if claude_bin() is None else Outcome("claude", "failed", reason)
@@ -221,11 +181,8 @@ HELD_NOTE = (
 
 
 def ensure_plugins(root: Path | None, install: bool) -> Outcome:
-    """One idempotent convergence of the plugin cache: the machine's installs
-    brought to the published versions — and, with `install`, the repository at
-    `root` made complete.  `root` is the repository this run answers for: an
-    install of its own left behind fails the run either way, since whatever
-    the run then says of that repository would be false."""
+    """An install of `root`'s own left behind fails the run: whatever it then said of
+    that repository would be false."""
     if claude_bin() is None:
         return Outcome("plugins", "deferred", DEFERRED_NOTE)
     here = root or Path.cwd()

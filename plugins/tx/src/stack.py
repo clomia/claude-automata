@@ -1,22 +1,9 @@
-"""Park and land — the two endings of a closed transaction.
+"""Park and land. Transactions parked under one another are a GitHub stack; they land in
+one request, and the checks a repository gates run once, on the top.
 
-A closed transaction either lands — its pull request is squash-merged into the
-base — or parks: its pull request stays a draft and the next transaction opens
-on top of it.  Transactions parked under one another are a GitHub stack, one
-pull request each, every one based on the one below, and they land together:
-one request merges them all, one squash commit per transaction, and the checks
-a repository gates on the stack (references/ci-gate.md) run once, on the top.
-
-Every pull request is born a draft.  The event GitHub sends when a pull request
-opens carries neither its stack nor its labels, so a gate cannot judge it; the
-event sent when the draft is marked ready carries both (measured 2026-12,
-docs/research in the plugin's home repository).  Landing therefore marks the
-stack ready only after the stack and the labels are in place.
-
-Both entries converge and can be run again: each step looks at what GitHub and
-the clone already hold.  `land` waits for the stack's checks itself and exits 3
-when they are still running after that — run it again.
-"""
+A pull request is born a draft and marked ready only when its stack and labels are in
+place: the event of its opening carries neither. Both commands can be run again.
+`land` exits 3 while checks still run."""
 
 import argparse
 import json
@@ -75,7 +62,7 @@ def gh(*args: str, payload: str | None = None) -> str:
 
 
 def chain(branch: str) -> list[str]:
-    """The transaction branches of a stack, bottom first, ending at `branch`."""
+    """Bottom first."""
     out = [branch]
     while parent := branch_note(out[0], "parent"):
         if git("rev-parse", "--verify", "--quiet", f"refs/heads/{parent}") is None:
@@ -85,7 +72,6 @@ def chain(branch: str) -> list[str]:
 
 
 def opened_on(branch: str) -> list[str]:
-    """The transactions opened on top of `branch`."""
     pattern = r"^branch\..*\.txparent$"
     out = git("config", "--get-regexp", pattern, f"^{re.escape(branch)}$") or ""
     return [
@@ -94,7 +80,6 @@ def opened_on(branch: str) -> list[str]:
 
 
 def publish(branch: str, remote: str) -> None:
-    """Bring the remote branch a pull request comes from to the local branch."""
     tracked = git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{remote}")
     if tracked == git("rev-parse", branch):
         return
@@ -128,8 +113,6 @@ def pull_request(slug: str, remote: str) -> dict | None:
 
 
 def ensure_pull_request(slug: str, remote: str, base: str, args) -> dict:
-    """The transaction's pull request — opened as a draft, its title and body
-    brought to what the transaction now says."""
     body = ["--body-file", args.body_file] if args.body_file else []
     found = pull_request(slug, remote)
     if found is not None:
@@ -187,7 +170,6 @@ def set_light(slug: str, pr: dict, light: bool) -> None:
 
 
 def ensure_stack(slug: str, numbers: list[int]) -> None:
-    """One GitHub stack holding the pull requests in order, bottom first."""
     if len(numbers) < 2:
         return
     found = json.loads(gh("api", f"repos/{slug}/stacks?pull_request={numbers[0]}"))
@@ -217,22 +199,10 @@ def ensure_stack(slug: str, numbers: list[int]) -> None:
 
 
 def checks(slug: str, pr: dict) -> list[tuple[str, str]]:
-    """What stands for the pull request's head: (check, pass | fail | pending).
-
-    One head can hold several runs of a workflow — a pull request born a draft
-    has the run from its opening, where a gated job was skipped, and the run
-    from being marked ready, where it ran.  The newest run of each workflow is
-    the one that counts.  `gh pr checks` instead keeps, per check name, the one
-    that started last, and a skipped job is stamped when its run ends: it
-    outlasts the job that really ran and hides its result (measured 2026-12,
-    gh 2.96 — docs/research/github-stacked-pr-2026.md).  So what is reported is
-    read whole and ordered by run id.
-
-    A check run is decided by its conclusion, whatever its status reads: only
-    completion writes one, and GitHub was seen reporting a finished job as
-    still in progress with its conclusion set — a landing that read the status
-    waited on it for good (measured 2026-12, same record).
-    """
+    """(check, pass | fail | pending) of the newest run of each workflow on the head: a
+    head has several, and the one from the draft's opening skipped its gated jobs. A
+    check is judged by its conclusion; its status can stay "in progress" after the
+    end. (docs/research/github-stacked-pr-2026.md)"""
     rows = reported(slug, pr)
     newest: dict[str, int] = {}
     for row in rows:
@@ -262,14 +232,9 @@ def checks(slug: str, pr: dict) -> list[tuple[str, str]]:
 
 
 def reported(slug: str, pr: dict) -> list[dict]:
-    """What GitHub reports for the pull request's head, as rollup rows.
-
-    Nothing reported reads as an empty list — and so do a head GitHub does not
-    show yet (what it reports then belongs to the head before the push) and a
-    query that failed: the caller waits.  A refusal is none of these: a
-    fine-grained token cannot be granted check runs, and one of them in the
-    rollup fails the whole query.  Such a pull request is read `narrow`.
-    """
+    """Nothing yet and a failed query both read as empty, so the caller waits. A fine-
+    grained token may not read check runs, and one of them fails the whole query:
+    then the pull request is read `narrow`."""
     if not pr.get("narrow"):
         fields = "headRefOid,statusCheckRollup"
         out, reason = run_gh(
@@ -284,11 +249,8 @@ def reported(slug: str, pr: dict) -> list[dict]:
 
 
 def narrow_rows(slug: str, pr: dict) -> list[dict]:
-    """The rollup less the checks an App made, from what a fine-grained token
-    can be granted.  A run stands for its jobs: it concludes when the last one
-    has, and shows as pending before its first one exists.  One held for an
-    approval reads as completed, but none of its jobs has run.  Half an answer
-    would pass for a green other half, so it is none."""
+    """What a fine-grained token can read. Half an answer would pass for a green other
+    half, so it is none."""
     answers = []
     for query in (
         f"actions/runs?head_sha={pr['head']}&per_page=100",
@@ -325,16 +287,13 @@ def narrow_rows(slug: str, pr: dict) -> list[dict]:
 
 
 def run_id(row: dict) -> int | None:
-    """The workflow run a check belongs to — None for a check no workflow made."""
     match = RUN_RE.search(str(row.get("detailsUrl") or ""))
     return int(match.group(1)) if match else None
 
 
 def stack_verdict(slug: str, pulls: list[dict]) -> int | None:
-    """Judge every member, not the top alone — what a transaction's own pull
-    request reports (the seeded form checks on what it brings in) is no part of
-    the top's checks.  Refuses on a failed check; returns the first pull
-    request still waiting, or None when all are green."""
+    """Every member is judged, not the top alone. Refuses on a failure; returns the
+    first one still waiting."""
     waiting = None
     for pr in pulls:
         reported = checks(slug, pr)
@@ -347,10 +306,7 @@ def stack_verdict(slug: str, pulls: list[dict]) -> int | None:
 
 
 def name_by_pull_request(slug: str) -> None:
-    """A stack's squash commits are named by GitHub from a repository setting,
-    whose default takes a one-commit pull request's commit headline instead of
-    its title.  Bring the setting to the title, so each transaction lands under
-    the conventional commit it was closed with."""
+    """GitHub would name a one-commit pull request's squash by that commit."""
     setting = gh("api", f"repos/{slug}", "--jq", ".squash_merge_commit_title")
     if setting.strip() == "PR_TITLE":
         return
@@ -373,8 +329,6 @@ def name_by_pull_request(slug: str) -> None:
 
 
 def merge(slug: str, pulls: list[dict]) -> None:
-    """Merge the top pull request and everything under it, one squash commit
-    each named by its pull request's title, and wait for GitHub's outcome."""
     top = pulls[-1]["number"]
     request = {"merge_method": "squash", "merge_action": "direct_merge"}
     if len(pulls) == 1:
@@ -398,10 +352,8 @@ def merge(slug: str, pulls: list[dict]) -> None:
 
 
 def settle(base: str, branches: list[str], remotes: list[str]) -> bool:
-    """Leave no trace of a landed stack: its remote branches, its local ones.
-    The checkout ends on the merged base — on its branch, or, where another
-    worktree has that checked out, detached at `origin/<base>`: that worktree is
-    not the landing's to move.  True iff it ended detached."""
+    """Leave no trace of a landed stack. Where another worktree has the base checked
+    out, this one ends detached on it; returns whether it did."""
     for remote in remotes:
         subprocess.run(
             ["git", "push", "--quiet", "origin", "--delete", remote],
@@ -424,8 +376,6 @@ def settle(base: str, branches: list[str], remotes: list[str]) -> bool:
 def prepare(
     args, *, landing: bool
 ) -> tuple[str, str, list[str], list[str], list[dict]]:
-    """Everything parking and landing share: the transaction's stack published,
-    every member's pull request in place, the stack linked."""
     base = resolve_base_or_exit()
     branch = current_branch()
     if branch is None or not is_tx_branch(branch):
