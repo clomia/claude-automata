@@ -32,6 +32,7 @@ class GitHub:
         self.refused = ()  # reads the token has no permission for
         self.broken = ()  # reads that fail for any other reason
         self.awaiting_approval = False  # a run held for one, completed on paper
+        self.app_first = 0  # polls of a new head that show an App's check alone
         self.landed_as = {}
 
     def gate(self, number):
@@ -70,6 +71,14 @@ class GitHub:
                 "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/7",
             }
 
+        shown = run(self.origin, "rev-parse", f"refs/heads/{pull['head']}")
+        polls = pull.setdefault("polls", {})
+        state = (shown, pull["draft"])
+        polls[state] = polls.get(state, 0) + 1
+        if polls[state] <= self.app_first:
+            verdict = "pending" if polls[state] == 1 else "pass"
+            app = {**check("scanner", verdict, 0), "workflowName": ""}
+            return [{**app, "detailsUrl": "https://app.example"}]
         if pull["draft"] and not pull.get("opening"):
             pull["opening"] = "pass"  # the run of the opening shows up a poll later
             return []
@@ -581,6 +590,23 @@ def test_a_landing_that_ended_waiting_parks_as_a_draft(world, monkeypatch, capsy
     assert not github.pulls[1]["draft"]
     assert close(monkeypatch, capsys, stack.park, "a")[1] == "parked tx-a: #1 (draft)\n"
     assert github.pulls[1]["draft"]
+
+
+def test_an_apps_early_check_does_not_speak_for_the_runs_still_to_come(
+    world, monkeypatch, capsys
+):
+    """Seen 2026-12: the App's check came first and passed while no workflow run was
+    listed yet, and the landing took that for a green head — after the mark of ready
+    and after the push of a fix alike."""
+    repo, github = world
+    work(repo, monkeypatch, capsys, "a")
+    github.app_first, github.gated_outcome = 3, "fail"
+    for _ in range(2):
+        code, _, err = close(monkeypatch, capsys, stack.land, "a")
+        assert code == 1 and "failing checks: gated" in err and github.merged() == []
+        run(repo, "commit", "-q", "--amend", "-m", "feat(x): a fix that is none")
+    github.pulls[1]["gated"] = "pass"
+    assert close(monkeypatch, capsys, stack.land, "a")[0] == 0
 
 
 @pytest.mark.parametrize(
