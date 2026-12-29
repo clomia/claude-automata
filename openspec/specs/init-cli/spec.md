@@ -323,8 +323,7 @@ NOT). init이 settings에 쓰는 내용의 home은 하나여야 한다(MUST): me
 ### Requirement: Init은 전제조건을 settings에 합쳐 쓴다
 
 `init`은 target repo의 `.claude/settings.json`에 다음을 merge-write해야 한다(SHALL): `autoMemoryEnabled=false`, `autoCompactEnabled=true`,
-`autoCompactWindow=1000000`, `idleCompaction=false`, `model="opus[1m]"`, `env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH="5"`,
-`env.CLAUDE_CODE_RETRY_WATCHDOG="1"`. 기존 파일의 다른 key와 `permissions`·`env`의 다른 하위 key는 보존해야 한다(MUST). 재실행은
+`autoCompactWindow=1000000`, `idleCompaction=false`, `model="opus[1m]"`, `env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH="5"`. 기존 파일의 다른 key와 `permissions`·`env`의 다른 하위 key는 보존해야 한다(MUST). 재실행은
 idempotent해야 한다(MUST).
 
 #### Scenario: settings 파일 부재
@@ -355,4 +354,4 @@ idempotent해야 한다(MUST).
 #### Scenario: 한도에 닿은 turn
 
 - **WHEN** 그런 session의 turn이 usage limit에 닿으면
-- **THEN** turn은 메뉴로 끝나지 않고 풀릴 때까지 기다린다
+- **THEN** 기다림은 harness의 것이고, init은 그것을 바꾸는 key를 쓰지 않는다
