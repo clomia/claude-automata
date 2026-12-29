@@ -101,7 +101,7 @@ heartbeat as in any armed loop.
 
 While something alive will wake the session, a stop of an armed own-rest loop SHALL pass with no output when a
 person's words opened or joined its turn, whatever the turn did. The question it leaves open SHALL be asked at the
-end of the next turn no person opened, or once thirty minutes pass without a turn's end, whichever comes first. A
+end of the next turn no person opened, or after thirty minutes of silence — never while a turn is under way. A
 command of the loop's own is no person's words. Where the harness does not say who opened a turn, none counts as a
 person's.
 
@@ -117,8 +117,13 @@ person's.
 
 #### Scenario: The person left
 
-- **WHEN** thirty minutes pass after a person's turn that used a tool, and no turn has ended since
+- **WHEN** thirty minutes pass after a person's turn that used a tool, and no turn has opened since
 - **THEN** the session is woken with the hold, and an answer without a tool call lets it rest
+
+#### Scenario: Work is under way when the wait ends
+
+- **WHEN** the thirty minutes end while a turn opened since is still running
+- **THEN** nothing reaches that turn, and its own end is judged as any other
 
 #### Scenario: Nothing is owed
 

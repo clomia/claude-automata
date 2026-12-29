@@ -1005,6 +1005,17 @@ def heartbeat_arm() -> None:
         sys.stdout.write(f"{ws.session_id} {nonce} {seconds}")
 
 
+def turn_opened_since_arm(ws: Workspace) -> bool:
+    """True iff a turn opened after the one that left a question waiting: the
+    gauge rewrites the person's mark, or takes it down, as each turn opens.  The
+    silence is over then, and that turn's own end asks or leaves a new timer."""
+    try:
+        spoken = ws.spoken_path.stat().st_mtime
+        return spoken > ws.heartbeat_nonce_path.stat().st_mtime
+    except OSError:
+        return True
+
+
 def heartbeat_fire() -> None:
     """Second phase of the heartbeat timer: wake the session or stand down.
 
@@ -1015,8 +1026,9 @@ def heartbeat_fire() -> None:
     session was silent for the whole interval: exit 2 delivers HEARTBEAT_NOTICE
     as the wake (asyncRewake), and the woken turn's own end — a stop, or
     another failure while the API still refuses — arms the next timer.  A timer
-    that carried a question delivers the hold instead: the loop is asked, and
-    answering it without a tool call lets it rest.
+    that carried a question delivers the hold instead — the loop is asked, and
+    answering it without a tool call lets it rest — and stands down as well when
+    a turn is under way: a question never lands in the middle of work.
     """
     if len(sys.argv) < 3:
         sys.exit(0)
@@ -1029,6 +1041,8 @@ def heartbeat_fire() -> None:
     if not ws.active_path.exists() or current != nonce:
         sys.exit(0)
     if nonce.startswith(QUESTION_NONCE):
+        if turn_opened_since_arm(ws):
+            sys.exit(0)
         hand_hold(ws, read_anchor(ws), rest=True)
     sys.stderr.write(HEARTBEAT_NOTICE)
     sys.exit(2)
