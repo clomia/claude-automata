@@ -1041,43 +1041,64 @@ class TestOwnRest:
         arrange_anchor(tmp_path, monkeypatch, [], anchor=anchor)
         (tmp_path / "s1_tool_batch").unlink()
 
-    def test_it_is_asked_once_after_work_then_rests(
+    def turn_ends(self, monkeypatch, capsys, *, tools_of=None, background=(MONITOR,)):
+        """One turn from its opening to its end: what the stop answers, and what
+        the heartbeat hook beside it hands the runner."""
+        Workspace.from_env("s1").turn_path.touch()
+        if tools_of is not None:
+            who = {"agent_id": "a1"} if tools_of == "a subagent" else {}
+            run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT, **who)
+        event = {**self.EVENT, "background_tasks": list(background)}
+        code, out, err = run_hook(stop, monkeypatch, capsys, **event)
+        assert out == "" and bool(err) is (code == 2)
+        handoff = run_hook(heartbeat_arm, monkeypatch, capsys, **event)[1].split()
+        return code, handoff
+
+    def fires(self, monkeypatch, capsys, handoff):
+        monkeypatch.setattr("sys.argv", ["heartbeat-fire", *handoff[:2]])
+        return run_hook(heartbeat_fire, monkeypatch, capsys)
+
+    def test_work_is_asked_about_once_when_silence_falls(
         self, tmp_path, monkeypatch, capsys
     ):
-        """One session's day beside a living monitor.  Work earns one question;
-        a turn that used no tool since — the answer to it, an event that asked
-        for nothing, a person's sentence — ends as it is."""
+        """One session's day beside a living monitor.  No stop after work is
+        held: the question waits out a silence on a timer of its own, each turn
+        end begins the wait anew, and a turn that did nothing since the question
+        owes none.  Only a loop launched or resumed that did nothing is asked at
+        its stop."""
         self.launch_state(tmp_path, monkeypatch)
 
-        def turn_ends(*, tools_of=None, background=(MONITOR,)):
-            if tools_of is not None:
-                who = {"agent_id": "a1"} if tools_of == "a subagent" else {}
-                run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT, **who)
-            code, out, err = run_hook(
-                stop,
-                monkeypatch,
-                capsys,
-                **self.EVENT,
-                background_tasks=list(background),
-                session_crons=[],
-            )
-            assert out == "" and bool(err) is (code == 2)
-            assert "answer without a tool call: the loop rests" in err or code == 0
-            return code
+        def turn_ends(**turn):
+            return self.turn_ends(monkeypatch, capsys, **turn)
 
-        held, rests = 2, 0
-        assert turn_ends() == held  # launched with nothing to do
-        assert turn_ends() == rests
-        assert turn_ends() == rests  # an event, or a person's sentence
-        assert turn_ends(tools_of="main") == held
-        assert turn_ends(tools_of="main") == held  # the question turned up more
-        assert turn_ends() == rests
+        def fires(handoff):
+            return self.fires(monkeypatch, capsys, handoff)
+
+        assert turn_ends() == (2, [])  # launched, and nothing done
+        assert turn_ends() == (0, [])  # its answer, or an event that asked nothing
+
+        code, first = turn_ends(tools_of="main")
+        assert (code, first[2]) == (0, str(QUIET_SECONDS))
+        code, second = turn_ends(tools_of="main")  # another event, close behind
+        code, last = turn_ends()  # one that needed no tool: still owed
+        assert (code, last[2]) == (0, str(QUIET_SECONDS))
+        assert fires(first) == fires(second) == (0, "", "")
+        code, _, err = fires(last)
+        assert code == 2 and err.startswith("Re-read your anchor")
+        assert "answer without a tool call: the loop rests" in err
+        assert turn_ends() == (0, [])  # one question for them all
+
         worker = {"type": "subagent", "status": "running"}
-        assert turn_ends(tools_of="main", background=(MONITOR, worker)) == rests
-        assert turn_ends(tools_of="a subagent") == held  # its result is in
-        assert turn_ends(tools_of="a subagent") == rests
+        code, handoff = turn_ends(tools_of="main", background=(MONITOR, worker))
+        assert (code, handoff[2]) == (0, str(HEARTBEAT_SECONDS))
+        code, handoff = turn_ends(tools_of="a subagent")  # its result is in
+        assert (code, handoff[2]) == (0, str(QUIET_SECONDS))
+        assert fires(handoff)[0] == 2
+        assert turn_ends(tools_of="a subagent") == (0, [])
 
+        assert turn_ends(tools_of="main")[0] == 0
         satisfy_prerequisites(tmp_path, monkeypatch)
+        later = time.time() + 5
         run_hook(
             on_command,
             monkeypatch,
@@ -1086,8 +1107,22 @@ class TestOwnRest:
             command_name="ploop:on",
             permission_mode="bypassPermissions",
         )
-        assert turn_ends() == held  # a resumed loop is asked again
+        os.utime(tmp_path / "s1_active", (later, later))
+        assert turn_ends() == (2, [])  # a resumed loop is called to work
         assert (tmp_path / "s1_active").exists()
+
+    def test_a_question_never_lands_in_a_turn(self, tmp_path, monkeypatch, capsys):
+        """A request sent since the timer was left stands it down, and the
+        question stays owed.  Where the gauge does not run no request is known,
+        and the question comes all the same."""
+        self.launch_state(tmp_path, monkeypatch)
+        ws = Workspace.from_env("s1")
+        _, handoff = self.turn_ends(monkeypatch, capsys, tools_of="main")
+        ws.turn_path.touch()
+        assert self.fires(monkeypatch, capsys, handoff) == (0, "", "")
+        assert not ws.asked_path.exists()
+        ws.turn_path.unlink()
+        assert self.fires(monkeypatch, capsys, handoff)[0] == 2
 
     @pytest.mark.parametrize(
         ("anchor", "alive", "rests"),
@@ -1137,61 +1172,6 @@ class TestOwnRest:
         assert nonce != "an older timer's"
         assert left_a_timer is not rests
         assert beat(hook_event_name="StopFailure")[1] is True
-
-    def test_a_persons_turn_ends_with_its_answer_and_is_asked_later(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        """Whatever a turn a person opened did, its stop passes: the answer
-        stands last.  The question it owes is not lost — it waits out a silence
-        on a timer of its own, which hands over the hold, or for the next turn
-        nobody typed.  A turn that owes nothing leaves no timer."""
-        self.launch_state(tmp_path, monkeypatch)
-        ws = Workspace.from_env("s1")
-        alive = {"background_tasks": [MONITOR]}
-
-        def turn_ends(*, spoken, tool):
-            """The turn's stop and what its heartbeat hook hands the runner."""
-            if spoken:
-                ws.spoken_path.touch()
-            else:
-                ws.spoken_path.unlink(missing_ok=True)
-            if tool:
-                run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)
-            code = run_hook(stop, monkeypatch, capsys, **self.EVENT, **alive)[0]
-            handoff = run_hook(
-                heartbeat_arm, monkeypatch, capsys, **self.EVENT, **alive
-            )[1]
-            return code, handoff.split()
-
-        def fires(handoff):
-            monkeypatch.setattr("sys.argv", ["heartbeat-fire", *handoff[:2]])
-            return run_hook(heartbeat_fire, monkeypatch, capsys)
-
-        assert turn_ends(spoken=False, tool=True) == (2, [])
-        assert turn_ends(spoken=True, tool=False) == (0, [])  # nothing owed
-        code, handoff = turn_ends(spoken=True, tool=True)
-        assert (code, handoff[2]) == (0, str(QUIET_SECONDS))
-        assert turn_ends(spoken=False, tool=False) == (2, [])  # an event: asked now
-        assert fires(handoff)[0] == 0  # and the waiting timer stands down
-
-        for opened_by_a_person in (True, False):  # a turn is under way: no silence
-            code, handoff = turn_ends(spoken=True, tool=True)
-            if opened_by_a_person:
-                later = time.time() + 5
-                os.utime(ws.spoken_path, (later, later))
-            else:
-                ws.spoken_path.unlink()
-            assert fires(handoff) == (0, "", "")
-            assert not ws.asked_path.exists()  # still owed at that turn's end
-
-        code, handoff = turn_ends(spoken=True, tool=True)
-        code, _, err = fires(handoff)  # the talk is over
-        assert code == 2 and err.startswith("Re-read your anchor")
-        assert "answer without a tool call: the loop rests" in err
-        assert turn_ends(spoken=False, tool=False) == (0, [])
-
-        ws.spoken_path.touch()  # nothing alive to wake it: held, whoever spoke
-        assert run_hook(stop, monkeypatch, capsys, **self.EVENT)[0] == 2
 
 
 # ── compaction preparation ──
@@ -1311,14 +1291,14 @@ class TestCompactionPreparation:
 
     def test_the_gauge_leaves_the_marks_the_hooks_judge_by(self, tmp_path, monkeypatch):
         """The gauge module is the other half of two marks, in another
-        language: an armed session's agent within the same margin, and a turn a
-        person opened.  A name or a figure changed on one side alone silences
+        language: an armed session's agent within the same margin, and a turn
+        under way.  A name or a figure changed on one side alone silences
         it.  And it is the plugin's one module: Claude Code refuses to load a
         plugin that lists a second (2.1.354)."""
         ws, _, _ = self.arm(tmp_path, monkeypatch)
         hooks = Path(__file__).parents[1] / "hooks"
         gauge = (hooks / "gauge.ts").read_text()
-        marks = (ws.active_path, ws.compacting_path("${agent}"), ws.spoken_path)
+        marks = (ws.active_path, ws.compacting_path("${agent}"), ws.turn_path)
         for path in marks:
             assert "${session}" + path.name.removeprefix(ws.session_id) in gauge
         assert "[^A-Za-z0-9_-]" in gauge

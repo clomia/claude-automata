@@ -133,11 +133,12 @@ class Workspace:
         return self.path("asked")
 
     @property
-    def spoken_path(self) -> Path:
-        """Stands while the latest turn is one a person's words opened — left by
-        hooks/gauge.ts, the only one told; its absence says nothing more than
-        that nobody is known to have spoken (decision 30)."""
-        return self.path("spoken")
+    def turn_path(self) -> Path:
+        """Stands from the main agent's first request after a stop to its next
+        stop: a turn is under way, or was cut — left by hooks/gauge.ts, taken down
+        by the stop.  A stop another hook held is followed by a request too.  Its
+        absence says no more than that no request is known (decision 30)."""
+        return self.path("turn")
 
     @property
     def heartbeat_nonce_path(self) -> Path:
@@ -245,7 +246,6 @@ class Workspace:
             self.heartbeat_nonce_path,
             self.tool_batch_path,
             self.asked_path,
-            self.spoken_path,
             self.advice_path,
             self.narration_path,
             self.candidates_path,
