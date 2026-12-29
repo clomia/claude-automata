@@ -1,6 +1,6 @@
 name: test
 
-# The tx CI gate (plugins/tx/references/ci-gate.md): both jobs run once per landing.
+# The tx CI gate (plugins/tx/references/ci-gate.md): the jobs run once per landing.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -38,3 +38,33 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.1
       - run: uv run pytest -q
       - run: uv run ruff check
+
+  # Landing publishes, so no landing is too light for this one.
+  live-session:
+    if: >-
+      ${{ !github.event.pull_request.draft
+          && (github.event.pull_request.stack == null
+              || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        claude-code: [floor, latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: install Claude Code
+        run: |
+          release=latest
+          if [ "${{ matrix.claude-code }}" = floor ]; then
+            release=$(uv run python -c "from claude_automata.settings import CLAUDE_CODE_FLOOR as f; print(*f, sep='.')")
+          fi
+          npm install --silent --prefix "$RUNNER_TEMP/claude" "@anthropic-ai/claude-code@$release"
+          "$RUNNER_TEMP/claude/node_modules/.bin/claude" --version
+      - run: uv run python tests/live_session.py --claude "$RUNNER_TEMP/claude/node_modules/.bin/claude" --released HEAD^1

@@ -1240,8 +1240,8 @@ class TestNamedMemory:
             assert self.heard(monkeypatch, capsys, remember) == ""
 
     def test_a_new_session_starts_with_it(self, tmp_path, monkeypatch, capsys):
-        """The page outlives the session: the launch lays it, within the one
-        context it has."""
+        """The page outlives the session: the launch lays it, in a context of its
+        own beside the anchor's."""
         self.loop(tmp_path, monkeypatch, "page.md")
         (tmp_path / "s1_active").unlink()
         satisfy_prerequisites(tmp_path, monkeypatch)
@@ -1257,9 +1257,65 @@ class TestNamedMemory:
             "permission_mode": "bypassPermissions",
         }
         (project / "page.md").write_text("y" * 30_000)
-        told = self.heard(monkeypatch, capsys, launch, **event)
-        assert told.startswith("The advisor loop is active.")
+        told = self.heard(monkeypatch, capsys, remember, **event)
         assert "yyy" in told and "It goes on" in told and len(told) == 10_000
+        told = self.heard(monkeypatch, capsys, launch, **event)
+        assert told.startswith("The advisor loop is active.") and "yyy" not in told
+
+
+class TestLaunchByFile:
+    """A launch may name the file its anchor lives in; the file is read each time."""
+
+    def arrange(self, tmp_path, monkeypatch):
+        satisfy_prerequisites(tmp_path, monkeypatch)
+        monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+        return Path(os.environ["CLAUDE_PROJECT_DIR"])
+
+    def launch(self, monkeypatch, capsys, args, entry=launch):
+        out = run_hook(
+            entry,
+            monkeypatch,
+            capsys,
+            session_id="s1",
+            command_name="ploop:launch",
+            command_args=args,
+            permission_mode="bypassPermissions",
+        )[1]
+        said = json.loads(out) if out else {}
+        told = said.get("hookSpecificOutput", {}).get("additionalContext", "")
+        return told, said.get("reason", "")
+
+    def test_the_file_is_the_anchor_and_a_changed_one_takes_the_loop_over(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        project = self.arrange(tmp_path, monkeypatch)
+        file = project / "the anchor.md"
+        file.write_text("---\nend: own\nmemory: page.md\n---\nsail east\n")
+        (project / "page.md").write_text("what stands")
+        ws = Workspace.from_env("s1")
+        for name in ("the anchor.md", "@the anchor.md", str(file)):
+            told, _ = self.launch(monkeypatch, capsys, name)
+            assert told.endswith("sail east") and "No stop ends it" in told
+            assert ws.anchor_path.read_text() == file.read_text().strip()
+            assert "what stands" in self.launch(monkeypatch, capsys, name, remember)[0]
+            assert "as it stands" in self.launch(monkeypatch, capsys, name)[1]
+            ws.active_path.unlink()
+
+        self.launch(monkeypatch, capsys, "the anchor.md")
+        file.write_text("sail west " + "x" * 30_000)
+        told, _ = self.launch(monkeypatch, capsys, "the anchor.md")
+        assert "The advisor loop is active." in told and "It goes on" in told
+        assert len(told) == 10_000 and "sail west" in ws.anchor_path.read_text()
+        assert "/ploop:off" in self.launch(monkeypatch, capsys, "sail home")[1]
+
+    def test_a_name_without_a_file_is_not_an_anchor(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        self.arrange(tmp_path, monkeypatch)
+        for name in ("notes/anchor", "anchor.md", "~/no/such"):
+            assert "No anchor can be read" in self.launch(monkeypatch, capsys, name)[1]
+        assert not Workspace.from_env("s1").active_path.exists()
+        assert self.launch(monkeypatch, capsys, "Ship it.")[0]
 
 
 class TestInbox:

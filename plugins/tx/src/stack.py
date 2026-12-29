@@ -23,7 +23,6 @@ from src.repo import (
     fetch_base,
     git,
     is_parked,
-    is_tx_branch,
     note_branch,
     rebase_cmd,
     resolve_base_or_exit,
@@ -110,7 +109,7 @@ def pull_request(slug: str, remote: str) -> dict | None:
             "--state",
             "open",
             "--json",
-            "number,title,isDraft,labels",
+            "number,title,isDraft,labels,body",
         )
     )
     return rows[0] if rows else None
@@ -126,6 +125,7 @@ def ensure_pull_request(slug: str, remote: str, base: str, args, mark: str) -> d
             edit = ["pr", "edit", number, "--repo", slug, "--title", args.title]
             gh(*edit, *(given if args.body else []), payload=body)
             found["title"] = args.title
+            found["body"] = body if args.body else found.get("body")
         return found
     if not args.title:
         refuse("usage: a transaction with no pull request yet needs --title")
@@ -420,8 +420,8 @@ def prepare(
 ) -> tuple[str, str, list[str], list[str], list[dict]]:
     base = resolve_base_or_exit()
     branch = current_branch()
-    if branch is None or not is_tx_branch(branch):
-        refuse(f"On '{branch}', not a transaction branch — nothing to close here.")
+    if branch in (None, "HEAD", base):
+        refuse(f"On '{branch}' there is nothing to land: switch to the branch first.")
     if git("status", "--porcelain"):
         refuse(
             "Working tree is not clean: commit what belongs to the transaction first."
@@ -544,6 +544,10 @@ def land() -> None:
                 f"#{waiting} is still waiting on its checks — run land again.", PENDING
             )
         time.sleep(10)
+    for pr in pulls:
+        if MARK in (text := pr.get("body") or ""):  # it would end in the squash commit
+            edit = ("pr", "edit", str(pr["number"]), "--repo", slug, "--body-file", "-")
+            gh(*edit, payload=text.replace(MARK, "").rstrip())
     merge(slug, pulls)
     for name in retire_own_names(branches):
         print(f"origin/{name} stays: it holds a commit this transaction never had.")
