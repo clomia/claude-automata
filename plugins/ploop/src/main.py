@@ -66,7 +66,9 @@ from src.prompt import (
 )
 from src.state import (
     ADVISING,
+    CALLED,
     CONVERGED,
+    DUE,
     FRESH,
     Workspace,
     load_ledger,
@@ -246,6 +248,15 @@ KIND_KEPT = (
     " launched. Another kind is another loop — launch it."
 )
 
+# Compaction at a quiet point (decision 31).
+NO_REST_TO_COMPACT_IN = (
+    "Nothing was called: only an armed loop whose anchor declares its own rest"
+    " compacts at a quiet point."
+)
+COMPACTION_CALLED = (
+    "The context is compacted as this turn ends. Another tool call takes this back.\n"
+)
+
 
 def permission_denial(tool: str) -> str:
     return (
@@ -406,6 +417,9 @@ def close_cycle(ws: Workspace, event: dict) -> None:
             )
         ws.compacting_path(agent).unlink(missing_ok=True)
         ws.briefed_path(agent).unlink(missing_ok=True)
+        if agent == "main":
+            ws.full_path.unlink(missing_ok=True)
+            ws.compact_path.unlink(missing_ok=True)
     except OSError:
         pass
 
@@ -753,6 +767,19 @@ def worked_since_launch(ws: Workspace) -> bool:
         return False
 
 
+def own_command(ws: Workspace, entry: str) -> str:
+    """The Bash call by which the main agent reaches an entry of its loop."""
+    return f'"{RUNNER}" {entry} --data-dir "{ws.data_dir}" --session "{ws.session_id}"'
+
+
+def compaction_due(ws: Workspace) -> bool:
+    """True iff the main agent called for a compaction and did nothing since."""
+    try:
+        return ws.compact_path.read_text() == DUE
+    except OSError:
+        return False
+
+
 def hand_hold(ws: Workspace, anchor: str, rest: bool | None) -> None:
     """Hand an own-end loop's stop back with the hold, and end the hook (exit 2).
     An own-rest loop — `rest` not None — is thereby asked."""
@@ -765,6 +792,8 @@ def hand_hold(ws: Workspace, anchor: str, rest: bool | None) -> None:
             deadline=deadline_status(anchor, datetime.now().astimezone()),
             amended=ws.amended_path.exists(),
             may_rest=rest,
+            full=ws.full_path.read_text() if ws.full_path.exists() else "",
+            compact_command=own_command(ws, "compact-at-rest"),
         )
     )
     sys.exit(2)
@@ -808,6 +837,9 @@ def stop() -> None:
     if not ws.active_path.exists():
         sys.exit(0)
     ws.turn_path.unlink(missing_ok=True)
+    anchor = read_anchor(ws)
+    if not may_rest(anchor, event):
+        ws.compact_path.unlink(missing_ok=True)
 
     # Loops launched before provenance recording, or before the memory existed,
     # converge here: every stop of an active loop backfills the launch
@@ -824,10 +856,12 @@ def stop() -> None:
     # that was asked and has done nothing since has answered: the stop passes,
     # the loop still armed.  So does a stop after work — what it owes is asked
     # once silence falls (heartbeat_arm).  A loop launched or resumed that did
-    # nothing is asked at once: that was a call to work.
-    anchor = read_anchor(ws)
+    # nothing is asked at once: that was a call to work.  A call to compact says
+    # that no matter is open: it has answered the question, too.
     if own_end(anchor):
         rest = may_rest(anchor, event) if own_rest(anchor) else None
+        if compaction_due(ws):
+            ws.asked_path.touch()
         if rest and (ws.asked_path.exists() or worked_since_launch(ws)):
             sys.exit(0)
         hand_hold(ws, anchor, rest)
@@ -1010,7 +1044,8 @@ def heartbeat_arm() -> None:
     nonce, seconds = uuid.uuid4().hex, HEARTBEAT_SECONDS
     failed = event.get("hook_event_name") == "StopFailure"
     rests = not failed and may_rest(read_anchor(ws), event)
-    owes = rests and worked_since_launch(ws) and not ws.asked_path.exists()
+    answered = ws.asked_path.exists() or compaction_due(ws)
+    owes = rests and worked_since_launch(ws) and not answered
     if owes:
         nonce, seconds = QUESTION_NONCE + nonce, QUIET_SECONDS
     ws.heartbeat_nonce_path.write_text(nonce)
@@ -1152,7 +1187,8 @@ def post_tool_batch() -> None:
 
     The main agent's tool batch stamps the marker the next stop reads to tell a
     working round from a bare one (worked_since_arm), and takes down the one that
-    says an own-rest loop did nothing since it was asked.
+    says an own-rest loop did nothing since it was asked.  A call to compact is
+    due once the batch that made it is over, and taken back by the next one.
 
     Every tool batch of the main agent and of each subagent ends here, ahead of
     the agent's next request, so the brief rides additionalContext into the
@@ -1172,6 +1208,11 @@ def post_tool_batch() -> None:
         try:
             ws.tool_batch_path.touch()
             ws.asked_path.unlink(missing_ok=True)
+            if ws.compact_path.exists():
+                if ws.compact_path.read_text() == CALLED:
+                    ws.compact_path.write_text(DUE)
+                else:
+                    ws.compact_path.unlink()
         except OSError:
             pass
     if loop_agent(event):
@@ -1235,10 +1276,7 @@ def rebalance_command() -> None:
         "UserPromptExpansion",
         format_rebalance_brief(
             records=records,
-            amend_command=(
-                f'"{RUNNER}" amend-anchor --data-dir "{ws.data_dir}"'
-                f' --session "{ws.session_id}"'
-            ),
+            amend_command=own_command(ws, "amend-anchor"),
             focus=command_text(event),
         ),
     )
@@ -1289,6 +1327,26 @@ def amend_anchor() -> None:
     ws.amended_path.touch()
     ws.amend_token_path.unlink(missing_ok=True)
     sys.stdout.write("The anchor is amended.\n")
+
+
+def compact_at_rest() -> None:
+    """compact-at-rest --data-dir D --session S: the main agent's answer that no
+    matter is open and its context may go (decision 31).  The hold names the
+    call; it is no hook and reads no event.
+
+    It leaves the call and nothing else: hooks/gauge.ts, which alone can,
+    compacts as the turn ends — if the call still stands by then.
+    """
+    parser = argparse.ArgumentParser(prog="ploop-hook compact-at-rest")
+    parser.add_argument("--data-dir", required=True)
+    parser.add_argument("--session", required=True)
+    args = parser.parse_args()
+    ws = Workspace(Path(args.data_dir), args.session)
+    if not (ws.active_path.exists() and own_rest(read_anchor(ws))):
+        sys.stderr.write(NO_REST_TO_COMPACT_IN + "\n")
+        sys.exit(1)
+    ws.compact_path.write_text(CALLED)
+    sys.stdout.write(COMPACTION_CALLED)
 
 
 def guard() -> None:

@@ -33,6 +33,7 @@ from src.main import (
     QUIET_SECONDS,
     amend_anchor,
     awaits_background,
+    compact_at_rest,
     compact_note,
     guard,
     heartbeat_arm,
@@ -55,6 +56,7 @@ from src.prompt import format_memory_notice
 from src.state import (
     ADVISING,
     CONVERGED,
+    DUE,
     FRESH,
     Workspace,
     load_ledger,
@@ -1174,6 +1176,76 @@ class TestOwnRest:
         assert beat(hook_event_name="StopFailure")[1] is True
 
 
+class TestCompactionAtRest:
+    EVENT: ClassVar = {"session_id": "s1", "transcript_path": "/t.jsonl"}
+
+    def asked(self, tmp_path, monkeypatch, capsys, *, anchor=OWN_REST_ANCHOR):
+        """A loop whose context is filling, asked in a silence after work."""
+        arrange_anchor(tmp_path, monkeypatch, [], anchor=anchor)
+        ws = Workspace.from_env("s1")
+        ws.full_path.write_text("72")
+        ws.heartbeat_nonce_path.write_text("ask-1")
+        monkeypatch.setattr("sys.argv", ["heartbeat-fire", "s1", "ask-1"])
+        return ws, run_hook(heartbeat_fire, monkeypatch, capsys)[2]
+
+    def calls(self, tmp_path, monkeypatch, capsys):
+        """The main agent runs what the hold named, as one tool batch."""
+        argv = ["compact-at-rest", "--data-dir", str(tmp_path), "--session", "s1"]
+        monkeypatch.setattr("sys.argv", argv)
+        code = 0
+        try:
+            compact_at_rest()
+        except SystemExit as refusal:
+            code = refusal.code
+        capsys.readouterr()
+        run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)
+        return code
+
+    def turn_ends(self, monkeypatch, capsys, *also):
+        """The stop's answer, and whether its heartbeat hook left a timer."""
+        event = {**self.EVENT, "background_tasks": [MONITOR, *also]}
+        code = run_hook(stop, monkeypatch, capsys, **event)[0]
+        return code, bool(run_hook(heartbeat_arm, monkeypatch, capsys, **event)[1])
+
+    def test_the_call_stands_only_as_the_turns_last_act(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Too early is the worse mistake: whatever comes after the call — a tool,
+        work left in the background — takes it back, and the question stays owed.
+        A call that stands has answered it."""
+        ws, hold = self.asked(tmp_path, monkeypatch, capsys)
+        assert "This context is 72% full" in hold
+        assert f'compact-at-rest --data-dir "{tmp_path}" --session "s1"' in hold
+
+        self.calls(tmp_path, monkeypatch, capsys)
+        run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)
+        assert self.turn_ends(monkeypatch, capsys) == (0, True)
+        assert not ws.compact_path.exists()
+
+        self.calls(tmp_path, monkeypatch, capsys)
+        worker = {"type": "subagent", "status": "running"}
+        self.turn_ends(monkeypatch, capsys, worker)
+        assert not ws.compact_path.exists()
+
+        self.calls(tmp_path, monkeypatch, capsys)
+        assert self.turn_ends(monkeypatch, capsys) == (0, False)
+        assert ws.compact_path.read_text() == "due"  # what the gauge looks for
+        run_hook(reanchor, monkeypatch, capsys, **self.EVENT, source="compact")
+        assert not (ws.compact_path.exists() or ws.full_path.exists())
+        assert self.turn_ends(monkeypatch, capsys) == (0, False)
+
+    def test_only_a_loop_that_may_rest_is_offered_it(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """Any other loop has a matter open for as long as it runs."""
+        ws, _ = self.asked(tmp_path, monkeypatch, capsys, anchor=OWN_END_ANCHOR)
+        event = {**self.EVENT, "background_tasks": [MONITOR]}
+        hold = run_hook(stop, monkeypatch, capsys, **event)[2]
+        assert "Re-read your anchor" in hold and "full" not in hold
+        assert self.calls(tmp_path, monkeypatch, capsys) == 1
+        assert not ws.compact_path.exists()
+
+
 # ── compaction preparation ──
 
 WINDOW = 967_000  # where the session's model compacts
@@ -1290,19 +1362,25 @@ class TestCompactionPreparation:
         assert run_hook(post_tool_batch, monkeypatch, capsys, **main) == (0, "", "")
 
     def test_the_gauge_leaves_the_marks_the_hooks_judge_by(self, tmp_path, monkeypatch):
-        """The gauge module is the other half of two marks, in another
-        language: an armed session's agent within the same margin, and a turn
-        under way.  A name or a figure changed on one side alone silences
+        """The gauge module is the other half of these marks, in another
+        language.  A name or a figure changed on one side alone silences
         it.  And it is the plugin's one module: Claude Code refuses to load a
         plugin that lists a second (2.1.354)."""
         ws, _, _ = self.arm(tmp_path, monkeypatch)
         hooks = Path(__file__).parents[1] / "hooks"
         gauge = (hooks / "gauge.ts").read_text()
-        marks = (ws.active_path, ws.compacting_path("${agent}"), ws.turn_path)
+        marks = (
+            ws.active_path,
+            ws.compacting_path("${agent}"),
+            ws.turn_path,
+            ws.full_path,
+            ws.compact_path,
+        )
         for path in marks:
             assert "${session}" + path.name.removeprefix(ws.session_id) in gauge
         assert "[^A-Za-z0-9_-]" in gauge
         assert f"const MARGIN = {PREPARE_MARGIN_TOKENS:_}\n" in gauge
+        assert f"!== '{DUE}'" in gauge
         modules = json.loads((hooks / "hooks.json").read_text())["modules"]
         assert modules == ["./gauge.ts"]
 

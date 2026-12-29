@@ -5,23 +5,23 @@
 See proposal.md — Why; 요구는 specs/unattended-runs. 실측은
 `docs/research/unattended-dialogs-2026.md`(2.1.283). 제약: plugin은 settings를 쓰지 않는다(ploop 결정
 12, plugin `settings.json`은 `agent`·`subagentStatusLine`만 적용). plugin 상태는 자기
-`CLAUDE_PLUGIN_DATA`에만 둔다(root 접면 계약 — project-unit 격리). 선례: lora worker의 hook 네 개
+`CLAUDE_PLUGIN_DATA`에만 둔다(root 접면 계약 — project-unit 격리). 선례: 한 소비자 worker의 hook 네 개
 (PreToolUse shell guard·PermissionRequest catch-all·Elicitation decline·Notification stall log)와
 `EnterPlanMode` deny·AskUserQuestion timeout.
 
 ## Goals / Non-Goals
 
 **Goals:** 무인 run 중 사람을 기다리는 dialog가 0이다 — 답할 수 있는 것은 즉시 답하고, 답할 수 없는
-것은 기록된다. lora의 해당 장치가 plugin으로 대체돼 하류에서 걷힐 수 있다.
+것은 기록된다. 그 소비자의 해당 장치가 plugin으로 대체돼 하류에서 걷힐 수 있다.
 
-**Non-Goals:** harness의 wake 억제(clomia/claude-automata #146) — session 밖 기계(lora daemon)의 몫.
+**Non-Goals:** harness의 wake 억제(clomia/claude-automata #146) — session 밖 기계(운영 도구의 daemon)의 몫.
 heartbeat sleeper 누적 — 별개 결함. dialog 기한·usage-limit 설정의 provision — user scope라 plugin이
 줄 수 없고, 기본값이 이미 무인에 맞다(`autoContinueAtUsageLimit` true, `dialogExpiry` 5m).
 
 ## Decisions
 
 1. **무인의 범위는 run의 armed 구간이 아니라 run을 시작한 session 전체다.** armed 구간만 지키면
-   `/ploop:off` 뒤의 turn이 무방비다 — lora의 정지는 off 뒤 shutdown prompt로 무인 turn을 하나 더
+   `/ploop:off` 뒤의 turn이 무방비다 — 그 소비자의 정지는 off 뒤 shutdown prompt로 무인 turn을 하나 더
    돌리고(릴리스·push·maintain), 그 turn의 권한 요청은 정지 ceiling까지 멈춘다. 사람이 개입할 일은
    바닐라 session의 몫이라는 전제(owner)가 경계를 session으로 정한다. ploop은 "launch한 적 있다"를
    이미 가진 사실 — `{session}_anchor.md` 존재(launch만 쓰고 아무도 지우지 않는다) — 로 읽는다: 같은
@@ -35,7 +35,7 @@ heartbeat sleeper 누적 — 별개 결함. dialog 기한·usage-limit 설정의
    승인은 사람의 것이고, 무인 계약은 기다림만 없앤다. 사유는 tool에 맞춘다: 질문 → 스스로 결정·가정
    명시·계속, 그 밖 → 같은 형태 재시도 금지·승인 불요로 고치거나 미완으로 두고 계속 + 삭제의 절대 경로
    규칙(에이전트는 critical-path 판정 기준을 모른다).
-3. **lora의 shell pre-guard는 옮기지 않는다.** 그것은 harness의 critical-path 판정을 shell로 재구현한
+3. **소비자의 shell pre-guard는 옮기지 않는다.** 그것은 harness의 critical-path 판정을 shell로 재구현한
    것이다 — root canon이 부채로 규정하는 형태 열거다. harness가 판정해 PermissionRequest로 보내면 같은
    deny가 즉시 난다(실측). 잃는 것은 조금 이른 deny 시점뿐이다.
 4. **mode 검사는 hook 입력의 `permission_mode`로 한다(effective).** 결정 18의 "effective 우선"과 같다 —
@@ -79,5 +79,5 @@ heartbeat sleeper 누적 — 별개 결함. dialog 기한·usage-limit 설정의
 ## Migration Plan
 
 도입처는 `uvx claude-automata@latest init` 재실행으로 무효 mode가 걷힌다. 운영자는 무인 run용 session을
-`claude --permission-mode bypassPermissions`로 연다(또는 user settings). lora는 이 version을 pin한 뒤
+`claude --permission-mode bypassPermissions`로 연다(또는 user settings). 그 소비자는 이 version을 pin한 뒤
 중복 장치를 걷는다(follow-up change).

@@ -286,6 +286,8 @@ def format_hold(
     deadline: str = "",
     amended: bool = False,
     may_rest: bool | None = None,
+    full: str = "",
+    compact_command: str = "",
 ) -> str:
     """An own-end loop's hand-back of a stop: the standing directive with
     everything of the narrator and the advisor taken out (decision 26).  It names
@@ -294,7 +296,10 @@ def format_hold(
     information; with no advisor to enforce it, no branch closes on an expiry.
     The addresses close it, as they close the directive.  `may_rest` is set for an
     anchor that declares its own rest: whether something alive would wake the
-    session — the rest is offered, or what it lacks is named (decision 30)."""
+    session — the rest is offered, or what it lacks is named (decision 30).  With
+    the rest comes, once the context is `full` percent of the way to its
+    compaction, the offer to have it now: what this context still holds alone the
+    agent alone can tell, and too early loses more than too late (decision 31)."""
     lines = [
         *self_audit(amended),
         "Nothing remains -> do what your anchor says comes next.",
@@ -304,6 +309,16 @@ def format_hold(
             "Only waiting remains -> answer without a tool call: the loop rests"
             " until something wakes you."
         )
+        if full:
+            lines.append(
+                f"This context is {full}% full. Only waiting remains, and all of it"
+                " can be taken up again from the loop memory, a file or a record ->"
+                " clear what your work left behind, bring the loop memory up to date,"
+                f" then run as your last act:\n{compact_command}\nThe context is"
+                " compacted as this turn ends. A change half made, a result you go on"
+                " with, a talk still going on, a text needed as it stands -> leave it:"
+                " there is room, and what a compaction takes does not come back."
+            )
     elif may_rest is not None:
         lines.append(
             "Only waiting remains -> first set up what will wake you, a monitor or"

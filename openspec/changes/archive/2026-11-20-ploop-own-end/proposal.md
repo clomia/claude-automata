@@ -6,9 +6,9 @@ ploop의 멈춤 방지 장치(launch 검사·dialog guard·background gate·hear
 기계다: armed 정지를 되돌리는 길은 standing directive 하나이고, 그것은 narrator 호출(무조건)과 advisor
 호출을 싣는다. 어떤 switch도 장치만 arm하지 않는다. 그래서 끝이 loop 밖에 있는 anchor도 감사를 산다.
 
-- **끝이 운영 도구의 완료 command인 무인 session** — Lora worker의 run은 `done(run)`으로 끝나고 daemon이
+- **끝이 운영 도구의 완료 command인 무인 session** — 한 운영 도구의 worker run은 `done(run)`으로 끝나고 daemon이
   session을 접는다. anchor가 "아무도 인증하지 않는다"고 말해도 launch notice와 매 directive가 그 반대를
-  말한다. 완료 command 앞에서 멈춘 session이 loop를 돌았다(Lora 실측 2026-11, transcript census·청구
+  말한다. 완료 command 앞에서 멈춘 session이 loop를 돌았다(실측 2026-11, transcript census·청구
   기록): 짧은 run 셋에서 각 $10–18·6–10분, 긴 run 하나에서 narrator 482 요청·37분.
 - **purpose anchor** — 완수가 없어 advisor의 completion verdict가 대상이 아니고(advisor instruction),
   결정 22는 purpose의 cadence 설계를 선행 과제로 남겼다. narrator·advisor는 purpose loop에서 멈춤 방지
@@ -58,5 +58,5 @@ anchor가 제 끝을 선언할 기반의 관용구가 없다.
 - `plugins/ploop/ARCHITECTURE.md`(결정 26 신설과 접점), `MEMORY.md` 불변식 5, root `ARCHITECTURE.md`의
   ploop × tx 계약(주입되는 것이 directive만이 아니다), tests.
 - Version 0.57.3 → 0.58.0 (`plugin.json`·`pyproject.toml`·`uv.lock`).
-- 하류(이 transaction 밖): Lora worker anchor가 frontmatter `end: own`을 얻고 worker plugin이 갱신된다.
+- 하류(이 transaction 밖): 그 worker의 anchor가 frontmatter `end: own`을 얻고 worker plugin이 갱신된다.
   구버전 plugin은 `end:`를 모른 채 그 anchor로 오늘의 advisor loop를 돈다.
