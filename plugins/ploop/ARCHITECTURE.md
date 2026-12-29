@@ -200,7 +200,7 @@ command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 
 - **소집 round의 서사는 그 감사에 없다.** 상태의 실측이 먼저이고, 틀리면 한 번 더 묻는다.
 - **worker 안의 일은 advisor에게 보이지 않는다.** 산출은 관측이 아니라 gate가 판정한다.
 - **`end: own`에는 감사도 기록도 없다.** 쉬는 loop는 말로만 답한 일을 붙들지 않고, 일을 남기고 멈춘 것은 4분 늦게 붙든다.
-- **주간 한도의 메뉴가 떠 있으면 wake가 배달되지 않는다.** init이 켜는 `CLAUDE_CODE_RETRY_WATCHDOG`이 그 답이다:
-  turn이 끝나지 않고 풀릴 때까지 기다린다. 기다리는 turn은 시작할 때의 login에 묶인다 — 계정을 바꾸는 쪽이 그 turn도 끊는다.
+- **24시간 넘게 남은 한도는 메뉴로 끝나고, 그 뒤에서는 wake가 배달되지 않는다.** `CLAUDE_CODE_RETRY_WATCHDOG`이 harness의 답이고 켜는
+  것은 운영자다: 기다리는 turn은 끝나지 않아 밖에서 보이지 않고, 시작할 때의 login에 묶인다.
 - **무인 session에 돌아온 사람도 guard를 받는다.** 사람의 일은 새 session에서 한다.
 - **`loop.log`와 지난 session의 기록은 줄어들지 않는다.**
