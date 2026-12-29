@@ -1,30 +1,7 @@
-"""Prompt — assemble the standing round directive and the loop notices.
+"""What the loop says to its agents: directive, hold, notices, briefs.
 
-Every stop of an armed loop injects one standing directive: narrate the finished
-round (the narrator call, run by the main agent at depth 1), then judge the state
-against the anchor — keep working, or convene the advisor when the mission reads
-complete or an independent audit is wanted.  The advisor is the completion gate:
-only its verdict certifies completion, and the directive spells both Agent calls
-out verbatim so nothing is left for the LLM to construct.  An anchor that
-declares its own end has no gate: its stops get the hold — the directive with
-everything of the narrator and the advisor taken out (decision 26).
-
-The advisor reads five sections in canonical order:
-
-    role (advisor system prompt)
-    -> anchor           (anchor file)
-    -> action-history   (loop log, then the freshest narration)
-    -> audit-history    (advice-history file — prior audit reports)
-    -> instructions     (static prompt file)
-
-action-history is the flight recorder: the hook slices each round's own lines out
-of the main transcript into a small file (round_path) and the narrator — invoked
-by the main agent every round, not by the advisor — renders it into the loop log.
-The slice is a pure line range [round_start .. end-of-transcript-at-this-stop],
-so the hook does no message-format parsing and the loop carries no dependency on
-the transcript's internal message shapes.  Accumulated narrations keep the audit
-input bounded no matter how long the mission runs.
-"""
+Everything an agent is to run is spelled out verbatim, so nothing is left for it to
+construct."""
 
 import textwrap
 from datetime import datetime
@@ -44,10 +21,8 @@ OWN = "own"
 
 
 def self_audit(amended: bool) -> tuple[str, str]:
-    """The anchor self-audit: the directive's step 2 and the hold's opening — one
-    wording, so the two hand-backs of a stop never drift apart.  An amended
-    anchor is called that: the launch command's text keeps coming back with the
-    skill body, and the stop says which of the two is the anchor (decision 29)."""
+    """One wording for the directive and the hold. An amended anchor is called that: the
+    launch command's text keeps coming back."""
     anchor = "amended anchor" if amended else "anchor"
     return (
         f"Re-read your {anchor} and hold your state against it.",
@@ -56,12 +31,8 @@ def self_audit(amended: bool) -> tuple[str, str]:
 
 
 def split_frontmatter(anchor: str) -> tuple[dict[str, str], str]:
-    """anchor → (최상단 frontmatter의 key → 값, 그 뒤의 본문).
-
-    frontmatter는 anchor 첫 줄의 `---`로 열려 다음 `---` 줄로 닫히는 block이다 —
-    닫히지 않은 block은 frontmatter가 아니고(전부 본문), 본문의 `key:`는 산문이다.
-    같은 key는 첫 값이 이긴다.
-    """
+    """The keys of the anchor's leading `---` block, and what follows it. A block that
+    never closes is prose; the first value of a key wins."""
     lines = anchor.splitlines()
     if not lines or lines[0].strip() != "---":
         return {}, anchor
@@ -79,31 +50,25 @@ def split_frontmatter(anchor: str) -> tuple[dict[str, str], str]:
 
 
 def own_end(anchor: str) -> bool:
-    """True iff the anchor declares its own end (frontmatter `end: own`): its
-    loop holds every stop and runs no loop agent (decision 26)."""
     return split_frontmatter(anchor)[0].get("end") == OWN
 
 
 def own_rest(anchor: str) -> bool:
-    """True iff an own-end anchor also declares its own rest (`rest: own`): its
-    loop is asked once after work and may then rest (decision 30)."""
     return own_end(anchor) and split_frontmatter(anchor)[0].get("rest") == OWN
 
 
 def named_memory(anchor: str) -> str:
-    """Where the anchor says its loop's memory lies (frontmatter `memory:`), as
-    written — "" when it leaves that to ploop (decision 27)."""
     return split_frontmatter(anchor)[0].get("memory", "").strip("\"'")
 
 
 def loop_kind(anchor: str) -> tuple[bool, bool]:
-    """The kind of loop the anchor declares, comparable across amendments."""
+    """The kind of loop, which no amendment changes."""
     return own_end(anchor), own_rest(anchor)
 
 
 def frontmatter_fault(anchor: str) -> str:
-    """Why what the frontmatter declares cannot be read — "" when it can.  A
-    declaration the hook cannot read must never arm another loop."""
+    """Why the frontmatter cannot be read, or "": what the hook cannot read must not arm
+    another loop."""
     keys = split_frontmatter(anchor)[0]
     if keys.get("end", OWN) != OWN:
         return "The anchor's frontmatter `end:` must be `own`, or absent."
@@ -118,13 +83,8 @@ def frontmatter_fault(anchor: str) -> str:
 
 
 def deadline_status(anchor: str, now: datetime) -> str:
-    """anchor frontmatter의 deadline을 now 기준 status로 렌더링 — 미선언이면 "".
-
-    `deadline:` 값은 timezone 있는 ISO 8601이어야 읽힌다 — parse 불가나 timezone
-    부재는 원문을 unreadable로 표면화한다(조용한 무장 해제는 거짓 안심이다).
-    여기서는 시각 사실만 만든다 — 판단은 advisor 몫이고, expired가 directive의 소집
-    의무화로 이어지는 것도 그 판단의 배달일 뿐이다(결정 20).
-    """
+    """Facts of the clock only. A deadline that cannot be read is shown, not dropped:
+    silence would be false comfort."""
     value = split_frontmatter(anchor)[0].get("deadline")
     if value is None:
         return ""
@@ -143,22 +103,12 @@ def deadline_status(anchor: str, now: datetime) -> str:
 
 
 def deadline_header(deadline: str) -> str:
-    """The status line that opens a stop's hand-back — directive or hold — when
-    the anchor declares a deadline."""
     return f"deadline: {deadline}\n\n" if deadline else ""
 
 
 def format_memory_notice(memory_path: Path, candidates_path: Path) -> str:
-    """The loop's two addresses, worded once: the memory, and the promotion queue
-    inside it.  "Loop memory", never bare "memory": a session with the harness's
-    auto memory on has another directory by that name in its system prompt
-    (measured 2026-12, 2.1.334 — the agent had to tell the two apart).
-
-    Every delivery shares these lines: launch hands them over in the turn that arms
-    the loop, the re-anchoring restores them after a compaction, and every directive
-    or hold re-delivers them at a stop.  One wording, so the main agent never has
-    two addresses to reconcile.
-    """
+    """ "Loop memory", never bare "memory": Claude Code's auto memory has that name in
+    the system prompt."""
     return f"Your loop memory: {memory_path}\nYour candidates queue: {candidates_path}"
 
 
@@ -173,11 +123,8 @@ def utf16(text: str) -> bytes:
 
 
 def format_memory_text(memory_path: Path, room: int = CONTEXT_CAP) -> str:
-    """The text of a memory the anchor names, laid before the main agent where its
-    context holds none of it: at the launch, and after a compaction (decision
-    27).  "" for a directory, which names no text of its own, and for a file not
-    there yet.  What does not fit is said to be missing: a page that seems whole
-    is not read again."""
+    """The named memory's text, or "" for a directory and a file not there yet. A cut is
+    told: a page that seems whole is not read again."""
     try:
         text = memory_path.read_text().strip()
     except OSError, UnicodeDecodeError:
@@ -193,19 +140,8 @@ def format_memory_text(memory_path: Path, room: int = CONTEXT_CAP) -> str:
 
 
 def format_prepare_notice(memory_path: Path) -> str:
-    """What an agent is told ahead of a compaction (decision 28) — by the skill a
-    person runs before /compact, and by the hook that sees an automatic
-    compaction coming.  One wording for both.  Worded as facts of the session: a
-    hook's context that reads as an out-of-band command is taken for an
-    injection (hooks reference).
-
-    Two things outlive the context, the work environment and the memory, and
-    only this context can still tell what in either is dead — the opening fact
-    is the reason for both, so neither gets one of its own.  The environment is
-    cleared first, so the memory describes what remains.  The wording names the
-    state to reach — no kind of thing to clear, no way to clear it: those are
-    the agent's.  What it clears is what its own work left, all its context can
-    judge; a subagent is briefed beside the work of others."""
+    """Worded as facts: a hook's context that reads as a command is taken for an
+    injection. The environment comes first, so the memory describes what remains."""
     return (
         "Compaction is near: a summary will soon replace this context, and what"
         " lives only here will be lost.\n"
@@ -218,10 +154,8 @@ def format_prepare_notice(memory_path: Path) -> str:
 
 
 def format_summary_note(memory_path: Path) -> str:
-    """What the compaction's summarizer is told (decision 28): the harness takes
-    a PreCompact hook's stdout as instructions for the summary.  Whatever the
-    brief did not reach, the summary is asked to carry across — with the
-    memory's address, which nothing else restores to a subagent."""
+    """For the compaction's summarizer. Nothing else gives a subagent the memory's
+    address back."""
     return (
         f"This agent keeps a loop memory at {memory_path} — documents it relies on"
         " after this compaction. In the summary, name that path and list what this"
@@ -231,11 +165,8 @@ def format_summary_note(memory_path: Path) -> str:
 
 
 def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) -> str:
-    """What the launch delivers in the turn that arms the loop: the loop's kind,
-    then its addresses (decisions 21, 26, 27).  The kind is the anchor's fact, so
-    no static skill body could state it truly for every kind.  A loop that may
-    rest hears what its silence means here, before it can fall silent (decision
-    30)."""
+    """The kind of loop and its addresses. The static skill body could not say the kind
+    truly for every anchor."""
     if own_end(anchor):
         kind = "The loop is active. No stop ends it — your anchor says what does."
         if own_rest(anchor):
@@ -258,13 +189,8 @@ def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) 
 def format_anchor_notice(
     anchor: str, memory_path: Path, candidates_path: Path, *, amended: bool = False
 ) -> str:
-    """What re-enters the main context right after a compaction (mechanism 2):
-    everything of the launch a compaction can drop — its own delivery first, then
-    the anchor's full text.  The harness turns a hook context over 10,000
-    characters into a path and a 2,000-character preview, so what leads must be
-    what has to survive at any anchor length (decision 26).  The same compaction
-    brings the launch skill's body back with the anchor as launched, so an
-    amended anchor is introduced as its replacement (decision 29)."""
+    """What a compaction can drop. The delivery leads, so it survives the harness
+    cutting a long context to its first 2,000 characters."""
     lead = (
         "Your anchor, amended since launch — this text replaces the launch"
         " command's; stay anchored to it:"
@@ -280,11 +206,7 @@ def format_anchor_notice(
 def format_rebalance_brief(
     *, records: dict[str, Path], amend_command: str, focus: str = ""
 ) -> str:
-    """What a rebalance hands the main agent (decision 29): a place to review
-    from, one question to review by, the records, and what amending the anchor
-    sets off.  It gives no method.  The question — the loop as a launch of
-    today — is there because the agent that chose a course reviews it toward
-    confirming it, and because it yields the test of an amendment."""
+    """A place to review from and one question to review by, but no method."""
     listed = "\n".join(f"{name}: {path}" for name, path in records.items())
     brief = (
         "The user called a rebalance: the loop leaves its course to examine the"
@@ -327,17 +249,9 @@ def format_hold(
     full: str = "",
     compact_command: str = "",
 ) -> str:
-    """An own-end loop's hand-back of a stop: the standing directive with
-    everything of the narrator and the advisor taken out (decision 26).  It names
-    no end — no stop ends this loop, so the anchor says what comes next: a run's
-    last act, a purpose's next requirement.  A declared deadline opens it as
-    information; with no advisor to enforce it, no branch closes on an expiry.
-    The addresses close it, as they close the directive.  `may_rest` is set for an
-    anchor that declares its own rest: whether something alive would wake the
-    session — the rest is offered, or what it lacks is named (decision 30).  With
-    the rest comes, once the context is `full` percent of the way to its
-    compaction, the offer to have it now: what this context still holds alone the
-    agent alone can tell, and too early loses more than too late (decision 31)."""
+    """The directive without the narrator and the advisor. It names no end: no stop ends
+    this loop. `may_rest` is None for a loop that never rests, and `full` is how full
+    the context is once a compaction at rest is worth offering."""
     lines = [
         *self_audit(amended),
         "Nothing remains -> do what your anchor says comes next.",
@@ -365,11 +279,6 @@ def format_hold(
 
 
 def format_advice_history(advice_history: list[str]) -> str:
-    """Format prior audit reports as <audit-N> blocks (audit-history).
-
-    Each block is one audit verbatim, so the advisor sees its own prior findings
-    and never re-flags an item the main agent already answered or rebutted.
-    """
     if not advice_history:
         return "No prior audits."
     return "\n\n".join(
@@ -393,35 +302,7 @@ def format_directive(
     deadline: str = "",
     amended: bool = False,
 ) -> str:
-    """Build the standing directive every armed stop injects.
-
-    The directive spells both Agent calls out verbatim — the hook authors the
-    exact invocations and the main agent relays them as written, the simplest and
-    most deterministic path.  The narrator call is unconditional (the flight
-    recorder), the advisor call is the main agent's judgment: convene it on a
-    completion claim or whenever an independent audit is wanted.  Only the
-    advisor certifies completion — the silent-exit failsafe is disclosed only
-    after a first unanswered directive (the decline notice), never here.
-
-    Both calls run in the background, as every subagent of an interactive
-    session does (sub-agents: Claude cannot wait for one while fork mode is on,
-    its default) — the stop that follows waits on them (decision 16) and their
-    completion wakes the main agent.  The advisor Writes its report to
-    advice_path — a clean file
-    channel, since its chat message may carry reasoning prose — and reads the
-    loop log plus the freshest narration as action-history, its own prior reports
-    as audit-history.  A deadline surfaces to both participants from one status
-    string: a header line for the main agent (convening is its decision, so the
-    clock is its input too) and the same line inside the advisor prompt; an
-    expired deadline closes the keep-working branch and makes convening the
-    directive itself — judgment stays with the advisor.
-
-    The addresses ride to the main agent on standing lines (launch delivers them
-    first, the compaction re-anchoring restores them); the candidates queue also
-    rides to the advisor, whose block names it only when
-    candidates_pending — emptiness is decided here in code, so a loop that never
-    queues candidates keeps its advisor prompt free of the promotion domain.
-    """
+    """Both calls run in the background, so the order between them has to be said."""
     prefix = deadline_header(deadline)
     deadline_line = ""
     if deadline:
@@ -494,16 +375,8 @@ def format_end_notice(
     log_path: Path | None = None,
     candidates_path: Path | None = None,
 ) -> str:
-    """Build the notice every termination path sends to the main agent.
-
-    The main agent must clearly report the end and its cause to the user —
-    whatever ended the loop.  The loop log is the one complete record (round
-    narrations plus every audit), so the notice has the main agent recap it: over
-    a long run the main agent's context may have auto-compacted early rounds
-    away.  A candidates_path (passed when the queue still holds entries) appends
-    the drain directive — promote or discard — so an automatic end never strands
-    the queue.
-    """
+    """A compaction may have taken the early rounds from the main agent, so the recap
+    comes from the log."""
     notice = (
         f"The advisor loop has ended — {cause}. "
         f"Clearly report the end and its cause to the user."
