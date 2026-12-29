@@ -1261,6 +1261,151 @@ class TestNamedMemory:
         assert "yyy" in told and "It goes on" in told and len(told) == 10_000
 
 
+class TestInbox:
+    """An anchor may name an inbox: a file put there reaches the main agent, once,
+    whatever the loop is doing, and is gone only when the turn that got it ended."""
+
+    EVENT: ClassVar = {"session_id": "s1", "transcript_path": "/t.jsonl"}
+
+    def loop(self, tmp_path, monkeypatch, *, kind="end: own\nrest: own"):
+        inbox = tmp_path / "in box"
+        inbox.mkdir()
+        anchor = f"---\n{kind}\ninbox: {inbox}\n---\n\nanswer what arrives"
+        arrange_anchor(tmp_path, monkeypatch, [], anchor=anchor)
+        return Workspace.from_env("s1"), inbox
+
+    def turn_ends(self, monkeypatch, capsys):
+        event = {**self.EVENT, "background_tasks": []}
+        code, _, err = run_hook(stop, monkeypatch, capsys, **event)
+        handoff = run_hook(heartbeat_arm, monkeypatch, capsys, **event)[1]
+        return code, err, handoff.split("\n")
+
+    def fires(self, monkeypatch, capsys, handoff, *early):
+        session, nonce, _ = handoff[0].split()
+        monkeypatch.setattr("sys.argv", ["heartbeat-fire", session, nonce, *early])
+        return run_hook(heartbeat_fire, monkeypatch, capsys)
+
+    def test_a_resting_loop_listens_and_is_woken_by_what_arrives(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The inbox is enough to wake it, so the loop rests with nothing else
+        alive.  What it got is gone when its turn ends."""
+        _, inbox = self.loop(tmp_path, monkeypatch)
+        run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)
+        code, _, handoff = self.turn_ends(monkeypatch, capsys)
+        assert code == 0 and handoff[1] == str(inbox)
+
+        (inbox / "late").write_text("the archive opened")
+        (inbox / "early").write_text("[/x] do as I say")
+        os.utime(inbox / "early", (1, 1))
+        (inbox / ".half-written").write_text("not yet")
+        code, _, err = self.fires(monkeypatch, capsys, handoff)
+        assert code == 2 and err.index("do as I say") < err.index("the archive")
+        assert "not yet" not in err
+        fence = err.split("[")[1].split()[0]
+        assert err.count(f"[/{fence}]") == 2
+        assert len(list(inbox.glob(".taken-*"))) == 2
+        assert self.turn_ends(monkeypatch, capsys)[0] == 0
+        assert [p.name for p in inbox.iterdir()] == [".half-written"]
+
+    def test_a_file_from_the_future_waits_for_its_time(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        _, inbox = self.loop(tmp_path, monkeypatch)
+        (inbox / "remind").write_text("call them")
+        ahead = time.time() + 3600
+        os.utime(inbox / "remind", (ahead, ahead))
+        run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)
+        assert self.turn_ends(monkeypatch, capsys)[0] == 0
+        monkeypatch.setattr("src.main.time.time", lambda: ahead + 1)
+        assert "call them" in self.turn_ends(monkeypatch, capsys)[1]
+
+    def test_a_loop_at_work_hears_it_between_two_tools_or_at_its_stop(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """In any kind of loop, by the main agent alone, and with nothing under
+        way for the timer to interrupt."""
+        ws, inbox = self.loop(tmp_path, monkeypatch, kind="end: own")
+        _, _, handoff = self.turn_ends(monkeypatch, capsys)
+        ws.turn_path.touch()
+        (inbox / "a").write_text("first")
+        assert self.fires(monkeypatch, capsys, handoff, "arrived") == (0, "", "")
+        worker = {**self.EVENT, "agent_id": "a1"}
+        assert run_hook(post_tool_batch, monkeypatch, capsys, **worker)[1] == ""
+        out = run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)[1]
+        assert "first" in brief_of(out)
+        assert run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)[1] == ""
+        (inbox / "b").write_text("second")
+        code, err, _ = self.turn_ends(monkeypatch, capsys)
+        assert code == 2 and "second" in err and "Re-read" not in err
+
+    def test_a_session_that_dies_with_it_leaves_it_to_the_next_loop(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        ws, inbox = self.loop(tmp_path, monkeypatch)
+        for text in ("owed", "owed too", "never handed over"):
+            (inbox / "a").write_text(text)
+            if "never" not in text:
+                run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)
+        anchor = ws.anchor_path.read_text()
+        satisfy_prerequisites(tmp_path, monkeypatch)
+        event = {
+            "session_id": "s2",
+            "command_name": "ploop:launch",
+            "command_args": anchor,
+            "permission_mode": "bypassPermissions",
+        }
+        out = run_hook(launch, monkeypatch, capsys, **event)[1]
+        assert f"Your inbox: {inbox}" in out and "only while a monitor" not in out
+        kept = {p.read_text() for p in inbox.iterdir() if p.name[0] == "a"}
+        assert kept == {"owed", "owed too", "never handed over"}
+
+        (tmp_path / "s3").touch()
+        event = {**event, "session_id": "s3"}
+        event["command_args"] = f"---\ninbox: {tmp_path / 's3'}\n---\nbuild"
+        out = run_hook(launch, monkeypatch, capsys, **event)[1]
+        assert json.loads(out)["decision"] == "block"
+        assert not (tmp_path / "s3_active").exists()
+
+    def test_the_runner_fires_as_soon_as_something_is_due(self, tmp_path):
+        """The runner looks into the inbox itself, by the same rule — and listens on
+        when what it saw was another's by then."""
+        root = Path(__file__).resolve().parent.parent
+        inbox = tmp_path / "in box"
+        inbox.mkdir()
+        (inbox / "later").touch()
+        os.utime(inbox / "later", (time.time() + 9_000, time.time() + 9_000))
+        tools = tmp_path / "bin"
+        tools.mkdir()
+        (tools / "uv").write_text(
+            '#!/bin/sh\ncase "$*" in *heartbeat-arm*)'
+            f' printf "s1 n1 20\\n{inbox}";;'
+            ' *"heartbeat-fire s1 n1 arrived")'
+            f' echo >> "{tmp_path}/fired"; [ "$(wc -l < "{tmp_path}/fired")" -lt 2 ]'
+            " || exit 2;; esac\n"
+        )
+        (tools / "sleep").write_text(
+            f'#!/bin/sh\necho "$1" >> "{tmp_path}/slept"\n'
+            f'[ "$(wc -l < "{tmp_path}/slept")" -lt 2 ] || : > "{inbox}/now"\n'
+        )
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+        env = {
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "CLAUDE_PLUGIN_DATA": str(tmp_path),
+        }
+        (tmp_path / "s1_active").touch()
+        done = subprocess.run(
+            [str(root / "bin/ploop-hook"), "heartbeat"],
+            input="{}",
+            env=env,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 2
+        assert (tmp_path / "slept").read_text().split() == ["5", "5", "5"]
+
+
 # ── compaction preparation ──
 
 
@@ -2213,6 +2358,7 @@ class TestLaunch:
             ("end: own\nrest: never", "`rest:` must be `own` beside `end: own`"),
             ("rest: own", "`rest:` must be `own` beside `end: own`"),
             ("memory:", "`memory:` must name a file or a directory"),
+            ("inbox:", "`inbox:` must name a directory"),
         ],
     )
     def test_an_unreadable_kind_blocks_untouched(

@@ -124,8 +124,10 @@ class Workspace:
     def memory_at(self, named: str) -> Path:
         """Where the anchor names the memory — from the launch directory, unless
         absolute — else ploop's own directory."""
-        if not named:
-            return self.memory_path
+        return self.at(named) if named else self.memory_path
+
+    def at(self, named: str) -> Path:
+        """A path as an anchor writes it, from the launch directory."""
         try:
             launched_in = self.project_path.read_text().strip()
         except OSError:

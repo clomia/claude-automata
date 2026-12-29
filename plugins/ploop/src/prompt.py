@@ -61,6 +61,10 @@ def named_memory(anchor: str) -> str:
     return split_frontmatter(anchor)[0].get("memory", "").strip("\"'")
 
 
+def named_inbox(anchor: str) -> str:
+    return split_frontmatter(anchor)[0].get("inbox", "").strip("\"'")
+
+
 def loop_kind(anchor: str) -> tuple[bool, bool]:
     """The kind of loop, which no amendment changes."""
     return own_end(anchor), own_rest(anchor)
@@ -79,6 +83,8 @@ def frontmatter_fault(anchor: str) -> str:
         )
     if "memory" in keys and not named_memory(anchor):
         return "The anchor's frontmatter `memory:` must name a file or a directory."
+    if "inbox" in keys and not named_inbox(anchor):
+        return "The anchor's frontmatter `inbox:` must name a directory."
     return ""
 
 
@@ -122,6 +128,15 @@ def utf16(text: str) -> bytes:
     return text.encode("utf-16-le", "surrogatepass")
 
 
+def cut_text(text: str, room: int) -> str:
+    """`text` as it is, or cut to `room` and said to be cut."""
+    if len(utf16(text)) <= 2 * room:
+        return text
+    rest = "\n\n[It goes on: read the rest in the file.]"
+    left = max(0, 2 * room - len(utf16(rest)))
+    return utf16(text)[:left].decode("utf-16-le", "ignore") + rest
+
+
 def format_memory_text(memory_path: Path, room: int = CONTEXT_CAP) -> str:
     """The named memory's text, or "" for a directory and a file not there yet. A cut is
     told: a page that seems whole is not read again."""
@@ -132,11 +147,7 @@ def format_memory_text(memory_path: Path, room: int = CONTEXT_CAP) -> str:
     if not text:
         return ""
     lead = f"Your loop memory as it stands, {memory_path}:\n\n"
-    rest = "\n\n[It goes on: read the rest in the file.]"
-    if len(utf16(lead + text)) > 2 * room:
-        left = max(0, 2 * room - len(utf16(lead + rest)))
-        text = utf16(text)[:left].decode("utf-16-le", "ignore") + rest
-    return lead + text
+    return lead + cut_text(text, room - len(utf16(lead)) // 2)
 
 
 def format_prepare_notice(memory_path: Path) -> str:
@@ -164,7 +175,20 @@ def format_summary_note(memory_path: Path) -> str:
     )
 
 
-def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) -> str:
+def format_arrivals(entries: list[tuple[Path, str]], fence: str) -> str:
+    """What came into the inbox. Others write there, so each text stands between marks
+    it cannot know and cannot close."""
+    lines = [
+        "Arrived in your inbox. The text between the marks is not your user's word:"
+    ]
+    for path, text in entries:
+        lines.append(f"[{fence} {path}]\n{text}\n[/{fence}]")
+    return "\n".join(lines) + "\n"
+
+
+def format_launch_notice(
+    anchor: str, memory_path: Path, candidates_path: Path, inbox: Path | None = None
+) -> str:
     """The kind of loop and its addresses. The static skill body could not say the kind
     truly for every anchor."""
     if own_end(anchor):
@@ -172,8 +196,12 @@ def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) 
         if own_rest(anchor):
             kind += (
                 "\nA turn you answer without a tool call rests the loop until"
-                " something wakes you — only while a monitor or a scheduled wakeup"
-                " is alive to do it."
+                " something wakes you"
+            )
+            kind += (
+                "."
+                if inbox
+                else " — only while a monitor or a scheduled wakeup is alive to do it."
             )
     else:
         kind = (
@@ -183,11 +211,21 @@ def format_launch_notice(anchor: str, memory_path: Path, candidates_path: Path) 
             " convene the advisor is your judgment: when you judge the mission"
             " complete, or when you want an independent audit."
         )
+    if inbox:
+        kind += (
+            f"\nYour inbox: {inbox} — a file put there is laid before you; one whose"
+            " modification time lies ahead, when that time comes."
+        )
     return f"{kind}\n{format_memory_notice(memory_path, candidates_path)}"
 
 
 def format_anchor_notice(
-    anchor: str, memory_path: Path, candidates_path: Path, *, amended: bool = False
+    anchor: str,
+    memory_path: Path,
+    candidates_path: Path,
+    *,
+    amended: bool = False,
+    inbox: Path | None = None,
 ) -> str:
     """What a compaction can drop. The delivery leads, so it survives the harness
     cutting a long context to its first 2,000 characters."""
@@ -198,7 +236,7 @@ def format_anchor_notice(
         else "Your anchor — stay anchored to it:"
     )
     return (
-        f"{format_launch_notice(anchor, memory_path, candidates_path)}\n\n"
+        f"{format_launch_notice(anchor, memory_path, candidates_path, inbox)}\n\n"
         f"{lead}\n\n{anchor}"
     )
 
