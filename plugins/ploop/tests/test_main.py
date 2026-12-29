@@ -46,6 +46,7 @@ from src.main import (
     reanchor,
     rebalance_command,
     remember,
+    resumed,
     stop,
     subagent_stop,
     write_audit_entry,
@@ -1366,6 +1367,25 @@ class TestInbox:
         out = run_hook(launch, monkeypatch, capsys, **event)[1]
         assert json.loads(out)["decision"] == "block"
         assert not (tmp_path / "s3_active").exists()
+
+    def test_a_session_that_comes_back_has_what_its_dead_turn_held(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """And listens from there; a loop without an inbox is left as it was."""
+        ws, inbox = self.loop(tmp_path, monkeypatch)
+        (inbox / "a").write_text("owed")
+        ws.turn_path.touch()
+        run_hook(post_tool_batch, monkeypatch, capsys, **self.EVENT)
+        event = {**self.EVENT, "hook_event_name": "SessionStart", "source": "resume"}
+        run_hook(resumed, monkeypatch, capsys, **event)
+        handoff = run_hook(heartbeat_arm, monkeypatch, capsys, **event)[1].split("\n")
+        assert handoff[1] == str(inbox)
+        assert "owed" in self.fires(monkeypatch, capsys, handoff, "arrived")[2]
+
+        ws.anchor_path.write_text("---\nend: own\n---\nbuild")
+        nonce = ws.heartbeat_nonce_path.read_text()
+        assert run_hook(heartbeat_arm, monkeypatch, capsys, **event) == (0, "", "")
+        assert ws.heartbeat_nonce_path.read_text() == nonce
 
     def test_the_runner_fires_as_soon_as_something_is_due(self, tmp_path):
         """The runner looks into the inbox itself, by the same rule — and listens on

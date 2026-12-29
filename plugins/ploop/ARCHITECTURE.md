@@ -79,6 +79,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 | Stop | 핵심 loop의 판정. 나란히, timer를 남긴다(`asyncRewake`) |
 | StopFailure | API가 실패한 turn의 timer |
 | SessionStart `compact` | 재정박. 나란히, 이름 지은 기억의 본문 |
+| SessionStart `resume` | 죽은 turn이 쥐고 있던 도착을 되돌린다. inbox가 있으면 나란히, timer를 남긴다 |
 | PreCompact | 요약에게 기억의 자리를 알린다. 막지 않는다 |
 | PostToolBatch | 일했음을 찍고, compaction이 가까운 agent에게 정비를 지시한다 |
 | PreToolUse `Agent` · SubagentStop | advisor의 허가와 끝 |
@@ -157,7 +158,7 @@ command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 
     놓친 시각을 다시 울리지 않고 30일에 끝나며, 다른 session의 message는 살아 있는 session에만 간다. directory는 그 셋을 하나로
     만든다 — 놓는 쪽은 무엇이든 되고, 받을 쪽이 없는 동안 file은 그 자리에 있다. **시각은 수정 시각이다**: 앞날이면 그때 도착한다.
     되풀이는 cron이 file을 놓는 것이고 ploop은 예약을 갖지 않는다. 형식이 없으므로 가르칠 것도 없다. 점으로 시작하는 이름은 쓰는
-    중이다. **받은 turn이 끝나야 사라진다.** 그 전에는 이름 앞에 `.taken-`을 달고 있고, launch와 재개가 되돌린다. 일하는 loop는 tool
+    중이다. **받은 turn이 끝나야 사라진다.** 그 전에는 이름 앞에 `.taken-`을 달고 있고, launch와 `/ploop:on`과 돌아온 session이 되돌린다. 일하는 loop는 tool
     사이나 정지에서 받고, 쉬는 loop는 timer를 지키던 sh가 5초마다 보다가 깨운다 — 그래서 inbox가 있는 loop는 다른 깨울 것 없이도
     쉰다. session이 죽으면 sh도 물러난다: 남아서 집으면 받을 사람이 없다. 남이 쓰는 자리라 본문은 매번 새로 지은 표시 사이에 놓는다.
     기각: 채널마다의 연결 — 놓는 program의 것이다; anchor 없이 듣기 — 청하지 않은 loop를 깨운다.

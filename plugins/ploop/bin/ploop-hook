@@ -17,15 +17,19 @@ entry="$1"
 
 [ -n "$entry" ] || exit 0
 
-# post-tool-batch fires on every tool batch of every agent of every session: a
-# session with no armed loop ends here, before uv. The session is the one the
-# harness names in the hook's environment (CLAUDE_CODE_SESSION_ID — the
-# event's session_id); without it the entry goes on to python, which decides
-# for itself.
-if [ "$entry" = "post-tool-batch" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] &&
-    [ ! -e "${CLAUDE_PLUGIN_DATA:-/nonexistent}/${CLAUDE_CODE_SESSION_ID}_active" ]; then
-    exit 0
-fi
+# These two fire in sessions that never ran a loop — on every tool batch of every
+# agent, and on every resume: with no armed loop they end here, before uv. The
+# session is the one the harness names in the hook's environment
+# (CLAUDE_CODE_SESSION_ID — the event's session_id); without it the entry goes on
+# to python, which decides for itself.
+case "$entry" in
+    post-tool-batch | resumed)
+        if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] &&
+            [ ! -e "${CLAUDE_PLUGIN_DATA:-/nonexistent}/${CLAUDE_CODE_SESSION_ID}_active" ]; then
+            exit 0
+        fi
+        ;;
+esac
 
 if ! command -v uv >/dev/null 2>&1 ||
     { ! uv python find ">=3.15" >/dev/null 2>&1 && ! uv python install 3.15 >/dev/null 2>&1; }; then

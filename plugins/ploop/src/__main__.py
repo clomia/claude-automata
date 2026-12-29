@@ -11,6 +11,7 @@ ENTRIES = {
     "heartbeat-arm": main.heartbeat_arm,
     "heartbeat-fire": main.heartbeat_fire,
     "subagent-stop": main.subagent_stop,
+    "resumed": main.resumed,
     "reanchor": main.reanchor,
     "remember": main.remember,
     "compact-note": main.compact_note,
