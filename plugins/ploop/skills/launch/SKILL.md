@@ -1,7 +1,7 @@
 ---
 name: launch
 description: launch the advisor loop
-argument-hint: "[anchor]"
+argument-hint: "[anchor | file]"
 disable-model-invocation: true
 ---
 

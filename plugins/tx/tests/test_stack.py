@@ -15,6 +15,7 @@ import pytest
 from conftest import run
 
 from src import commit_guard, open_tx, protect, stack
+from src.memory_check import MARK
 from src.repo import is_parked, rebase_cmd
 from src.seed import WORKFLOW_TARGET, workflow_source
 
@@ -172,6 +173,7 @@ class GitHub:
                     "title": p["title"],
                     "isDraft": p["draft"],
                     "labels": [{"name": name} for name in p["labels"]],
+                    "body": p["body"],
                 }
                 for n, p in self.pulls.items()
                 if p["head"] == head and p["state"] == "open"
@@ -197,6 +199,8 @@ class GitHub:
             pull = self.pulls[int(args[2])]
             if "--title" in args:
                 pull["title"] = args[args.index("--title") + 1]
+            if "--body-file" in args:
+                pull["body"] = payload
             if "--add-label" in args:
                 pull["labels"].append(args[args.index("--add-label") + 1])
             if "--remove-label" in args:
@@ -264,6 +268,7 @@ class GitHub:
                     return None, "pull request is a draft"
                 given = json.loads(payload).get("commit_title")
                 for number in members:
+                    assert MARK not in self.pulls[number]["body"]  # the squash has it
                     self.pulls[number]["state"] = "merged"
                     named = self.squash_title == "PR_TITLE"
                     title = f"{self.pulls[number]['title']} (#{number})"
@@ -517,11 +522,25 @@ def test_nothing_is_published_that_the_memory_check_would_refuse(
     said = re.findall(r"body, '(.+?)'\)", workflow.read_text())
     assert len(said) == 2 and all(words in github.pulls[1]["body"] for words in said)
 
+    npx.write_text("#!/bin/sh\n")
+    github.pulls[1]["body"] = f"why\n\n{MARK}"
+    run(repo, "config", "--unset", "branch.tx-a.txparked")
+    assert closes(stack.land, "a")[0] == 0 and github.pulls[1]["body"] == "why"
+
     work(repo, monkeypatch, capsys, "b")
     npx.unlink()
     (tools / "git").symlink_to(shutil.which("git"))
     monkeypatch.setenv("PATH", str(tools))
     assert closes(stack.park, "b")[0] == 0 and github.pulls[2]["body"] == ""
+
+
+def test_a_branch_nobody_opened_as_a_transaction_lands_too(world, monkeypatch, capsys):
+    repo, github = world
+    assert close(monkeypatch, capsys, stack.land, "a")[0] == 1  # from the base itself
+    run(repo, "switch", "-q", "-c", "by-hand")
+    run(repo, "commit", "-q", "--allow-empty", "-m", "work")
+    assert close(monkeypatch, capsys, stack.land, "a")[0] == 0
+    assert github.merged() == [1] and "by-hand" not in run(repo, "branch")
 
 
 def test_a_branch_pushed_under_its_own_name_goes_with_the_landing(

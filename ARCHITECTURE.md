@@ -48,6 +48,8 @@ person ── purpose ──> anchor
 
 ## 결정
 
+- **배포는 나가기 전에 동작한다.** land가 곧 배포다. 그래서 병합 전에 진짜 Claude Code session이 그 배포를 update로 받아 loop를 arm하고
+  끝까지 돈다(`tests/live_session.py`). 전부터 있던 설정만으로 돌아야 한다: 받은 것만으로 멈추는 배포는 배포가 아니다.
 - **Claude Code의 최신만 상대한다.** 사용자의 Claude Code는 스스로 update된다. plugin은 version을 가르지 않고, `engines`가 검증한
   하한을 말하면 harness가 나머지를 막는다.
 - **자동 update를 켜지 않는다.** 항해 중인 loop의 plugin이 운영자 모르게 바뀐다. 뒤처졌음은 version-up이 말하고, 사람의 한마디로 agent가

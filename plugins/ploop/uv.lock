@@ -31,7 +31,7 @@ wheels = [
 
 [[package]]
 name = "ploop"
-version = "0.81.2"
+version = "0.82.0"
 source = { editable = "." }
 
 [package.dev-dependencies]

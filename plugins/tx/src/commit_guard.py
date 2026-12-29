@@ -1,13 +1,15 @@
 """Block `git commit` where the base is checked out or a transaction is parked.
 
 protect.py holds the edits it can see; whatever else changes a file counts only once
-committed. Detecting a commit is best effort. Once one is detected, a target that
-cannot be resolved blocks, and a repository other than the session's passes."""
+committed. The command is read ahead of the shell that runs it: where that leaves the
+commit's directory open, it passes, as one in another repository does."""
 
 import json
 import os
 import re
+import shlex
 import sys
+from pathlib import Path
 from typing import NoReturn
 
 from src.repo import (
@@ -32,6 +34,7 @@ VALUE_OPTIONS = {
     "--config-env",
 }
 CD_HEADS = {"cd", "pushd"}
+WRITTEN_OUT = re.compile(r"[^$`*?\[]+")
 
 
 def read_event() -> tuple[str | None, str | None]:
@@ -94,14 +97,29 @@ def neutralize_heredocs(command: str) -> str:
     return out
 
 
-def commit_targets(command: str) -> list[tuple[str | None, bool]]:
-    """(-C path, whether a cd came before) for each commit found. A scan by tokens: no
-    pattern a hostile string could stall."""
-    found: list[tuple[str | None, bool]] = []
-    cd_seen = False
+def moved(place: Path | None, path: str) -> Path | None:
+    """None where the path is not written out, or leads on from a place unknown."""
+    target = Path(os.path.expanduser(path))
+    if not WRITTEN_OUT.fullmatch(path) or path == "-":
+        return None
+    return target if target.is_absolute() else place and place / target
+
+
+def words(segment: str) -> list[str]:
+    try:
+        return shlex.split(segment)
+    except ValueError:  # an unclosed quote
+        return segment.split()
+
+
+def commit_targets(command: str, cwd: str) -> list[Path]:
+    """The directory of each commit found, where the command writes it out. A scan by
+    tokens: no pattern a hostile string could stall."""
+    found: list[Path] = []
+    here: Path | None = Path(cwd)
     prepared = neutralize_heredocs(neutralize_quotes(command))
     for segment in re.split(r"[&|;\n]", prepared):
-        tokens = segment.split()
+        tokens = words(segment)
         i = 0
         while i < len(tokens) and ENV_ASSIGN_RE.match(tokens[i]):
             i += 1
@@ -109,43 +127,33 @@ def commit_targets(command: str) -> list[tuple[str | None, bool]]:
             continue
         head = tokens[i]
         if head in CD_HEADS:
-            cd_seen = True
+            here = moved(here, tokens[i + 1] if tokens[i + 1 :] else "~")
             continue
+        if head.startswith("("):
+            here = None  # a subshell: where it ends is not read here
         if head != "git":
             continue
         i += 1
-        c_path: str | None = None
+        target = here
         while i < len(tokens):
             token = tokens[i]
             if token in VALUE_OPTIONS:
                 if token == "-C" and i + 1 < len(tokens):
-                    c_path = tokens[i + 1].strip("\"'")
+                    target = moved(target, tokens[i + 1])
                 i += 2
                 continue
             if token.startswith("-"):
                 i += 1
                 continue
-            if token == "commit":
-                found.append((c_path, cd_seen))
+            if token == "commit" and target is not None:
+                found.append(target)
             break
     return found
-
-
-def resolve_dir(c_path: str | None, payload_cwd: str | None) -> str:
-    return c_path or payload_cwd or os.environ.get("CLAUDE_PROJECT_DIR") or "."
 
 
 def common_dir(directory: str | None = None) -> str | None:
     prefix = ("-C", directory) if directory else ()
     return git(*prefix, "rev-parse", "--path-format=absolute", "--git-common-dir")
-
-
-UNRESOLVED_DENY = (
-    "[base-commit-block] cannot resolve this commit's target repository before it "
-    "runs (`cd` earlier in the command, or a `-C` path that does not exist yet) — "
-    "fail-closed. Run the commit as its own command, or give `-C` a literal "
-    "path that already exists."
-)
 
 
 def base_deny(base: str) -> str:
@@ -164,7 +172,8 @@ def main() -> None:
     command, payload_cwd = read_event()
     if command is None:
         return
-    targets = commit_targets(command)
+    cwd = payload_cwd or os.environ.get("CLAUDE_PROJECT_DIR") or "."
+    targets = commit_targets(command, cwd)
     if not targets:
         return
 
@@ -173,14 +182,8 @@ def main() -> None:
     if base is None or session_common is None:
         return
 
-    for c_path, cd_before in targets:
-        if c_path is None and cd_before:
-            deny(UNRESOLVED_DENY)
-        target = resolve_dir(c_path, payload_cwd)
-        target_common = common_dir(target)
-        if target_common is None:
-            deny(UNRESOLVED_DENY)
-        if target_common != session_common:
+    for target in map(str, targets):
+        if common_dir(target) != session_common:
             continue
         branch = git("-C", target, "rev-parse", "--abbrev-ref", "HEAD")
         if branch is None or branch == base:

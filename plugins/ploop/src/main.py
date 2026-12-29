@@ -232,6 +232,22 @@ def command_text(event: dict) -> str:
     return str(event.get("command_args") or "").strip()
 
 
+def launched_anchor(event: dict) -> tuple[str | None, Path | None]:
+    """The anchor a launch gives, and the file it named in place of the text. A word
+    that can only have meant a file and names none gives no anchor."""
+    text = command_text(event)
+    word = text.removeprefix("@")
+    path = Path(project_dir(event), os.path.expanduser(word))
+    try:
+        if "\n" not in word and path.is_file():
+            return path.read_text().strip(), path
+    except OSError, UnicodeDecodeError:
+        pass
+    if re.fullmatch(r"\S*/\S*|\S+\.md", word):
+        return None, path
+    return text, None
+
+
 def block_expansion(reason: str) -> None:
     """The turn is erased: the skill body never says what did not happen, and no state
     is touched."""
@@ -733,13 +749,19 @@ def reanchor() -> None:
 
 def remember() -> None:
     """A hook of its own: the harness caps each hook's context by itself, so the memory
-    costs the anchor no room."""
+    costs the anchor no room. At a launch it runs beside the one that arms the loop, so
+    it reads the anchor itself; where that one blocks, nothing of this is delivered."""
     event = read_event()
     ws = Workspace.from_env(event.get("session_id", ""))
-    if event.get("agent_id") or not ws.active_path.exists():
+    if at_launch := event.get("command_name") == "ploop:launch":
+        named = named_memory(launched_anchor(event)[0] or "")
+        memory = Path(project_dir(event), os.path.expanduser(named))
+    elif event.get("agent_id") or not ws.active_path.exists():
         sys.exit(0)
-    if text := format_memory_text(main_memory(ws)):
-        deliver_context("SessionStart", text)
+    else:
+        memory = main_memory(ws)
+    if text := format_memory_text(memory):
+        deliver_context("UserPromptExpansion" if at_launch else "SessionStart", text)
 
 
 def subagent_stop() -> None:
@@ -928,16 +950,22 @@ def guard() -> None:
 
 def launch() -> None:
     """Blocks, changing nothing, over an armed loop, on an anchor it cannot read, and
-    where the environment would not carry the loop."""
+    where the environment would not carry the loop. A file is read at every launch, so
+    one that has changed since takes an armed loop over."""
     event = read_event()
     if event.get("command_name", "") != "ploop:launch":
         sys.exit(0)
     ws = Workspace.from_env(event.get("session_id", ""))
-    if ws.active_path.exists():
+    armed = ws.active_path.exists()
+    anchor, source = launched_anchor(event)
+    if armed and source is None:
         block_expansion(
-            "An advisor loop is already active. Pause it with /ploop:off, then launch again."
+            "A loop is already active. Pause it with /ploop:off, then launch again."
         )
-    anchor = command_text(event)
+    if anchor is None:
+        block_expansion(f"No anchor can be read at {source}.")
+    if armed and anchor == read_anchor(ws):
+        block_expansion("This loop is already active on that anchor as it stands.")
     if not anchor:
         block_expansion("The anchor is empty. Run it as /ploop:launch <anchor>.")
     if fault := frontmatter_fault(anchor):
@@ -957,13 +985,14 @@ def launch() -> None:
     ws.anchor_path.write_text(anchor)
     ws.project_path.write_text(project_dir(event))
     ws.active_path.touch()
-    memory = main_memory(ws)
     close_arrivals(ws, anchor, back=True)
     notice = format_launch_notice(
-        anchor, memory, ws.candidates_path, inbox_of(ws, anchor)
+        anchor, main_memory(ws), ws.candidates_path, inbox_of(ws, anchor)
     )
-    text = format_memory_text(memory, CONTEXT_CAP - len(notice) - 2)
-    deliver_context("UserPromptExpansion", f"{notice}\n\n{text}" if text else notice)
+    if source is not None:  # the command's own text holds the name alone
+        notice += f"\n\nYour anchor, {source}:\n\n"
+        notice += cut_text(anchor, CONTEXT_CAP - len(utf16(notice)) // 2)
+    deliver_context("UserPromptExpansion", notice)
 
 
 def off_command() -> None:

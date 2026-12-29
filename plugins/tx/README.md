@@ -33,12 +33,12 @@ an `origin` remote tx does not apply.
 
 ## Landing a series once
 
-A closed transaction can park instead of landing. Its pull request stays a draft and the next transaction opens on top
-of it; together they are a GitHub stack, and the close that lands lands them all, one squash commit each. A job that
-carries the [CI gate](references/ci-gate.md) then runs once, on the top, and not at all for a transaction closed with
-`--light`: the agent's judgment that the gated checks add nothing. A parked transaction is closed; a fix to it is a
-transaction on top. `land` waits seven minutes for the checks and exits 3 when they still run; `--wait <minutes>` gives it
-longer.
+`land` takes any branch but the base, also one cut by hand. A closed transaction can park instead of landing. Its pull
+request stays a draft and the next transaction opens on top of it; together they are a GitHub stack, and the close that
+lands lands them all, one squash commit each. A job that carries the [CI gate](references/ci-gate.md) then runs once, on
+the top, and not at all for a transaction closed with `--light`: the agent's judgment that the gated checks add nothing.
+A parked transaction is closed; a fix to it is a transaction on top. `land` waits seven minutes for the checks and exits
+3 when they still run; `--wait <minutes>` gives it longer.
 
 ## In a linked worktree
 
@@ -68,7 +68,7 @@ skipped job reports success, and a required check stays satisfied.
 | Hook | Event | What it does |
 | ---- | ----- | ------------ |
 | `branch-protect-block` | edits | Blocks editing tracked files on the base and on a parked transaction |
-| `base-commit-block` | `git commit` | Blocks committing there, for what an edit guard cannot see |
+| `base-commit-block` | `git commit` | Blocks committing there, for what an edit guard cannot see; silent where the command does not say in which directory |
 | `branch-state-warn` | session start | Says what no guard will: a transaction open for long or behind the base, a rebase left halfway |
 | `git-sync` | stop | Asks for a rebase when the base has moved ahead of the transaction |
 

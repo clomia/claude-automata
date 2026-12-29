@@ -13,50 +13,36 @@ def feed(monkeypatch, repo, command: str) -> None:
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
 
 
-def test_commit_targets_detection():
-    assert commit_guard.commit_targets("git commit -m x") == [(None, False)]
-    assert commit_guard.commit_targets("git add -A && git commit -m x") == [
-        (None, False)
-    ]
-    assert commit_guard.commit_targets("GIT_TRACE=1 git -c user.name=t commit") == [
-        (None, False)
-    ]
-    assert commit_guard.commit_targets("git -C /elsewhere commit -m x") == [
-        ("/elsewhere", False)
-    ]
-    assert commit_guard.commit_targets("git -C '/elsewhere' commit") == [
-        ("/elsewhere", False)
-    ]
-    assert commit_guard.commit_targets('echo "git commit"') == []
-    assert commit_guard.commit_targets("git log && ls") == []
-    assert commit_guard.commit_targets("echo hi & git commit") == [(None, False)]
-
-
-def test_commit_targets_cd_flag():
-    assert commit_guard.commit_targets("cd /x && git commit -m y") == [(None, True)]
-    assert commit_guard.commit_targets("pushd /x; git commit") == [(None, True)]
-    assert commit_guard.commit_targets("cd /x && git -C /y commit") == [("/y", True)]
-    assert commit_guard.commit_targets("git commit -m y && cd /x") == [(None, False)]
-
-
-def test_commit_targets_masks_quotes_and_heredocs():
-    assert commit_guard.commit_targets('git commit -m "a && b"') == [(None, False)]
-    assert commit_guard.commit_targets('echo "x && git commit"') == []
-    assert commit_guard.commit_targets("cat > f <<'EOF'\ngit commit -m x\nEOF") == []
-    assert commit_guard.commit_targets(
-        "cat <<EOF\ngit commit\nEOF\ngit commit -m real"
-    ) == [(None, False)]
-
-
-def test_commit_targets_linear_on_hostile_options():
-    """Hundreds of dash tokens parse instantly (the old regex backtracked
-    exponentially); an unknown option's value ends the scan — that command
-    is one git itself would refuse, so the miss is the accepted direction."""
-    assert commit_guard.commit_targets("git " + "-c k=v " * 200 + "commit") == [
-        (None, False)
-    ]
-    assert commit_guard.commit_targets("git " + "--verbose " * 200 + "status") == []
-    assert commit_guard.commit_targets("git --opt val commit") == []
+def test_a_commits_directory_is_told_where_the_command_writes_it_out():
+    """And only there: what a shell would have to work out first yields nothing."""
+    for command, places in {
+        "git commit -m x": ["/w"],
+        "git add -A && git commit -m x": ["/w"],
+        "GIT_TRACE=1 git -c user.name=t commit": ["/w"],
+        "echo hi & git commit": ["/w"],
+        "git -C /y commit -m x": ["/y"],
+        "git -C '/a b' commit": ["/a b"],
+        "cd /x && git commit -m y": ["/x"],
+        "cd sub; cd deeper; git commit": ["/w/sub/deeper"],
+        'pushd "/a b"; git -C c commit': ["/a b/c"],
+        "cd $DIR && git -C /y commit": ["/y"],
+        "git commit -m y && cd /x": ["/w"],
+        'git commit -m "a && b"': ["/w"],
+        "cat <<EOF\ngit commit\nEOF\ngit commit -m real": ["/w"],
+        "git " + "-c k=v " * 200 + "commit": ["/w"],
+        "cd $DIR && git commit": [],
+        "cd $(mktemp -d); git commit": [],
+        "cd - && git commit": [],
+        "(cd /x && ls) && git commit": [],
+        "git -C $DIR commit": [],
+        'echo "x && git commit"': [],
+        "git log && ls": [],
+        "cat > f <<'EOF'\ngit commit -m x\nEOF": [],
+        "git " + "--verbose " * 200 + "status": [],
+        "git --opt val commit": [],
+    }.items():
+        found = commit_guard.commit_targets(command, "/w")
+        assert [str(place) for place in found] == places, command[:60]
 
 
 def test_block_commit_on_base(gitrepo, monkeypatch):
@@ -96,13 +82,12 @@ def test_allow_heredoc_body_on_base(gitrepo, monkeypatch):
     assert commit_guard.main() is None
 
 
-def test_block_cd_then_commit(gitrepo, tmp_path, monkeypatch):
-    """A cd makes the payload cwd meaningless for the commit's real target —
-    fail-closed unless the commit names its own -C."""
-    feed(monkeypatch, gitrepo, f"cd {tmp_path} && git commit -m msg")
-    with pytest.raises(SystemExit) as exc:
-        commit_guard.main()
-    assert exc.value.code == 2
+def test_a_cd_is_followed_to_the_base(gitrepo, tmp_path, monkeypatch):
+    for command in (f"cd {gitrepo} && git commit -m x", f"git -C {gitrepo} commit"):
+        feed(monkeypatch, tmp_path, command)
+        with pytest.raises(SystemExit) as exc:
+            commit_guard.main()
+        assert exc.value.code == 2
 
 
 def test_allow_commit_in_other_repo(gitrepo, tmp_path, monkeypatch):
@@ -129,12 +114,12 @@ def test_block_commit_in_linked_worktree(gitrepo, tmp_path, monkeypatch):
     assert exc.value.code == 2
 
 
-def test_block_unresolvable_target(gitrepo, monkeypatch):
-    """A detected commit whose target cannot be resolved blocks (fail-closed)."""
-    feed(monkeypatch, gitrepo, "git -C /no/such/dir commit -m msg")
-    with pytest.raises(SystemExit) as exc:
-        commit_guard.main()
-    assert exc.value.code == 2
+def test_a_target_that_cannot_be_told_passes(gitrepo, monkeypatch):
+    """The server's rules and `open-tx` stand behind the guard; a refusal that is only
+    a doubt costs a request each time."""
+    for command in ("git -C /no/such/dir commit", "cd $(mktemp -d) && git commit"):
+        feed(monkeypatch, gitrepo, command)
+        assert commit_guard.main() is None
 
 
 def test_no_guard_without_origin_head(gitrepo, monkeypatch):
@@ -142,17 +127,6 @@ def test_no_guard_without_origin_head(gitrepo, monkeypatch):
     run(gitrepo, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
     feed(monkeypatch, gitrepo, "git commit -m msg")
     assert commit_guard.main() is None
-
-
-def test_unresolved_deny_reason(gitrepo, monkeypatch, capsys):
-    """A fail-closed block names its real reason, not base protection."""
-    feed(monkeypatch, gitrepo, "cd /x && git commit -m y")
-    with pytest.raises(SystemExit) as exc:
-        commit_guard.main()
-    assert exc.value.code == 2
-    err = capsys.readouterr().err
-    assert "cannot resolve" in err
-    assert "protected" not in err
 
 
 def test_base_deny_reason(gitrepo, monkeypatch, capsys):

@@ -66,6 +66,7 @@ Six rounds later the advisor ends the turn. [Watch a full round on the site.](ht
 <br>
 
 - Keep Auto-Compact on. The loop runs unattended: open its session with `claude --permission-mode bypassPermissions` (it refuses to launch otherwise), and nothing in it waits for a human — every approval it would ask for is declined and the loop moves on.
+- `/ploop:launch` takes the anchor itself or the name of the file it lives in, also from the command line: `claude --permission-mode bypassPermissions "/ploop:launch anchor.md"`. Launch it again after an edit and the loop goes on with the new text. For a script: `~/.claude/plugins/data/ploop-claude-automata/<session id>_active` exists while the loop is armed.
 - `/ploop:off` pauses the loop. `/ploop:on` resumes or restores it, even after an accidental ESC, an API error, or a session limit (interrupt with ESC first if a turn is running).
 - `/ploop:docent` reports the loop's progress. Run it in a **separate session, same directory**: questions go to the docent, and the loop session stays untouched.
 - `/ploop:prepare-compact` goes before a manual `/compact`: the agent clears its work environment of what has served its purpose, then brings the loop memory up to date. Ahead of an automatic compaction the loop is told the same on its own.
