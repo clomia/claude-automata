@@ -462,6 +462,7 @@ section[id] { scroll-margin-top: 1.5rem; }
 /* ---------------------------------------------------------------- mobile */
 @media (max-width: 700px) {
   .hero h1 br { display: none; }
+  .code-copy .code-block { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 3.8rem; }
 
   .schematic { display: flex; flex-direction: column; align-items: stretch; }
   .rail { order: 0; }
