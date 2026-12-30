@@ -54,77 +54,64 @@ def test_fetch_remote_versions_none_when_listing_unreachable(monkeypatch):
     assert updater.fetch_remote_versions() is None
 
 
-def cli_result(payload: object, returncode: int = 0) -> SimpleNamespace:
-    return SimpleNamespace(returncode=returncode, stdout=json.dumps(payload))
+def listing(monkeypatch, rows: list[dict], returncode: int = 0) -> None:
+    """`claude plugin list --json` answers this; git is git."""
+    real = subprocess.run
+
+    def run(command, **options):
+        if command[0] != "claude":
+            return real(command, **options)
+        return SimpleNamespace(returncode=returncode, stdout=json.dumps(rows))
+
+    monkeypatch.setattr(updater.subprocess, "run", run)
 
 
-def test_versions_come_from_the_sessions_plugins_and_keep_the_oldest(monkeypatch):
-    here = "/work/here"
-    listing = [
-        {
-            "id": "ploop@claude-automata",
-            "version": "0.5.0",
-            "enabled": True,
-            "scope": "local",
-            "projectPath": here,
-        },
-        {
-            "id": "ploop@claude-automata",
-            "version": "0.4.0",
-            "enabled": True,
-            "scope": "project",
-            "projectPath": "/work/./here",
-        },
-        {
-            "id": "ploop@claude-automata",
-            "version": "0.1.0",
-            "enabled": True,
-            "scope": "project",
-            "projectPath": "/work/elsewhere",
-        },
-        {
-            "id": "user@claude-automata",
-            "version": "2.0.0",
-            "enabled": True,
-            "scope": "user",
-            "projectPath": None,
-        },
-        {
-            "id": "managed@claude-automata",
-            "version": "3.0.0",
-            "enabled": True,
-            "scope": "managed",
-            "projectPath": None,
-        },
-        {
-            "id": "off@claude-automata",
-            "version": "1.0.0",
-            "enabled": False,
-            "scope": "local",
-            "projectPath": here,
-        },
-        {
-            "id": "other@another-market",
-            "version": "1.0.0",
-            "enabled": True,
-            "scope": "local",
-            "projectPath": here,
-        },
-        {
-            "id": "raw@claude-automata",
-            "version": "unknown",
-            "enabled": True,
-            "scope": "local",
-            "projectPath": here,
-        },
-    ]
-    monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: cli_result(listing))
-    assert updater.versions_of(updater.session_plugins(here)) == {
-        "ploop": "0.4.0",
-        "user": "2.0.0",
-        "managed": "3.0.0",
-        "raw": "unknown",
-    }
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+
+
+def repository(at) -> None:
+    at.mkdir(parents=True)
+    subprocess.run([*GIT, "init", "-q"], cwd=at, check=True)
+    subprocess.run(
+        [*GIT, "commit", "-q", "--allow-empty", "-m", "c"], cwd=at, check=True
+    )
+
+
+def test_what_runs_is_the_first_listed_install_that_reaches_the_session(
+    tmp_path, monkeypatch
+):
+    main, linked, nested = tmp_path / "main", tmp_path / "linked", tmp_path / "main/own"
+    repository(main)
+    subprocess.run(
+        [*GIT, "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True
+    )
+    repository(nested)
+    (main / "sub").mkdir()
+    plain = tmp_path / "plain"
+    (plain / "sub").mkdir(parents=True)
+
+    def row(version: str, project=None, **changes) -> dict:
+        scope = {"scope": "project", "projectPath": str(project)} if project else {}
+        base = {"id": "ploop@claude-automata", "enabled": True, "scope": "user"}
+        return {**base, "version": version, **scope, **changes}
+
+    def runs(session, *rows: dict) -> dict[str, str]:
+        listing(monkeypatch, list(rows))
+        return updater.versions_of(updater.session_plugins(str(session)))
+
+    stale, current = "0.4.0", {"ploop": "0.5.0"}
+    # the row a session in a subfolder leaves behind, and no update moves
+    assert runs(main / "sub", row("0.5.0", main), row(stale, main / "sub")) == current
+    # an old install that does run is behind, whatever is listed after it
+    for made_in in (main, main / "sub", main / "gone", linked):
+        for session in (main, main / "sub", linked):
+            assert runs(session, row(stale, made_in), row("0.5.0")) == {"ploop": stale}
+    # what is another repository's, or another folder's outside one, does not reach
+    for made_in, session in ((main, nested), (nested, main), (plain, plain / "sub")):
+        assert runs(session, row(stale, made_in), row("0.5.0")) == current
+    # nor does what is off, or another marketplace's
+    off, other = row(stale, enabled=False), row(stale, id="ploop@another-market")
+    assert runs(main, off, other, row("0.5.0", scope="managed")) == current
 
 
 def test_session_project_prefers_env_over_payload_cwd(monkeypatch):
@@ -137,9 +124,7 @@ def test_session_project_prefers_env_over_payload_cwd(monkeypatch):
 
 
 def test_no_plugins_when_the_cli_fails(monkeypatch):
-    monkeypatch.setattr(
-        updater.subprocess, "run", lambda *a, **k: cli_result([], returncode=1)
-    )
+    listing(monkeypatch, [], returncode=1)
     assert updater.session_plugins("/work/here") == []
     monkeypatch.setattr(
         updater.subprocess,
@@ -274,14 +259,9 @@ def test_the_repository_is_where_the_session_sits(tmp_path):
     """Its root holds its settings — a linked worktree's own root, with its
     own copy of them.  Outside a repository there is none."""
     main, linked = tmp_path / "main", tmp_path / "linked"
-    main.mkdir()
-    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
-    subprocess.run([*git, "init", "-q"], cwd=main, check=True)
+    repository(main)
     subprocess.run(
-        [*git, "commit", "-q", "--allow-empty", "-m", "c"], cwd=main, check=True
-    )
-    subprocess.run(
-        [*git, "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True
+        [*GIT, "worktree", "add", "-q", "--detach", str(linked)], cwd=main, check=True
     )
     (main / "sub").mkdir()
     assert updater.repository(str(main / "sub")) == str(main.resolve())
