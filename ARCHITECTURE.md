@@ -52,8 +52,8 @@ person ── purpose ──> anchor
   끝까지 돈다(`tests/live_session.py`). 전부터 있던 설정만으로 돌아야 한다: 받은 것만으로 멈추는 배포는 배포가 아니다.
 - **Claude Code의 최신만 상대한다.** 사용자의 Claude Code는 스스로 update된다. plugin은 version을 가르지 않고, `engines`가 검증한
   하한을 말하면 harness가 나머지를 막는다.
-- **자동 update를 켜지 않는다.** 항해 중인 loop의 plugin이 운영자 모르게 바뀐다. 뒤처졌음은 version-up이 말하고, 사람의 한마디로 agent가
-  따라잡는다.
+- **자동 update를 켜지 않는다.** 항해 중인 loop의 plugin이 운영자 모르게 바뀐다. 뒤처졌음은 version-up이 session에 실제로 실린 install을 보고
+  말하고, 사람의 한마디로 agent가 따라잡는다. (`docs/research/install-that-loads-2026.md`)
 - **따라잡음은 한 덩어리다.** plugin만 올리면 도구와 settings와 seed가 뒤에 남는다. 결정론적인 것은 command가, 판단이 드는 것은 INSTALL.md를
   읽은 agent가 한다. 무엇이 수렴했는지는 machine에 적고 checkout의 settings에 댄다: 수렴한 repository의 새 clone은 조용하다.
 - **init은 이 kit이 권하는 환경을 쓴다.** host가 더한 다른 key는 건드리지 않는다. permission mode는 쓰지 않고 걷는다: repository의

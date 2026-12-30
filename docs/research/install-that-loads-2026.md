@@ -3,8 +3,8 @@
 - Date: 2026-12-30
 - Question: `installed_plugins.json`에 한 plugin의 row가 여럿이면(user·project·local, 하위 folder, worktree) session은 어느 version을
   싣는가? `claude plugin update`는 어느 row를 옮기는가?
-- Method: Claude Code 2.1.354, macOS. 조합마다 빈 `CLAUDE_CONFIG_DIR`과 `HOME`, 모델은 localhost의 대역(`tests/live_session.py`의 것). 한
-  plugin의 옛 version과 새 version을 cache에 두고 row의 scope·자리·순서를 바꿔 대화형 session을 띄운 뒤, debug log가 이름 댄 cache 경로를 읽었다. 23개 조합.
+- Method: Claude Code 2.1.354, macOS. 규칙을 가르는 8개 조합은 2.1.334와 2.1.358에서도 같았다. 조합마다 빈 `CLAUDE_CONFIG_DIR`과 `HOME`, 모델은 localhost의 대역(`tests/live_session.py`의 것). 한
+  plugin의 옛 version과 새 version을 cache에 두고 row의 scope·자리·순서를 바꿔 대화형 session을 띄운 뒤, debug log가 이름 댄 cache 경로를 읽었다. 31개 조합.
 
 ## 발견
 
