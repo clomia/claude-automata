@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from functools import cache
 from pathlib import Path
 
 MARKETPLACE = "claude-automata"
@@ -84,15 +85,34 @@ def fetch_remote_versions() -> dict[str, str] | None:
     return versions
 
 
-def is_here(candidate: object, project_dir: str | None) -> bool:
-    """A project may be opened through a symlink."""
-    if not isinstance(candidate, str) or not project_dir:
-        return False
-    return os.path.realpath(candidate) == os.path.realpath(project_dir)
+def git_path(directory: str, question: str) -> str | None:
+    """None outside a repository."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", directory, "rev-parse", "--path-format=absolute", question],
+            capture_output=True,
+            text=True,
+            timeout=CLI_TIMEOUT,
+            check=False,
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return None
+    path = result.stdout.strip()
+    return os.path.realpath(path) if result.returncode == 0 and path else None
+
+
+@cache
+def holder(directory: str) -> str:
+    """Whom an install made there reaches: the whole repository, its worktrees too, also
+    once the folder is gone. Outside a repository, that folder."""
+    there = Path(directory)
+    while not there.is_dir() and there != there.parent:
+        there = there.parent
+    return git_path(str(there), "--git-common-dir") or os.path.realpath(directory)
 
 
 def session_plugins(project_dir: str | None) -> list[dict]:
-    """Another project's install is not this session's."""
+    """Every install that reaches the session, in the order Claude Code lists them."""
     try:
         result = subprocess.run(
             ["claude", "plugin", "list", "--json"],
@@ -113,38 +133,27 @@ def session_plugins(project_dir: str | None) -> list[dict]:
         and plugin["id"].rpartition("@")[2] == MARKETPLACE
         and (
             plugin.get("scope") in ("user", "managed")
-            or is_here(plugin.get("projectPath"), project_dir)
+            or (
+                project_dir
+                and isinstance(plugin.get("projectPath"), str)
+                and holder(plugin["projectPath"]) == holder(project_dir)
+            )
         )
     ]
 
 
 def versions_of(plugins: list[dict]) -> dict[str, str]:
-    """The oldest, where one is installed in several scopes."""
+    """What runs: of several installs, Claude Code loads the first it lists
+    (docs/research/install-that-loads-2026.md)."""
     versions: dict[str, str] = {}
     for plugin in plugins:
-        name, version = plugin["id"].rpartition("@")[0], plugin.get("version")
-        if not isinstance(version, str):
-            continue
-        if name not in versions or is_newer(versions[name], version):
-            versions[name] = version
+        if isinstance(version := plugin.get("version"), str):
+            versions.setdefault(plugin["id"].rpartition("@")[0], version)
     return versions
 
 
 def repository(project_dir: str | None) -> str | None:
-    if not project_dir:
-        return None
-    try:
-        result = subprocess.run(
-            ["git", "-C", project_dir, "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            timeout=CLI_TIMEOUT,
-            check=False,
-        )
-    except OSError, subprocess.TimeoutExpired:
-        return None
-    root = result.stdout.strip()
-    return os.path.realpath(root) if result.returncode == 0 and root else None
+    return git_path(project_dir, "--show-toplevel") if project_dir else None
 
 
 def adopted(root: str) -> bool:
