@@ -180,7 +180,9 @@
     <div class="xc-line"><span class="xc-who xc-agent">agent</span><span class="xc-text xc-end">Nothing is left that the anchor asks for. Ending the loop.</span></div>
   </div>
   <p class="xc-note">
-    This is what ploop provides.
+    This is ploop. When only waiting is left, the loop rests, and
+    wakes when something arrives: a finished job, a scheduled time, a file in
+    the inbox its anchor names.
   </p>
   <p class="sec-punch">Saying "done" doesn't end it. Being done does.</p>
 </section>
@@ -193,7 +195,7 @@
       <h3>The loop never wanders</h3>
       <p>
         ploop defines the intent you hand it as the anchor, plants it outside
-        the transcript, and holds every stop against it. Injected into
+        the transcript, and holds every "done" against it. Injected into
         context right after each auto‑compaction, the anchor remains the
         single source of truth.
       </p>
@@ -230,7 +232,9 @@
       <div class="stage-body">
         <p>
           Working memory forms inside ploop. The anchor sets the criteria,
-          and what must outlive a compaction is kept beside it.
+          and what must outlive a compaction is kept beside it. Where the
+          anchor names a file for it, a loop launched in a new session takes
+          it up.
         </p>
       </div>
     </li>
@@ -309,19 +313,22 @@
       </p>
     </article>
 
-
   </div>
+  <p class="disclosure-note">
+    One more is off until you ask for it: <code>principles</code> puts a page
+    on how to judge before the session and every agent it hires.
+  </p>
 </section>
 
 <!-- ========================= 05 GETTING STARTED ========================= -->
 <section class="section" id="getting-started">
   <h2><a class="sec-link" href="#getting-started"><span class="sec-no">05</span>GETTING STARTED</a></h2>
   <p class="sec-lede">
-    Enter the following instruction in Claude Code.
+    Open Claude Code in your repository and enter this instruction.
   </p>
   <p class="prereq">REQUIRES · <a href="https://claude.com/claude-code">Claude Code</a> ·
     <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> ·
-    POSIX (macOS / Linux / WSL)</p>
+    a GitHub repository · POSIX (macOS / Linux / WSL)</p>
 
   <div class="code-copy">
     <pre class="code-block"><code>Read https://raw.githubusercontent.com/clomia/claude-automata/refs/heads/main/INSTALL.md with curl -sSL and install claude-automata.</code></pre>
@@ -357,7 +364,7 @@
     <pre class="code-block"><code>/ploop:off               <span class="c-muted"># pause the loop</span>
 /ploop:on                <span class="c-muted"># resume / restore the loop</span>
 /ploop:docent            <span class="c-muted"># reports the loop's progress - run in a separate session, same directory</span>
-/ploop:prepare-compact   <span class="c-muted"># before a manual /compact - the agent clears its work environment, then brings the loop memory up to date</span>
+/ploop:prepare-compact   <span class="c-muted"># before a manual /compact - clears the work environment, updates the loop memory</span>
 /ploop:rebalance         <span class="c-muted"># mid-course review - re-aims the loop, the anchor included</span></code></pre>
 
     <p class="step-caption">4 · KEEP THE REPOSITORY LEAN</p>

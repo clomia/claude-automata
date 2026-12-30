@@ -191,7 +191,8 @@
     <div class="xc-line"><span class="xc-who xc-agent">agent</span><span class="xc-text xc-end">anchor가 요구하는 것이 하나도 남지 않았습니다. loop를 끝냅니다.</span></div>
   </div>
   <p class="xc-note">
-    ploop이 제공하는 기능입니다.
+    ploop이 하는 일입니다. 기다림만 남으면 loop는 쉬고, 무언가 도착하면
+    깨어납니다: 끝난 작업, 예약한 시각, anchor가 정한 inbox에 놓인 file.
   </p>
   <p class="sec-punch">끝났다는 말로는 끝나지 않습니다. 정말 끝나야 끝납니다.</p>
 </section>
@@ -203,8 +204,8 @@
     <article class="claim">
       <h3>루프는 방황하지 않습니다</h3>
       <p>
-        ploop은 당신이 전달한 의도를 anchor로 정의하여 외부에 박고 정지마다
-        상태를 거기에 대게 합니다. anchor는 auto‑compaction 직후 컨텍스트에
+        ploop은 당신이 전달한 의도를 anchor로 정의하여 외부에 박고, 끝났다는
+        말마다 상태를 거기에 대게 합니다. anchor는 auto‑compaction 직후 컨텍스트에
         주입되어 항상 SSoT 권위를 가집니다.
       </p>
     </article>
@@ -239,7 +240,8 @@
       <div class="stage-body">
         <p>
           작업기억은 ploop에서 생성됩니다. anchor가 판단 기준이고,
-          compaction을 넘어야 하는 것은 그 곁에 둡니다.
+          compaction을 넘어야 하는 것은 그 곁에 둡니다. anchor가 그 자리를
+          file로 정해 두면 새 session에서 launch한 loop가 이어받습니다.
         </p>
       </div>
     </li>
@@ -314,19 +316,22 @@
       </p>
     </article>
 
-
   </div>
+  <p class="disclosure-note">
+    청하기 전에는 꺼져 있는 것이 하나 더 있습니다: <code>principles</code>는
+    session과 session이 고용하는 모든 agent 앞에 판단의 원칙 한 장을 놓습니다.
+  </p>
 </section>
 
 <!-- ========================= 05 GETTING STARTED ========================= -->
 <section class="section" id="getting-started">
   <h2><a class="sec-link" href="#getting-started"><span class="sec-no">05</span>시작하기</a></h2>
   <p class="sec-lede">
-    다음 지시를 Claude Code에 입력하세요.
+    당신의 repository에서 Claude Code를 열고 다음 지시를 입력하세요.
   </p>
   <p class="prereq">REQUIRES · <a href="https://claude.com/claude-code">Claude Code</a> ·
     <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> ·
-    POSIX (macOS / Linux / WSL)</p>
+    GitHub repository · POSIX (macOS / Linux / WSL)</p>
 
   <div class="code-copy">
     <pre class="code-block"><code>curl -sSL 로 https://raw.githubusercontent.com/clomia/claude-automata/refs/heads/main/INSTALL.md 를 읽고 claude-automata를 설치하라.</code></pre>
@@ -362,7 +367,7 @@
     <pre class="code-block"><code>/ploop:off               <span class="c-muted"># 루프 일시정지</span>
 /ploop:on                <span class="c-muted"># 루프 재개 (복원)</span>
 /ploop:docent            <span class="c-muted"># 루프의 진행 상황 보고 - 동일한 디렉토리의 별도 session에서 실행</span>
-/ploop:prepare-compact   <span class="c-muted"># 직접 /compact 하기 전에 실행 - agent가 작업 환경을 정리한 뒤 loop memory를 최신화</span>
+/ploop:prepare-compact   <span class="c-muted"># 직접 /compact 하기 전에 - 작업 환경을 정리하고 loop memory를 최신화</span>
 /ploop:rebalance         <span class="c-muted"># 중간 점검 - loop의 방향을 다시 잡고, 필요하면 anchor를 개정</span></code></pre>
 
     <p class="step-caption">4 · REPOSITORY 정비</p>

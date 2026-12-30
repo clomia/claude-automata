@@ -79,22 +79,25 @@ jobs:
           print(f"canon links bound: {total} repo-internal targets exist on {len(surfaces)} surfaces")
           PY
 
-  og-coupling:
+  source-coupling:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: generated images accompany their committed sources
+      - name: what is made from a source moves with it
         run: |
           CHANGED=$(git diff --name-only ${{ github.event.pull_request.base.sha }}...HEAD)
           FAIL=0
-          for pair in "og-card.html:og.png" "banner-card.html:banner.png"; do
-            SRC="site/assets/${pair%%:*}"; OUT="site/assets/${pair##*:}"
+          # README.md is PyPI's page: only a new version carries it there.
+          for pair in site/assets/og-card.html:site/assets/og.png \
+                      site/assets/banner-card.html:site/assets/banner.png \
+                      README.md:pyproject.toml; do
+            SRC="${pair%%:*}"; OUT="${pair##*:}"
             if echo "$CHANGED" | grep -q "^$SRC$" && ! echo "$CHANGED" | grep -q "^$OUT$"; then
-              echo "$SRC changed without regenerating $OUT — the image would drift from its source"
+              echo "$SRC changed without $OUT — what is made from it would drift"
               FAIL=1
             fi
           done
-          [ "$FAIL" = "0" ] && echo "generated images move with their sources"
+          [ "$FAIL" = "0" ] && echo "everything made from a source moved with it"
           exit $FAIL

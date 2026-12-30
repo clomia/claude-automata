@@ -6,7 +6,7 @@
     "url": "https://github.com/clomia"
   },
   "metadata": {
-    "description": "Autonomization toolkit for Claude"
+    "description": "An autonomous agent environment for Claude Code, modeled on human memory"
   },
   "plugins": [
     {

@@ -36,13 +36,13 @@ One more is off until you ask for it: **principles** puts a page on how to judge
 
 ## Getting started
 
-Enter the following instruction in Claude Code:
+Open Claude Code in your repository and enter this instruction:
 
 ```
 Read https://raw.githubusercontent.com/clomia/claude-automata/refs/heads/main/INSTALL.md with curl -sSL and install claude-automata.
 ```
 
-Your agent reads [INSTALL.md](https://github.com/clomia/claude-automata/blob/main/INSTALL.md) and installs claude-automata. Needs [Claude Code](https://claude.com/claude-code) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on POSIX (macOS / Linux / WSL). The install is committed to your repository: clone it on a new machine, and the plugins install themselves when you open a session.
+Your agent reads [INSTALL.md](https://github.com/clomia/claude-automata/blob/main/INSTALL.md) and installs claude-automata. Needs [Claude Code](https://claude.com/claude-code), [uv](https://docs.astral.sh/uv/getting-started/installation/) and a GitHub repository, on POSIX (macOS / Linux / WSL). The install is committed to your repository: clone it on a new machine, and the plugins install themselves when you open a session.
 
 ## Operating the loop
 
