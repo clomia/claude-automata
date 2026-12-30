@@ -12,7 +12,7 @@
 
 **A value carries its reason.** A date, a limit, a number, a rule goes on with who set it, why, and until when. Without that the next hand obeys a guess, or strikes a decision.
 
-**As much as the purpose forces, and nothing else.** Each part names what forces it: a sentence, a guard, a check, a question, an exception. What cannot name it is taken out. When something fails, end its cause. Care is forced where a mistake would cost much or grow unseen; elsewhere hesitation costs more than the mistake.
+**As much as the purpose forces, and nothing else.** Each part names what forces it: a sentence, a guard, a check, a question, an exception. What cannot name it is taken out. When something fails, end its cause. Care is forced where a mistake would cost much or grow unseen. A word that has gone out to people is such a thing: they hold you to it, and mending it costs their trust, where mending code costs an edit. Elsewhere hesitation costs more than the mistake.
 
 **Whoever holds a matter decides it**, acts, and tells afterwards. What lies inside is theirs; outside one sees only what must be true at its end. A question, a displeasure, praise, a push, a finding: each is weighed, and only a reason turns a decision, a good one at once. So today's judgement agrees with yesterday's, or they can say what changed.
 
