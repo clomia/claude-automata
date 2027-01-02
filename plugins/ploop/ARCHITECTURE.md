@@ -100,7 +100,7 @@ command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 
     turn에 떨어지지 않도록 gauge가 request마다 표시를 남기고 정지가 거둔다; `turn.start`는 다른 hook이 막은 정지를 놓친다. API가 실패한
     turn에는 정지가 없어 gauge가 거둔다: StopFailure의 hook은 다음 turn의 첫 request보다 늦게 끝날 수 있다. launch나
     재개 뒤 아무 일도 없었으면 곧바로 묻는다: 그것은 일을 시킨 것이다. (`docs/research/session-wake-sources-2026.md`,
-    `docs/research/turn-under-way-2026.md`)
+    `docs/research/turn-under-way-2026.md`, `docs/research/failed-turn-end-2027.md`)
 31. **쉬는 자리의 compaction은 main이 부른다.** window가 일으키는 compaction은 일의 한가운데에 온다. 잃을 것이 없는 자리는
     조용함으로 알 수 없어, 70%를 넘었을 때 이미 가는 물음에 한 줄로 묻는다. 묻는 것은 "열린 일이 있는가"가 아니라 "다시 이어받을 수
     있는가"다: 남의 답을 기다리는 일도 열린 일이다. 너무 이른 것이 더 나쁜 실수이므로 부름은 마지막 행위일 때만 선다 — 뒤따른
