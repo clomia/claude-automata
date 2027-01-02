@@ -54,8 +54,9 @@ class Workspace:
 
     @property
     def turn_path(self) -> Path:
-        """Stands from the main agent's first request after a stop to its next stop. A
-        stop that another hook held is followed by a request too."""
+        """Stands from the main agent's first request after a stop to its next stop, or
+        to the API error that ended the turn. A stop that another hook held is followed
+        by a request too."""
         return self.path("turn")
 
     @property
