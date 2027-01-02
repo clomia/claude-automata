@@ -44,7 +44,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 | `project` | launch directory. docent가 목록을 가르고 `memory:`의 상대 경로가 여기서 시작한다 |
 | `loop.log` | launch한 anchor, 개정, 사람을 기다린 멈춤 |
 | `memory/` | main과 worker가 쓴다. 안의 `candidates.md`는 비어있는지만 읽는다 |
-| `tool_batch` · `asked` · `turn` | main의 마지막 tool batch, 물은 뒤 아무 일도 없었음, 마지막 정지 뒤로 request가 나갔음(gauge) |
+| `tool_batch` · `asked` · `turn` | main의 마지막 tool batch, 물은 뒤 아무 일도 없었음, 마지막 정지나 API의 실패 뒤로 request가 나갔음(gauge) |
 | `full` · `compact` | context가 70%를 넘었을 때의 수치(gauge), main이 부른 compaction |
 | `compacting_{agent}` · `briefed_{agent}` | compaction이 가까움(gauge·PreCompact), 이번 cycle의 지시를 받음 |
 | `amend_token` · `amended` | 열린 rebalance, 개정된 anchor |
@@ -62,7 +62,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 | PreCompact | 요약에게 기억의 자리를 알린다. 막지 않는다 |
 | PostToolBatch | 일했음을 찍고, compaction이 가까운 agent에게 정비를 지시한다 |
 | PreToolUse `EnterPlanMode` · PermissionRequest · Elicitation · Notification | 무인 guard |
-| gauge (hooks module) | 엔진만 아는 것에 표시를 남기고, main이 부른 compaction을 실행한다 |
+| gauge (hooks module) | 엔진만 아는 것에 표시를 남기고 거두며, main이 부른 compaction을 실행한다 |
 
 command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 친 command만 막고 나머지는 조용히 비켜선다.
 
@@ -97,7 +97,8 @@ command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 
     동안 지켜볼 것이 없다. 없으면 정지마다 붙든다. **tool 없는 답이 쉼이다.** 일은 물음 하나를 남기고, 물음은 main의 request가 4분 없을 때
     온다: 밖에서 오는 일에서 물음은 미는 힘이 아니라 빠뜨린 것의 확인이고, 잇달아 온 일에 한 번이면 된다. 4분은 5분짜리 prompt cache가 식기
     전에 끝나는 가장 긴 대기다. 누가 turn을 열었는지는 가르지 않는다 — 엔진은 통로를 말해 줄 뿐 대화를 말해 주지 않는다. 도는
-    turn에 떨어지지 않도록 gauge가 request마다 표시를 남기고 정지가 거둔다; `turn.start`는 다른 hook이 막은 정지를 놓친다. launch나
+    turn에 떨어지지 않도록 gauge가 request마다 표시를 남기고 정지가 거둔다; `turn.start`는 다른 hook이 막은 정지를 놓친다. API가 실패한
+    turn에는 정지가 없어 gauge가 거둔다: StopFailure의 hook은 다음 turn의 첫 request보다 늦게 끝날 수 있다. launch나
     재개 뒤 아무 일도 없었으면 곧바로 묻는다: 그것은 일을 시킨 것이다. (`docs/research/session-wake-sources-2026.md`,
     `docs/research/turn-under-way-2026.md`)
 31. **쉬는 자리의 compaction은 main이 부른다.** window가 일으키는 compaction은 일의 한가운데에 온다. 잃을 것이 없는 자리는

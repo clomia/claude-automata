@@ -1,6 +1,6 @@
 {
   "name": "ploop",
-  "version": "0.83.0",
+  "version": "0.83.1",
   "engines": { "claude-code": ">=2.1.334" },
   "description": "An autonomous loop for long, multi-day work: held to its anchor while work is left, at rest while there is only waiting, and the anchor survives every compaction",
   "author": {

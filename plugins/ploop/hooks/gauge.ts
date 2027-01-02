@@ -62,6 +62,14 @@ const underWay = async ($: EngineInterface, agentId: string | undefined, index: 
   if (index === 0 && (await $.fs.exists(call))) await $.fs.remove(call)
 }
 
+// No stop takes away the mark of a turn the API failed.  The engine opens the
+// next turn only after this; StopFailure's hook may end later than that turn's
+// first request, and would take its mark (decision 30).
+const failed = async ($: EngineInterface) => {
+  const session = await armed($)
+  if (session) await $.fs.remove(`${session}_turn`)
+}
+
 // One turn's end can be told twice, and the second must not compact again: the
 // flag is read and set with nothing awaited in between.
 const compact = async ($: EngineInterface) => {
@@ -90,7 +98,9 @@ export const register: Register = on => {
   })
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (e.agentId === undefined && e.reason === 'answer') compact($).catch(() => {})
+    if (e.agentId !== undefined) return result
+    if (e.reason === 'answer') compact($).catch(() => {})
+    else if (e.reason !== 'aborted') await failed($).catch(() => {})
     return result
   })
 }

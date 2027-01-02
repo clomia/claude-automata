@@ -1,6 +1,7 @@
 """A real Claude Code session on this commit. The last release is installed,
-`claude-automata update` brings this one, and a loop arms, works, rests, is woken and
-ends. Landing publishes, so a release is seen to work here or not at all.
+`claude-automata update` brings this one, and a loop arms, works, rests, is woken — after a
+turn the API refused, too — and ends. Landing publishes, so a release is seen to work
+here or not at all.
 
 The model is a stand-in on localhost: this proves the machinery, never the wording."""
 
@@ -34,11 +35,12 @@ SETTINGS = {
 }
 PURPOSE = "---\ninbox: in\n---\n\nThe standing purpose.\nDO: touch worked\n"
 MISSION = "A mission with an end.\nDO: touch reached\n"
+REFUSAL = b'{"type": "error", "error": {"type": "rate_limit_error", "message": "no"}}'
 
 
 class Model(BaseHTTPRequestHandler):
     """Runs what follows `DO:` in the newest message, ends the loop where it is told how,
-    and says `ok` to anything else."""
+    refuses a `REFUSE` as a limit does, and says `ok` to anything else."""
 
     heard: ClassVar[list[str]] = []
 
@@ -59,13 +61,17 @@ class Model(BaseHTTPRequestHandler):
         if any(tool.get("name") == "Bash" for tool in body.get("tools") or []):
             self.heard.append(said)
             asked = blocks[-1].get("type") != "tool_result"
-            if asked and (found := re.findall(r'DO: ([\w ]+)|(".*" end --.*)', said)):
+            orders = r'DO: ([\w ]+)|(".*" end --.*)|(REFUSE)'
+            if asked and (found := re.findall(orders, said)):
+                if found[-1][2]:
+                    return self.answer("application/json", REFUSAL, 429)
                 command = found[-1][0] or found[-1][1]
         self.answer("text/event-stream", stream(body["model"], command))
 
-    def answer(self, kind: str, data: bytes) -> None:
-        self.send_response(200)
+    def answer(self, kind: str, data: bytes, status: int = 200) -> None:
+        self.send_response(status)
         self.send_header("Content-Type", kind)
+        self.send_header("x-should-retry", "false")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -266,6 +272,10 @@ def prove(claude: Path, released: str) -> None:
             time.sleep(0.2)
         print(f"{name} after {time.monotonic() - began:.1f}s")
 
+    def put(word: str) -> None:
+        (machine.project / "in/.word").write_text(word)
+        (machine.project / "in/.word").rename(machine.project / "in/word")
+
     def armed() -> list[Path]:
         return list(machine.config.glob("plugins/data/ploop*/*_active"))
 
@@ -281,11 +291,14 @@ def prove(claude: Path, released: str) -> None:
         time.sleep(6)
         assert armed() and len(Model.heard) == quiet, "a loop at rest was disturbed"
         print("rested")
-        (machine.project / "in/.word").write_text(
-            "a word from outside. DO: touch woken"
-        )
-        (machine.project / "in/.word").rename(machine.project / "in/word")
+        put("a word from outside. DO: touch woken")
         step("woken", (machine.project / "woken").exists)
+        time.sleep(3)
+        put("REFUSE")
+        step("refused", lambda: "REFUSE" in Model.heard[-1])
+        time.sleep(3)
+        put("DO: touch recovered")
+        step("woken after an API error", (machine.project / "recovered").exists)
         time.sleep(3)
         session.type("/ploop:off")
         step("paused by a person", lambda: not armed())
