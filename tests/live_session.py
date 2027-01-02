@@ -26,7 +26,6 @@ from typing import ClassVar
 
 REPO = Path(__file__).resolve().parents[1]
 SLUG = "clomia/claude-automata"
-KEY = "sk-ant-stand-in-" + "0" * 40
 # What `init` has written so far. A release that needs more stops every installation that
 # has only been updated: whoever adds a line here decides that.
 SETTINGS = {
@@ -36,6 +35,14 @@ SETTINGS = {
 PURPOSE = "---\ninbox: in\n---\n\nThe standing purpose.\nDO: touch worked\n"
 MISSION = "A mission with an end.\nDO: touch reached\n"
 REFUSAL = b'{"type": "error", "error": {"type": "rate_limit_error", "message": "no"}}'
+# A subscription's limit, always the same one. Once it is known, Claude Code opens a turn
+# for the first wake after it and holds back the rest.
+LIMIT = {
+    "x-should-retry": "false",
+    "anthropic-ratelimit-unified-status": "rejected",
+    "anthropic-ratelimit-unified-representative-claim": "five_hour",
+    "anthropic-ratelimit-unified-reset": str(int(time.time()) + 7200),
+}
 
 
 class Model(BaseHTTPRequestHandler):
@@ -64,15 +71,17 @@ class Model(BaseHTTPRequestHandler):
             orders = r'DO: ([\w ]+)|(".*" end --.*)|(REFUSE)'
             if asked and (found := re.findall(orders, said)):
                 if found[-1][2]:
-                    return self.answer("application/json", REFUSAL, 429)
+                    return self.answer("application/json", REFUSAL, 429, LIMIT)
                 command = found[-1][0] or found[-1][1]
         self.answer("text/event-stream", stream(body["model"], command))
 
-    def answer(self, kind: str, data: bytes, status: int = 200) -> None:
+    def answer(
+        self, kind: str, data: bytes, status: int = 200, more: dict | None = None
+    ) -> None:
         self.send_response(status)
-        self.send_header("Content-Type", kind)
-        self.send_header("x-should-retry", "false")
-        self.send_header("Content-Length", str(len(data)))
+        size = {"Content-Type": kind, "Content-Length": str(len(data))}
+        for name, value in (size | (more or {})).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
@@ -131,7 +140,6 @@ class Machine:
             "hasCompletedOnboarding": True,
             "theme": "dark",
             "bypassPermissionsModeAccepted": True,
-            "customApiKeyResponses": {"approved": [KEY[-20:]], "rejected": []},
             "projects": {str(self.project): trusted},
         }
         (self.config / ".claude.json").write_text(json.dumps(onboarded))
@@ -154,7 +162,7 @@ class Machine:
             "GIT_CONFIG_GLOBAL": str(root / "gitconfig"),
             "CLAUDE_CONFIG_DIR": str(self.config),
             "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{port}",
-            "ANTHROPIC_API_KEY": KEY,
+            "CLAUDE_CODE_OAUTH_TOKEN": "nobody",
             "DISABLE_AUTOUPDATER": "1",
             "DISABLE_TELEMETRY": "1",
             "DISABLE_ERROR_REPORTING": "1",
@@ -293,12 +301,14 @@ def prove(claude: Path, released: str) -> None:
         print("rested")
         put("a word from outside. DO: touch woken")
         step("woken", (machine.project / "woken").exists)
-        time.sleep(3)
-        put("REFUSE")
-        step("refused", lambda: "REFUSE" in Model.heard[-1])
-        time.sleep(3)
+        time.sleep(5)
+        assert len(Model.heard) == quiet + 2, "a wake that began its turn came twice"
+        for refusal in ("the limit met", "the limit standing"):
+            put(f"{refusal}: REFUSE")
+            step(refusal, lambda said=refusal: said in Model.heard[-1])
+            time.sleep(3)
         put("DO: touch recovered")
-        step("woken after an API error", (machine.project / "recovered").exists)
+        step("woken past the limit", (machine.project / "recovered").exists)
         time.sleep(3)
         session.type("/ploop:off")
         step("paused by a person", lambda: not armed())

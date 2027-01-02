@@ -60,6 +60,12 @@ class Workspace:
         return self.path("turn")
 
     @property
+    def woken_path(self) -> Path:
+        """A wake was sent while no turn was under way; the gauge takes the mark and
+        sees to it that the turn begins."""
+        return self.path("woken")
+
+    @property
     def full_path(self) -> Path:
         return self.path("full")
 
@@ -122,6 +128,7 @@ class Workspace:
             self.heartbeat_nonce_path,
             self.tool_batch_path,
             self.asked_path,
+            self.woken_path,
             self.full_path,
             self.compact_path,
             self.amend_token_path,
