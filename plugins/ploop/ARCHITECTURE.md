@@ -45,6 +45,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 | `loop.log` | launch한 anchor, 개정, 사람을 기다린 멈춤 |
 | `memory/` | main과 worker가 쓴다. 안의 `candidates.md`는 비어있는지만 읽는다 |
 | `tool_batch` · `asked` · `turn` | main의 마지막 tool batch, 물은 뒤 아무 일도 없었음, 마지막 정지나 API의 실패 뒤로 request가 나갔음(gauge) |
+| `woken` | 도는 turn이 없을 때 깨움을 보냈음. gauge가 거두며 turn이 열리는지 본다 |
 | `full` · `compact` | context가 70%를 넘었을 때의 수치(gauge), main이 부른 compaction |
 | `compacting_{agent}` · `briefed_{agent}` | compaction이 가까움(gauge·PreCompact), 이번 cycle의 지시를 받음 |
 | `amend_token` · `amended` | 열린 rebalance, 개정된 anchor |
@@ -62,7 +63,7 @@ define(anchor를 쓰는 대화)·loop·docent(기록에 묻는 자리)는 서로
 | PreCompact | 요약에게 기억의 자리를 알린다. 막지 않는다 |
 | PostToolBatch | 일했음을 찍고, compaction이 가까운 agent에게 정비를 지시한다 |
 | PreToolUse `EnterPlanMode` · PermissionRequest · Elicitation · Notification | 무인 guard |
-| gauge (hooks module) | 엔진만 아는 것에 표시를 남기고 거두며, main이 부른 compaction을 실행한다 |
+| gauge (hooks module) | 엔진만 아는 것에 표시를 남기고 거두며, main이 부른 compaction을 실행하고, 붙들린 깨움의 turn을 연다 |
 
 command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 친 command만 막고 나머지는 조용히 비켜선다.
 
@@ -108,7 +109,10 @@ command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 
 19. **heartbeat — 침묵 3시간이 loop를 깨운다.** 끝날 수 없는 background를 기다리면 어떤 hook도 돌지 않는다. 왜 자는지 가리지
     않고 길이만 묶는다: 명령의 문자열로 가려 보려던 시도는 끝없는 목록이 됐다. 정지마다, 그리고 API가 실패한 turn 끝에 timer
     하나를 남기고 새 것이 앞선 것을 물린다. 자는 것은 sh다 — uv는 python 위에 남아 무겁다. 쉴 수 있는 정지가 남기는 것은 물음과 inbox의
-    timer뿐이다. session cron은 30일에 사라지고 monitor는 없는 host가 있다. (`docs/research/asyncrewake-stop-hook-2026.md`)
+    timer뿐이다. session cron은 30일에 사라지고 monitor는 없는 host가 있다. **보낸 깨움은 turn을 연다.** 한도가 서 있다고 믿는 동안 Claude Code는
+    깨움을 대화에 적기만 하고, turn이 없으면 그 끝이 남길 timer도 없어 loop가 귀를 닫는다. 한도가 일찍 풀린 것은 물어야 안다. 그래서 3초 안에
+    request가 없으면 gauge가 제 이름의 prompt로 한 번 연다: 깨움 하나에 request는 많아야 하나다. agent의 알림처럼 ploop이 보내지 않은 것은
+    붙들린 채 둔다. (`docs/research/asyncrewake-stop-hook-2026.md`, `docs/research/held-wake-2027.md`)
 
 ### 도착
 
@@ -148,7 +152,7 @@ command hook은 모두 `bin/ploop-hook`을 지난다. uv가 없으면 사람이 
 
 ## 기대는 것과 한계
 
-- **gauge는 early access 위에 있다.** 멎으면 정비 지시가 늦고, 물음이 도는 turn에 떨어질 수 있고, 쉬는 자리의 compaction은
+- **gauge는 early access 위에 있다.** 멎으면 정비 지시가 늦고, 물음이 도는 turn에 떨어질 수 있고, 한도에 붙들린 깨움이 그대로 남고, 쉬는 자리의 compaction은
   권해지지 않는다. loop의 정지와 재정박은 닿지 않는다. 그 밖의 자리에는 들이지 않는다. plugin 하나에 module은 하나다.
 - **연속으로 막은 정지에는 harness의 상한이 있다**(기본 8). tool을 쓰면 다시 센다. 그것이 침묵의 상한이다.
 - **일찍 이룬 줄 아는 main을 아무도 붙들지 않는다.** hold가 한 번 더 묻고, 그 뒤는 anchor가 얼마나 분명한가에 달렸다.

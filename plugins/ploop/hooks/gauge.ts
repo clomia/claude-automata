@@ -5,18 +5,20 @@ import type { EngineInterface, Register, TurnStepResult } from 'claude-code'
 // margin of the size at which the engine will compact it (decision 28), how
 // full the main agent's is once that is worth a quiet point (decision 31), and
 // that the main agent sent a request since its last stop (decision 30).  And
-// the one act only the engine offers: the compaction the main agent called for,
-// as its turn ends (decision 31).
+// the acts only the engine offers: the compaction the main agent called for, as
+// its turn ends (decision 31), and the turn a wake was denied (decision 19).
 // This surface is early access and may change between releases: whatever it
 // stops giving leaves no mark, and the hooks carry on alone.  A plugin has one
 // hooks module — a second entry in hooks.json keeps the whole plugin from
 // loading.
 const MARGIN = 60_000
 const FULL = 0.7
+const HELD = 'What reached you since your last turn is still unanswered. Take it up.'
 
 let mainModel: string | undefined
 let data: string | undefined
 let compacting = false
+let requests = 0
 
 // The path its marks begin with, while the session's loop is armed.
 const armed = async ($: EngineInterface) => {
@@ -55,6 +57,7 @@ const near = async (
 
 const underWay = async ($: EngineInterface, agentId: string | undefined, index: number) => {
   if (agentId !== undefined) return
+  requests += 1
   const session = await armed($)
   if (!session) return
   await $.fs.write(`${session}_turn`, '')
@@ -68,6 +71,19 @@ const underWay = async ($: EngineInterface, agentId: string | undefined, index: 
 const failed = async ($: EngineInterface) => {
   const session = await armed($)
   if (session) await $.fs.remove(`${session}_turn`)
+}
+
+// While Claude Code believes that a usage limit stands it writes a wake into the
+// conversation and opens no turn, so no end of a turn would leave a timer.  A
+// plugin's prompt is not held, and is refused inside this event.
+const insist = async ($: EngineInterface, before: number) => {
+  const session = await armed($)
+  const woken = `${session}_woken`
+  if (!session || !(await $.fs.exists(woken))) return
+  await $.fs.remove(woken)
+  $.clock.after(3000, () => {
+    if (requests === before) $.prompt.submit({ text: HELD }).catch(() => {})
+  })
 }
 
 // One turn's end can be told twice, and the second must not compact again: the
@@ -95,6 +111,12 @@ export const register: Register = on => {
       await near($, e.agentId, response.usage)
     } catch {}
     return response
+  })
+  on('prompt.submit', async ($, e, next) => {
+    const before = requests
+    const result = await next(e)
+    await insist($, before).catch(() => {})
+    return result
   })
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)

@@ -241,9 +241,10 @@ class TestRest:
         _, handoff = self.turn_ends(monkeypatch, capsys, tools_of="main")
         ws.turn_path.touch()
         assert self.fires(monkeypatch, capsys, handoff) == (0, "", "")
-        assert not ws.asked_path.exists()
+        assert not ws.asked_path.exists() and not ws.woken_path.exists()
         ws.turn_path.unlink()
         assert self.fires(monkeypatch, capsys, handoff)[0] == 2
+        assert ws.woken_path.exists()  # the gauge sees to the turn
 
     @pytest.mark.parametrize(
         ("alive", "rests"),
@@ -732,6 +733,7 @@ class TestCompactionPreparation:
             ws.active_path,
             ws.compacting_path("${agent}"),
             ws.turn_path,
+            ws.woken_path,
             ws.full_path,
             ws.compact_path,
         )

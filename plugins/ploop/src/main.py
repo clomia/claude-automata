@@ -432,17 +432,15 @@ def heartbeat_fire() -> None:
     if not ws.active_path.exists() or current != nonce:
         sys.exit(0)
     anchor = read_anchor(ws)
-    under_way = ws.turn_path.exists()
-    if not under_way and (arrived := take_arrivals(ws, anchor)):
-        sys.stderr.write(arrived)
-        sys.exit(2)
-    if early:
+    under_way, question = ws.turn_path.exists(), nonce.startswith(QUESTION_NONCE)
+    arrived = "" if under_way else take_arrivals(ws, anchor)
+    if not arrived and (early or (question and under_way)):
         sys.exit(0)
-    if nonce.startswith(QUESTION_NONCE):
-        if under_way:
-            sys.exit(0)
+    if not under_way:
+        ws.woken_path.touch()
+    if question and not arrived:
         hand_hold(ws, rest=True)
-    sys.stderr.write(HEARTBEAT_NOTICE)
+    sys.stderr.write(arrived or HEARTBEAT_NOTICE)
     sys.exit(2)
 
 
